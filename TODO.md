@@ -1,4 +1,4 @@
-<!-- next: 71 -->
+<!-- next: 72 -->
 
 - #1 Consider deriving id from path instead of requiring in frontmatter
    - Currently `id` is a required `String` in all frontmatter structs; missing it causes a parse error at load time
@@ -243,3 +243,6 @@
   - Probe what Cursor does with `failClosed` on a hook that prints nothing, then probably have the shim print `{}` on a silent allow.
 - #70 **Measure `fail_closed` on `pre_compact`.** `validate` refuses the combination for now. A failing `PreCompact` hook can block compaction on Claude Code, but the shim wraps all non-empty output in `hookSpecificOutput`, and the hooks reference gives `PreCompact` only a top-level `decision`. If Claude Code rejects that output, `onFailure: block` counts it as a failure, so a working hook that prints anything would block compaction, and a compaction recovering from a context-limit error would fail the request.
   - Probe a `PreCompact` hook that exits 0 and prints the shim's output with `onFailure: block`. If compaction is blocked, stop the shim emitting `hookSpecificOutput` for that event before accepting the option.
+- #71 **Support templating in skill supporting files.** Only `SKILL.md`, agent, and rule specs are rendered; a supporting file ships verbatim, so `{{ script() }}`, `{{ tool() }}`, and includes in it reach the agent as literal text. That blocks moving a section that runs a bundled script or asks a question out of `SKILL.md` into a file read only when needed — a hand-written script path does not match the expanded `${CLAUDE_SKILL_DIR}` path that permission grants name, and a hand-written tool name loses the per-provider mapping.
+  - Likely shape: opt-in rendering, so a supporting file containing a literal `{{` (a Jinja or Handlebars example) is not broken — by extension (`regeneration.md.j2` emitted as `regeneration.md`) or by a `[spec]` setting naming which supporting files render.
+  - `script()` in a supporting file resolves against the owning skill's `scripts/`, as it does in `SKILL.md`.
