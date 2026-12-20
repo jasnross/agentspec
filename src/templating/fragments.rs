@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use minijinja::Value;
 
 use super::Templating;
-use super::context::TemplateContext;
+use super::context::{SpecAdmission, TemplateContext};
 use super::environment::resolve_include;
 use super::validation::validate_child_blocks;
 use crate::mcp::McpServers;
@@ -26,6 +26,7 @@ pub fn resolve_fragments(
     mcp_servers: &McpServers,
     provider: Provider,
     context: &TemplateContext,
+    admission: &SpecAdmission,
 ) -> Result<Vec<Spec>> {
     let ctx = Value::from_serialize(context);
     let mut resolved = Vec::with_capacity(specs.len());
@@ -42,7 +43,7 @@ pub fn resolve_fragments(
         };
         validate_child_blocks(spec.body(), &resolver, spec.path())?;
 
-        let env = templating.build_environment(mcp_servers, provider, &spec);
+        let env = templating.build_environment(mcp_servers, provider, &spec, admission);
 
         let spec_name = spec
             .path()
@@ -118,6 +119,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -151,6 +153,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -243,6 +246,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -276,6 +280,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -309,6 +314,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -347,6 +353,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -380,6 +387,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -455,6 +463,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Skill(ref s) = resolved[0] else {
@@ -544,6 +553,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -581,6 +591,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -618,6 +629,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect_err("expected render error for script() in agent body");
         let msg = format!("{err:#}");
@@ -666,6 +678,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
@@ -709,6 +722,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect_err("expected error for a broken extends link");
         let msg = err.to_string();
@@ -760,6 +774,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &empty_context(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect_err("expected error for unrecognized block");
         let msg = err.to_string();
@@ -793,6 +808,7 @@ mod tests {
             &McpServers::new(),
             Provider::Cursor,
             &TemplateContext::from_specs_for_provider(&[], Provider::Cursor, None),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect_err("a keyed reference to a missing spec fails the render");
         let msg = format!("{err:#}");

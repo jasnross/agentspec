@@ -33,6 +33,35 @@ impl TemplateContext {
     }
 }
 
+/// Whether the provider being rendered emits each agent, skill, and rule,
+/// keyed by spec id as written.
+///
+/// Built from the full spec list rather than the admitted one, so an id that
+/// names no agent, skill, or rule is distinguishable from one the provider
+/// leaves out. Hooks are absent: no template can name one.
+#[derive(Clone, Debug)]
+pub struct SpecAdmission(BTreeMap<String, bool>);
+
+impl SpecAdmission {
+    /// Map every agent, skill, and rule id in `specs` to whether `provider`
+    /// admits it.
+    pub fn for_provider(specs: &[Spec], provider: Provider) -> Self {
+        Self(
+            specs
+                .iter()
+                .filter(|s| !matches!(s, Spec::Hook(_)))
+                .map(|s| (s.id().to_owned(), s.admits(provider)))
+                .collect(),
+        )
+    }
+
+    /// Whether the provider admits `id`, or `None` for an id that names no
+    /// agent, skill, or rule.
+    pub fn admits(&self, id: &str) -> Option<bool> {
+        self.0.get(id).copied()
+    }
+}
+
 /// The fields every spec entry exposed to templates carries, whatever its
 /// kind.
 #[derive(Clone, Debug, Serialize)]

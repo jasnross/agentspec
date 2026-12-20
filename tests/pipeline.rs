@@ -7769,3 +7769,108 @@ fn test_inspect_reports_provider_limit() {
         "{claude}"
     );
 }
+
+/// Write an unlimited `mentioner` skill whose body is `body`.
+fn write_mentioner_skill(dir: &Path, body: &str) {
+    let skill_dir = dir.join("spec/skills/mentioner");
+    let r = std::fs::create_dir_all(&skill_dir);
+    assert!(r.is_ok(), "create mentioner dir: {r:?}");
+    let r = std::fs::write(
+        skill_dir.join("SKILL.md"),
+        format!(
+            "---\nid: mentioner\ndescription: Mentions another spec\nuser_invocable: false\nagent_invocable: true\n---\nBody.\n{body}\n"
+        ),
+    );
+    assert!(r.is_ok(), "write mentioner: {r:?}");
+}
+
+#[test]
+fn test_compile_emitted_guards_mention_per_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+    write_mentioner_skill(
+        &dir,
+        r#"{% if emitted("cursor-only") %}See cursor-only.{% endif %}"#,
+    );
+
+    let output = std::process::Command::new(agentspec())
+        .arg("compile")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec compile");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "compile failed:\n{stderr}");
+
+    let cursor = std::fs::read_to_string(dir.join("generated/cursor/skills/mentioner/SKILL.md"))
+        .expect("read cursor output");
+    let claude = std::fs::read_to_string(dir.join("generated/claude/skills/mentioner/SKILL.md"))
+        .expect("read claude output");
+    assert!(cursor.contains("See cursor-only."), "{cursor}");
+    assert!(!claude.contains("See cursor-only."), "{claude}");
+}
+
+#[test]
+fn test_emitted_guard_admits_keyed_read_of_limited_spec() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+    write_mentioner_skill(
+        &dir,
+        r#"{% if emitted("cursor-only") %}Load {{ specs.skill.cursor_only.name }}.{% endif %}"#,
+    );
+
+    for command in ["validate", "compile"] {
+        let output = std::process::Command::new(agentspec())
+            .arg(command)
+            .current_dir(&dir)
+            .output()
+            .expect("failed to run agentspec");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{command} failed:\n{stderr}");
+    }
+
+    let cursor = std::fs::read_to_string(dir.join("generated/cursor/skills/mentioner/SKILL.md"))
+        .expect("read cursor output");
+    let claude = std::fs::read_to_string(dir.join("generated/claude/skills/mentioner/SKILL.md"))
+        .expect("read claude output");
+    assert!(
+        cursor
+            .lines()
+            .any(|l| l.starts_with("Load ") && l.contains("cursor-only")),
+        "{cursor}"
+    );
+    assert!(!claude.contains("cursor-only"), "{claude}");
+}
+
+/// Run `command` on a fixture whose `mentioner` skill guards on an id that
+/// names no spec.
+fn run_with_unknown_emitted_id(dir: &Path, command: &str) -> std::io::Result<std::process::Output> {
+    write_mentioner_skill(dir, r#"{% if emitted("no-such-spec") %}x{% endif %}"#);
+    std::process::Command::new(agentspec())
+        .arg(command)
+        .current_dir(dir)
+        .output()
+}
+
+#[test]
+fn test_validate_rejects_emitted_with_unknown_id() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    let output = run_with_unknown_emitted_id(&dir, "validate").expect("validate spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "validate should fail:\n{stderr}");
+    assert!(stderr.contains("no-such-spec"), "{stderr}");
+    assert!(stderr.contains("no agent, skill, or rule id"), "{stderr}");
+}
+
+#[test]
+fn test_compile_rejects_emitted_with_unknown_id() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    let output = run_with_unknown_emitted_id(&dir, "compile").expect("compile spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "compile should fail:\n{stderr}");
+    assert!(stderr.contains("no-such-spec"), "{stderr}");
+    assert!(stderr.contains("no agent, skill, or rule id"), "{stderr}");
+}

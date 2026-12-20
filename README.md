@@ -591,6 +591,12 @@ Example — noting a skill only the user can start:
 
 Built-in variables are available in both spec bodies and included fragments. Additional built-in variables may be added in future versions.
 
+#### Mentioning a provider-limited spec
+
+`{% if emitted("<id>") %}…{% endif %}` includes text only for the providers that emit the spec with that id, so a spec emitted everywhere can mention one limited by its [`providers`](#frontmatter-reference) list without pointing other providers at a spec they do not have. `emitted()` takes the spec's `id` as written (`emitted("cursor-only")`), not the underscore key `specs.skill.cursor_only` uses. An id that names no agent, skill, or rule fails the render under both `validate` and `compile`.
+
+Prefer it over `{% if specs.skill.<key> %}`. That test is false for an unknown key too, so renaming the limited spec would silently drop the guarded text for every provider, where `emitted()` fails instead.
+
 #### MCP tool names
 
 `{{ mcp_tool("<server>", "<tool>") }}` names one tool of a server declared under [`[mcp.<name>]`](#mcp-servers) in each provider's spelling, so a body can refer to a granted MCP tool without hardcoding one provider's id. For the declarations in [MCP servers](#mcp-servers):

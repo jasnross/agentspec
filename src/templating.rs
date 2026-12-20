@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-pub(crate) use context::TemplateContext;
+pub(crate) use context::{SpecAdmission, TemplateContext};
 use environment::build_environment;
 pub(crate) use fragments::resolve_fragments;
 use minijinja::Environment;
@@ -119,6 +119,7 @@ impl Templating {
         mcp_servers: &McpServers,
         provider: Provider,
         spec: &Spec,
+        admission: &SpecAdmission,
     ) -> Environment<'_> {
         build_environment(
             &self.sources_dir,
@@ -126,6 +127,7 @@ impl Templating {
             mcp_servers,
             provider,
             spec,
+            admission,
         )
     }
 

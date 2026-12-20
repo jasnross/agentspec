@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use minijinja::Environment;
 
 use super::ExtraIncludeDir;
+use super::context::SpecAdmission;
 use crate::mcp::{McpServers, McpToolName, is_mcp_name};
 use crate::provider::Provider;
 use crate::spec::{Spec, ToolFrontmatter};
@@ -14,8 +15,9 @@ use crate::symlink::{is_symlink, unresolvable_symlink};
 /// resolves include paths relative to `sources_dir`, plus named extra dirs.
 ///
 /// Enables `{% include "fragments/shared.md" %}`, `{% include "./detail.md" %}`
-/// (self-relative), `{{ tool("<canonical>") }}`, and
-/// `{{ mcp_tool("<server>", "<tool>") }}` calls in all specs.
+/// (self-relative), `{{ tool("<canonical>") }}`,
+/// `{{ mcp_tool("<server>", "<tool>") }}`, and `emitted("<id>")` calls in all
+/// specs. `emitted()` answers from `admission`.
 ///
 /// `script()` is additionally registered when `spec` is `Spec::Skill(_)`.
 pub fn build_environment(
@@ -24,6 +26,7 @@ pub fn build_environment(
     mcp_servers: &McpServers,
     provider: Provider,
     spec: &Spec,
+    admission: &SpecAdmission,
 ) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_undefined_behavior(minijinja::UndefinedBehavior::Lenient);
@@ -54,6 +57,14 @@ pub fn build_environment(
     env.set_loader(move |name: &str| resolve_include(name, &sources_owned, &extra_owned));
 
     env.add_function("tool", move |name: String| resolve_tool(&name, provider));
+
+    let admission = admission.clone();
+    // Takes a `Value` rather than a `String`: under `Lenient`, minijinja
+    // converts an undefined argument to `""` on the way into a `String`, which
+    // would report a typo'd variable as an unknown id.
+    env.add_function("emitted", move |id: minijinja::Value| {
+        resolve_emitted(&id, &admission)
+    });
 
     let servers = mcp_servers.clone();
     env.add_function("mcp_tool", move |server: String, tool: String| {
@@ -231,6 +242,30 @@ fn resolve_script(
     Ok(match provider.adapter().body_skill_root() {
         Some(root) => format!("{root}/{posix_path}"),
         None => posix_path,
+    })
+}
+
+/// Resolve `emitted("<id>")`: whether the provider being rendered emits the
+/// spec whose `id` is `id` as written — not the underscore key `specs.skill.*` uses.
+///
+/// Fails the render for an argument that is not a string, and for an id that
+/// names no agent, skill, or rule, so a guard left behind by a rename breaks
+/// loudly rather than dropping its text on every provider.
+fn resolve_emitted(
+    id: &minijinja::Value,
+    admission: &SpecAdmission,
+) -> Result<bool, minijinja::Error> {
+    let Some(id) = id.as_str() else {
+        return Err(minijinja::Error::new(
+            minijinja::ErrorKind::InvalidOperation,
+            format!("emitted() takes a spec id string, got {}", id.kind()),
+        ));
+    };
+    admission.admits(id).ok_or_else(|| {
+        minijinja::Error::new(
+            minijinja::ErrorKind::InvalidOperation,
+            format!("emitted() names '{id}', which is no agent, skill, or rule id"),
+        )
     })
 }
 
@@ -413,7 +448,14 @@ mod tests {
 
     fn render_body(body: &str, provider: Provider, spec: &Spec) -> String {
         let tmp = tempfile::tempdir().expect("expected value");
-        let env = build_environment(tmp.path(), &[], &McpServers::new(), provider, spec);
+        let env = build_environment(
+            tmp.path(),
+            &[],
+            &McpServers::new(),
+            provider,
+            spec,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
+        );
         let template = env.template_from_str(body).expect("expected value");
         template
             .render(minijinja::context! {})
@@ -428,7 +470,14 @@ mod tests {
     ) -> Result<String, String> {
         let tmp = tempfile::tempdir().map_err(|e| format!("{e:#}"))?;
         write_source_files(tmp.path(), files);
-        let env = build_environment(tmp.path(), &[], &McpServers::new(), provider, spec);
+        let env = build_environment(
+            tmp.path(),
+            &[],
+            &McpServers::new(),
+            provider,
+            spec,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
+        );
         let template = env.template_from_str(body).map_err(|e| format!("{e:#}"))?;
         template
             .render(minijinja::context! {})
@@ -446,6 +495,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str("Before.\n{% include \"greeting.md\" %}\nAfter.")
@@ -468,6 +518,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(
@@ -496,6 +547,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str("start {% include \"outer.md\" %} end")
@@ -515,6 +567,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str("{% include \"nonexistent.md\" %}")
@@ -535,6 +588,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(
@@ -562,6 +616,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(
@@ -654,6 +709,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{% include "tool-ref.md" %}"#)
@@ -673,6 +729,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ tool("nope") }}"#)
@@ -716,6 +773,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_agent_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ script("foo.sh") }}"#)
@@ -743,6 +801,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_rule_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ script("foo.sh") }}"#)
@@ -770,6 +829,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_hook_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ script("foo.sh") }}"#)
@@ -792,7 +852,14 @@ mod tests {
     fn test_script_missing_file_errors() {
         let spec = dummy_skill_spec_with_files(&["exists.sh"]);
         let tmp = tempfile::tempdir().expect("expected value");
-        let env = build_environment(tmp.path(), &[], &McpServers::new(), Provider::Claude, &spec);
+        let env = build_environment(
+            tmp.path(),
+            &[],
+            &McpServers::new(),
+            Provider::Claude,
+            &spec,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
+        );
         let template = env
             .template_from_str(r#"{{ script("missing.sh") }}"#)
             .expect("expected value");
@@ -836,6 +903,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ script("../foo.sh") }}"#)
@@ -856,6 +924,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str(r#"{{ script("/etc/foo.sh") }}"#)
@@ -878,8 +947,14 @@ mod tests {
         let rule = dummy_rule_spec();
         let hook = dummy_hook_spec();
         for spec in [&agent, &skill, &rule, &hook] {
-            let env =
-                build_environment(tmp.path(), &[], &McpServers::new(), Provider::Claude, spec);
+            let env = build_environment(
+                tmp.path(),
+                &[],
+                &McpServers::new(),
+                Provider::Claude,
+                spec,
+                &SpecAdmission::for_provider(&[], Provider::Claude),
+            );
             let template = env
                 .template_from_str(r#"{{ tool("question") }}"#)
                 .expect("expected value");
@@ -1174,6 +1249,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &ctx,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         )
         .expect_err("expected error for missing required block");
         let msg = format!("{err:#}");
@@ -1222,6 +1298,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str("{% include \"skills/my-skill/detail.md\" %}")
@@ -1248,6 +1325,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_named_str("skills/my-skill/SKILL.md", "{% include \"./detail.md\" %}")
@@ -1279,6 +1357,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_named_str("skills/my-skill/SKILL.md", "{% include \"./detail.md\" %}")
@@ -1302,6 +1381,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_named_str(
@@ -1328,6 +1408,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_named_str(
@@ -1358,6 +1439,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_str("{% include \"ext/note.md\" %}")
@@ -1613,6 +1695,7 @@ mod tests {
             &McpServers::new(),
             Provider::Claude,
             &dummy_skill_spec(),
+            &SpecAdmission::for_provider(&[], Provider::Claude),
         );
         let template = env
             .template_from_named_str("skills/my-skill/SKILL.md", "{% include \"../secret.md\" %}")
@@ -1844,6 +1927,165 @@ mod tests {
 }
 
 #[cfg(test)]
+mod emitted_tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::spec::{
+        AgentFrontmatter, AgentSpec, HookEvent, HookFrontmatter, HookSpec, SkillFrontmatter,
+        SkillSpec,
+    };
+
+    fn skill(id: &str, providers: Option<Vec<Provider>>) -> Spec {
+        Spec::Skill(SkillSpec {
+            path: PathBuf::from(format!("{id}.md")),
+            frontmatter: SkillFrontmatter {
+                id: id.to_owned(),
+                description: None,
+                tags: None,
+                providers,
+                user_invocable: false,
+                agent_invocable: true,
+                execution: None,
+                capabilities: None,
+            },
+            body: String::new(),
+            supporting_files: indexmap::IndexMap::new(),
+        })
+    }
+
+    fn hook(id: &str) -> Spec {
+        Spec::Hook(HookSpec {
+            path: PathBuf::from("hooks.toml"),
+            frontmatter: HookFrontmatter {
+                id: id.to_owned(),
+                events: vec![HookEvent::SessionStart],
+                script: PathBuf::from("scripts/h.sh"),
+                matcher: None,
+                timeout: None,
+                fail_closed: false,
+                description: None,
+                tags: None,
+                args: None,
+            },
+            body: String::new(),
+            supporting_files: indexmap::IndexMap::new(),
+        })
+    }
+
+    /// Render `source` for Claude, with `emitted()` answering from `specs`.
+    fn render(source: &str, specs: &[Spec]) -> Result<String, minijinja::Error> {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let referrer = Spec::Agent(AgentSpec {
+            path: PathBuf::from("a.md"),
+            frontmatter: AgentFrontmatter {
+                id: "a".to_owned(),
+                description: "d".to_owned(),
+                tags: None,
+                providers: None,
+                execution: None,
+                capabilities: None,
+            },
+            body: String::new(),
+        });
+        let admission = SpecAdmission::for_provider(specs, Provider::Claude);
+        let env = build_environment(
+            tmp.path(),
+            &[],
+            &McpServers::new(),
+            Provider::Claude,
+            &referrer,
+            &admission,
+        );
+        env.template_from_str(source)?
+            .render(minijinja::context! {})
+    }
+
+    #[test]
+    fn test_emitted_reports_admission() {
+        let specs = [
+            skill("everywhere", None),
+            skill("cursor-only", Some(vec![Provider::Cursor])),
+        ];
+        assert_eq!(
+            render(r#"{{ emitted("everywhere") }}"#, &specs).expect("renders"),
+            "true"
+        );
+        assert_eq!(
+            render(r#"{{ emitted("cursor-only") }}"#, &specs).expect("renders"),
+            "false"
+        );
+    }
+
+    #[test]
+    fn test_emitted_rejects_unknown_id() {
+        let err =
+            render(r#"{{ emitted("no-such-spec") }}"#, &[skill("s", None)]).expect_err("rejected");
+        assert_eq!(
+            err.detail(),
+            Some("emitted() names 'no-such-spec', which is no agent, skill, or rule id")
+        );
+    }
+
+    /// Functions are registered on the environment, so a fragment reached
+    /// through `{% include %}` resolves `emitted()` as the spec body does.
+    #[test]
+    fn test_emitted_resolves_inside_an_included_fragment() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(tmp.path().join("fragments")).expect("mkdir");
+        std::fs::write(
+            tmp.path().join("fragments/mention.md"),
+            r#"{% if emitted("cursor-only") %}yes{% else %}no{% endif %}"#,
+        )
+        .expect("write fragment");
+        let specs = [skill("cursor-only", Some(vec![Provider::Cursor]))];
+        for (provider, expected) in [(Provider::Claude, "no"), (Provider::Cursor, "yes")] {
+            let admission = SpecAdmission::for_provider(&specs, provider);
+            let env = build_environment(
+                tmp.path(),
+                &[],
+                &McpServers::new(),
+                provider,
+                &specs[0],
+                &admission,
+            );
+            let rendered = env
+                .template_from_str(r#"{% include "fragments/mention.md" %}"#)
+                .and_then(|t| t.render(minijinja::context! {}))
+                .expect("renders");
+            assert_eq!(rendered, expected, "{provider}");
+        }
+    }
+
+    /// An undefined variable is reported as one, not as an empty id.
+    #[test]
+    fn test_emitted_rejects_non_string_argument() {
+        for (source, kind) in [
+            ("{{ emitted(typo) }}", "undefined"),
+            ("{{ emitted(1) }}", "number"),
+            ("{{ emitted(none) }}", "none"),
+        ] {
+            let err = render(source, &[skill("s", None)]).expect_err("rejected");
+            assert_eq!(
+                err.detail(),
+                Some(format!("emitted() takes a spec id string, got {kind}").as_str()),
+                "{source}"
+            );
+        }
+    }
+
+    /// A template cannot name a hook, so a hook id is as unknown as any other.
+    #[test]
+    fn test_emitted_rejects_hook_id() {
+        let err = render(r#"{{ emitted("guard") }}"#, &[hook("guard")]).expect_err("rejected");
+        assert_eq!(
+            err.detail(),
+            Some("emitted() names 'guard', which is no agent, skill, or rule id")
+        );
+    }
+}
+
+#[cfg(test)]
 mod mcp_tool_tests {
     use super::*;
     use crate::mcp::{
@@ -1891,7 +2133,12 @@ mod mcp_tool_tests {
         });
         let templating =
             crate::templating::Templating::from_sources(tmp.path().to_path_buf(), vec![]);
-        let env = templating.build_environment(&servers(), provider, &spec);
+        let env = templating.build_environment(
+            &servers(),
+            provider,
+            &spec,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
+        );
         env.template_from_str(source)?
             .render(minijinja::context! {})
     }
@@ -1945,7 +2192,12 @@ mod mcp_tool_tests {
         });
         let templating =
             crate::templating::Templating::from_sources(tmp.path().to_path_buf(), vec![]);
-        let env = templating.build_environment(&servers(), Provider::OpenCode, &spec);
+        let env = templating.build_environment(
+            &servers(),
+            Provider::OpenCode,
+            &spec,
+            &SpecAdmission::for_provider(&[], Provider::Claude),
+        );
         let rendered = env
             .template_from_str("{% include \"fragments/search.md\" %}")
             .and_then(|t| t.render(minijinja::context! {}))

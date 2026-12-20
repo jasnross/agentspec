@@ -12,7 +12,7 @@ use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
 use crate::spec::{HookEvent, McpGrant, McpTools, Spec};
 use crate::specs::ValidatedSpecs;
-use crate::templating::{TemplateContext, Templating, resolve_fragments};
+use crate::templating::{SpecAdmission, TemplateContext, Templating, resolve_fragments};
 
 /// Per-provider configuration passed to adapters at compile time.
 ///
@@ -1077,7 +1077,8 @@ pub(crate) fn compile_specs(
 }
 
 /// Render one provider's specs: admit the ones `provider` emits, build its
-/// template context from them, and render each admitted body through it.
+/// template context from them and its `emitted()` admission map from every
+/// spec, and render each admitted body through both.
 ///
 /// Returns only the admitted specs, rendered. A spec the provider does not
 /// admit is absent from the context, so reading a field through a keyed
@@ -1093,13 +1094,23 @@ fn render_for_provider(
     provider: Provider,
     adapter_config: Option<&AdapterConfig>,
 ) -> Result<Vec<Spec>> {
+    // Built from the full list, so `emitted()` can tell an id this provider
+    // leaves out from one that names no spec.
+    let admission = SpecAdmission::for_provider(specs, provider);
     let admitted: Vec<Spec> = specs
         .iter()
         .filter(|s| s.admits(provider))
         .cloned()
         .collect();
     let context = TemplateContext::from_specs_for_provider(&admitted, provider, adapter_config);
-    resolve_fragments(admitted, templating, mcp_servers, provider, &context)
+    resolve_fragments(
+        admitted,
+        templating,
+        mcp_servers,
+        provider,
+        &context,
+        &admission,
+    )
 }
 
 #[cfg(test)]
