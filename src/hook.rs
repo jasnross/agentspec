@@ -57,7 +57,9 @@ pub fn run_hook_test(
     );
     eprintln!("{payload}");
 
-    if let Ok(canonical) = CanonicalInput::from_provider_stdin(provider, &payload, event) {
+    if let Ok(canonical) =
+        CanonicalInput::from_provider_stdin(provider, &payload, event, &args.hook_id)
+    {
         let pretty = serde_json::to_string_pretty(&canonical).unwrap_or_else(|_| payload.clone());
         eprintln!(
             "\n\u{2500}\u{2500} Canonical Input (what your script receives on stdin) \u{2500}\u{2500}"

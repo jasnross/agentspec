@@ -5771,6 +5771,47 @@ args = ["--strict", "two words"]
 }
 
 #[test]
+fn test_hook_test_script_receives_hook_id() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+
+    let hooks_dir = dir.join("spec/hooks");
+    let scripts_dir = hooks_dir.join("scripts");
+    std::fs::create_dir_all(&scripts_dir).expect("create hooks dir");
+    std::fs::write(
+        hooks_dir.join("hooks.toml"),
+        r#"
+[hooks.id-reader]
+events = ["pre_tool_use"]
+matcher = "shell"
+script = "scripts/id-reader.sh"
+"#,
+    )
+    .expect("write hooks.toml");
+    std::fs::write(
+        scripts_dir.join("id-reader.sh"),
+        "#!/bin/sh\njq -e '.hook_id == \"id-reader\"' > /dev/null || exit 7\n",
+    )
+    .expect("write id-reader.sh");
+    set_script_permissions(&scripts_dir);
+
+    let output = std::process::Command::new(agentspec())
+        .args(["hook", "test", "id-reader", "--event", "pre_tool_use"])
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec hook test");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "script should have read its hook id from canonical stdin:\n{stderr}"
+    );
+    assert!(
+        stderr.contains(r#""hook_id": "id-reader""#),
+        "Canonical Input section should show hook_id: {stderr}"
+    );
+}
+
+#[test]
 fn test_hook_test_nonexistent_hook_errors() {
     let tmp = TempDir::new().expect("failed to create tmp dir");
     let dir = setup(&tmp);

@@ -44,7 +44,7 @@ script = "scripts/audit-bash.sh"
 args = ["--strict"]
 ```
 
-The shim consumes its own positionals (the script path and the hook id) before invoking the script, so the script's positional numbering is independent of how the shim itself was invoked: an entry's `args` always start at the script's `$1`, in the order they're written in `hooks.toml`. A script that reads no positionals is unaffected — nothing about the canonical stdin/stdout contract changes, and `SCHEMA_VERSION` stays `1.0.0` because `args` add no field to the canonical payload. A script can detect whether it received arguments directly as `$#`.
+The shim consumes its own positionals (the script path and the hook id) before invoking the script, so the script's positional numbering is independent of how the shim itself was invoked: an entry's `args` always start at the script's `$1`, in the order they're written in `hooks.toml`. A script that reads no positionals is unaffected by `args`, which add no field to the canonical payload. The hook id is consumed as a positional but delivered to the script as the canonical `hook_id` field, not as an argument. A script can detect whether it received arguments directly as `$#`.
 
 agentspec quotes every value unconditionally before composing the provider's command string; `hooks.toml` resolves no templating inside `args`, so values are literal text, never shell syntax. Argument values are copied verbatim into the user's `settings.json` or `hooks.json` by `sync`, so they are not a place for secrets.
 
@@ -56,9 +56,10 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 
 | Field | Type | Optional | Source: Claude | Source: Cursor |
 | --- | --- | --- | --- | --- |
-| `schema_version` | `string` | no | literal `"1.0.0"` | literal `"1.0.0"` |
+| `schema_version` | `string` | no | literal `"1.1.0"` | literal `"1.1.0"` |
 | `provider` | `"claude"`/`"cursor"` | no | literal `"claude"` | literal `"cursor"` |
 | `event` | snake_case enum | no | derived from event | derived from event |
+| `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (shim argv[2]) | the invoking `hooks.toml` entry's id (shim argv[2]) |
 | `session_id` | `string` | no | `session_id` | `parent_conversation_id` if present, else `conversation_id` |
 | `agent_id` | `string` \| `null` | yes | `agent_id` (if present) | `conversation_id` (when subagent — i.e. when `parent_conversation_id` is set) |
 | `cwd` | `string` (path) | no | `cwd` | `workspace_roots[0]` |
@@ -66,6 +67,8 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 | `provider_raw` | object | no | full provider stdin verbatim | full provider stdin verbatim |
 
 **Subagent identity model.** Claude shares `session_id` across the agent hierarchy and adds an `agent_id` overlay for subagent firings. Cursor renews `conversation_id` per subagent and carries the parent link as `parent_conversation_id`. The canonical model reconstructs a stable `session_id` from the parent link (when present) and surfaces the subagent's own id as `agent_id` — so the same canonical fields work under both providers' subagent semantics.
+
+**Hook identity.** `hook_id` names the `hooks.toml` entry whose command invoked the shim, so one script registered under several entries can tell them apart. It is the same under both providers, because agentspec writes it into the hook command rather than reading it from the provider payload. It is `null` when the shim is invoked without a hook id; every command agentspec compiles supplies one. Payloads produced by shims compiled before schema 1.1.0 omit the field entirely, so a script reading it should treat `null` and absent alike, for example `jq -r '.hook_id // empty'`.
 
 ### Per-event tail
 
@@ -247,7 +250,7 @@ v1 supports macOS and Linux only. Windows support is a follow-up (requires a Pow
 
 ## Schema versioning policy
 
-The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.0.0"`.
+The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.1.0"`. 1.1.0 added `hook_id` to the envelope.
 
 - **Minor bumps** add new optional fields. Existing scripts continue to work unchanged.
 - **Major bumps** remove or rename fields. Scripts that read removed fields will see them as absent (canonical input) or as parse errors (canonical output, which has `deny_unknown_fields`); they must be updated for the new major version.

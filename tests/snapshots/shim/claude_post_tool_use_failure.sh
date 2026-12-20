@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # agentspec-generated shim: claude post_tool_use_failure
-# schema_version: 1.0.0
+# schema_version: 1.1.0
 # DO NOT EDIT — regenerate via `agentspec compile`.
 
 HOOK_ID="${2:-}"
@@ -44,9 +44,10 @@ _alog "$RAW"
 if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
     _detected=cursor
     INPUT_JQ='{
-  schema_version: "1.0.0",
+  schema_version: "1.1.0",
   provider: "cursor",
   event: "post_tool_use_failure",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -67,9 +68,10 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
 else
     _detected=claude
     INPUT_JQ='{
-  schema_version: "1.0.0",
+  schema_version: "1.1.0",
   provider: "claude",
   event: "post_tool_use_failure",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -96,7 +98,7 @@ fi
 # to a log file.
 _alog "event=post_tool_use_failure provider=$_detected argc=$#"
 
-CANONICAL=$(printf '%s' "$RAW" | jq -c "$INPUT_JQ")
+CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
 if [ "$JQ_INPUT_EXIT" -ne 0 ]; then
     _alog "error: input translation failed"

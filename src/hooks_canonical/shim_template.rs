@@ -11,10 +11,11 @@
 //!   `jq` program inlined at codegen time to produce canonical JSON.
 //! - argv\[1\]: path to the user's hook script (must exist and be
 //!   executable).
-//! - argv\[2\]: the hook id, used for the log tag. Optional when no
-//!   further arguments follow (all existing invocations before `args`
-//!   omit it), but positionally mandatory whenever argv\[3..\] are present
-//!   — a caller that supplies args without a hook id has its first arg
+//! - argv\[2\]: the hook id, used for the log tag and surfaced to the
+//!   user script as the canonical input's `hook_id` field, which is
+//!   `null` when argv\[2\] is omitted. Optional when no further arguments
+//!   follow, but positionally mandatory whenever argv\[3..\] are present —
+//!   a caller that supplies args without a hook id has its first arg
 //!   silently consumed as the hook id.
 //! - argv\[3..\]: the entry's `args`, forwarded to the user script as its
 //!   `$1` onward. The shim consumes argv\[1\] and, if present, argv\[2\]
@@ -149,7 +150,7 @@ fi
 # to a log file.
 _alog "event=__EVENT_SNAKE__ provider=$_detected argc=$#"
 
-CANONICAL=$(printf '%s' "$RAW" | jq -c "$INPUT_JQ")
+CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
 if [ "$JQ_INPUT_EXIT" -ne 0 ]; then
     _alog "error: input translation failed"
@@ -242,14 +243,16 @@ fn output_jq_program(provider: ProviderName, event: HookEvent) -> String {
 // Input-translation jq programs (per `(ProviderName, HookEvent)` pair).
 //
 // Each emits the canonical envelope (`schema_version`, `provider`, `event`,
-// `session_id`, `agent_id`, `cwd`, `transcript_path`) plus the event-specific
-// fields plus a verbatim `provider_raw`. Field set is in lock-step with
-// `CanonicalInputBody` in `src/hooks_canonical.rs`.
+// `hook_id`, `session_id`, `agent_id`, `cwd`, `transcript_path`) plus the
+// event-specific fields plus a verbatim `provider_raw`. Field set is in
+// lock-step with `CanonicalInput` and `CanonicalInputBody` in
+// `src/hooks_canonical.rs`.
 
 const CLAUDE_PRE_TOOL_USE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "pre_tool_use",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -264,6 +267,7 @@ const CLAUDE_POST_TOOL_USE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "post_tool_use",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -279,6 +283,7 @@ const CLAUDE_POST_TOOL_USE_FAILURE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "post_tool_use_failure",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -297,6 +302,7 @@ const CLAUDE_ENVELOPE_IN_SESSION_START: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "session_start",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -308,6 +314,7 @@ const CLAUDE_ENVELOPE_IN_SESSION_END: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "session_end",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -319,6 +326,7 @@ const CLAUDE_ENVELOPE_IN_STOP: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "stop",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -330,6 +338,7 @@ const CLAUDE_ENVELOPE_IN_PRE_COMPACT: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "pre_compact",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -341,6 +350,7 @@ const CLAUDE_ENVELOPE_IN_SUBAGENT_START: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "subagent_start",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -352,6 +362,7 @@ const CLAUDE_ENVELOPE_IN_SUBAGENT_STOP: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "subagent_stop",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -363,6 +374,7 @@ const CLAUDE_USER_PROMPT_SUBMIT_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "claude",
   event: "user_prompt_submit",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: .session_id,
   agent_id: .agent_id,
   cwd: .cwd,
@@ -381,6 +393,7 @@ const CURSOR_PRE_TOOL_USE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "pre_tool_use",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -395,6 +408,7 @@ const CURSOR_POST_TOOL_USE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "post_tool_use",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -410,6 +424,7 @@ const CURSOR_POST_TOOL_USE_FAILURE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "post_tool_use_failure",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -425,6 +440,7 @@ const CURSOR_ENVELOPE_IN_SESSION_START: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "session_start",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -436,6 +452,7 @@ const CURSOR_ENVELOPE_IN_SESSION_END: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "session_end",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -447,6 +464,7 @@ const CURSOR_ENVELOPE_IN_STOP: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "stop",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -458,6 +476,7 @@ const CURSOR_ENVELOPE_IN_PRE_COMPACT: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "pre_compact",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -469,6 +488,7 @@ const CURSOR_ENVELOPE_IN_SUBAGENT_START: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "subagent_start",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -480,6 +500,7 @@ const CURSOR_ENVELOPE_IN_SUBAGENT_STOP: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "subagent_stop",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -491,6 +512,7 @@ const CURSOR_USER_PROMPT_SUBMIT_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
   provider: "cursor",
   event: "user_prompt_submit",
+  hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
@@ -558,7 +580,7 @@ mod tests {
     fn shim_banner_names_provider_and_event() {
         let s = shim_script(ProviderName::Claude, HookEvent::PreToolUse);
         assert!(s.contains("agentspec-generated shim: claude pre_tool_use"));
-        assert!(s.contains("schema_version: 1.0.0"));
+        assert!(s.contains("schema_version: 1.1.0"));
     }
 
     #[test]
@@ -784,8 +806,8 @@ mod tests {
         )
     }
 
-    /// Like `exec_shim_with_env`, but with no hook id and with `args`
-    /// appended after the user script path — the shape a parameterized
+    /// Like `exec_shim_with_env`, but passes the hook id `hook-id` as
+    /// argv\[2\] and appends `args` after it — the shape a parameterized
     /// `hooks.toml` entry produces.
     fn exec_shim_with_args(
         shim: &std::path::Path,
@@ -1029,8 +1051,20 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
     // construction differ in byte form but produce identical `Value`).
 
     fn run_jq(program: &str, stdin: &str) -> Value {
+        run_jq_with_args(&[], program, stdin)
+    }
+
+    /// Like `run_jq`, but binds `$hook_id` the way the shim's input
+    /// translation does — every input program references it, and jq
+    /// rejects a program naming an unbound variable.
+    fn run_input_jq(program: &str, stdin: &str, hook_id: &str) -> Value {
+        run_jq_with_args(&["--arg", "hook_id", hook_id], program, stdin)
+    }
+
+    fn run_jq_with_args(args: &[&str], program: &str, stdin: &str) -> Value {
         let mut child = Command::new("jq")
             .arg("-c")
+            .args(args)
             .arg(program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1083,22 +1117,27 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             return;
         }
         for (provider, event) in all_pairs() {
-            let raw = fixture_for(provider, event);
-            // Rust reference impl.
-            let rust_canonical = CanonicalInput::from_provider_stdin(provider, raw, event)
-                .unwrap_or_else(|e| panic!("Rust failed for {provider:?}/{event:?}: {e}"));
-            let rust_value: Value =
-                serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
+            for hook_id in ["parity-hook", ""] {
+                let raw = fixture_for(provider, event);
+                // Rust reference impl.
+                let rust_canonical =
+                    CanonicalInput::from_provider_stdin(provider, raw, event, hook_id)
+                        .unwrap_or_else(|e| {
+                            panic!("Rust failed for {provider:?}/{event:?}/{hook_id:?}: {e}")
+                        });
+                let rust_value: Value =
+                    serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
 
-            // Generated jq.
-            let program =
-                input_jq_program(provider, event).replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
-            let jq_value = run_jq(&program, raw);
+                // Generated jq.
+                let program =
+                    input_jq_program(provider, event).replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
+                let jq_value = run_input_jq(&program, raw, hook_id);
 
-            assert_eq!(
-                rust_value, jq_value,
-                "parity mismatch for {provider:?}/{event:?}:\n  rust={rust_value}\n  jq={jq_value}",
-            );
+                assert_eq!(
+                    rust_value, jq_value,
+                    "parity mismatch for {provider:?}/{event:?}, hook_id={hook_id:?}:\n  rust={rust_value}\n  jq={jq_value}",
+                );
+            }
         }
     }
 
@@ -1274,7 +1313,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             "user.sh",
             r#"#!/usr/bin/env sh
 cat > /dev/null
-printf '%s' '{"schema_version":"1.0.0","permission_decision":"deny"}'
+printf '%s' '{"schema_version":"1.1.0","permission_decision":"deny"}'
 "#,
         );
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
@@ -1494,24 +1533,29 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"test"}'
         ];
         for event in events {
             for fixture_provider in [ProviderName::Claude, ProviderName::Cursor] {
-                let raw = fixture_for(fixture_provider, event);
-                let rust_canonical = CanonicalInput::from_provider_stdin_auto(raw, event)
-                    .unwrap_or_else(|e| {
-                        panic!("Rust auto-detect failed for {fixture_provider:?}/{event:?}: {e}")
-                    });
-                let rust_value: Value =
-                    serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
+                for hook_id in ["parity-hook", ""] {
+                    let raw = fixture_for(fixture_provider, event);
+                    let rust_canonical =
+                        CanonicalInput::from_provider_stdin_auto(raw, event, hook_id)
+                            .unwrap_or_else(|e| {
+                                panic!(
+                                    "Rust auto-detect failed for {fixture_provider:?}/{event:?}/{hook_id:?}: {e}"
+                                )
+                            });
+                    let rust_value: Value =
+                        serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
 
-                let detected = CanonicalInput::detect_provider(raw)
-                    .unwrap_or_else(|e| panic!("detect_provider failed: {e}"));
-                let jq_program =
-                    input_jq_program(detected, event).replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
-                let jq_value = run_jq(&jq_program, raw);
+                    let detected = CanonicalInput::detect_provider(raw)
+                        .unwrap_or_else(|e| panic!("detect_provider failed: {e}"));
+                    let jq_program = input_jq_program(detected, event)
+                        .replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
+                    let jq_value = run_input_jq(&jq_program, raw, hook_id);
 
-                assert_eq!(
-                    rust_value, jq_value,
-                    "cross-host input parity mismatch: fixture={fixture_provider:?}, event={event:?}, detected={detected:?}",
-                );
+                    assert_eq!(
+                        rust_value, jq_value,
+                        "cross-host input parity mismatch: fixture={fixture_provider:?}, event={event:?}, detected={detected:?}, hook_id={hook_id:?}",
+                    );
+                }
             }
         }
     }
@@ -1871,6 +1915,57 @@ printf '%s' '{"permission_decision":"allow"}'
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
         let (code, _stdout, stderr) =
             exec_shim_with_args(&shim, &user, provider_stdin, &["expected-arg"]);
+        assert_eq!(code, 0, "stderr={stderr}");
+    }
+
+    #[test]
+    fn e2e_script_sees_hook_id_from_argv2() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\njq -e '.hook_id == \"hook-id\"' > /dev/null || exit 7\n",
+        );
+        let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
+        let (code, _stdout, stderr) = exec_shim_with_args(&shim, &user, provider_stdin, &[]);
+        assert_eq!(code, 0, "stderr={stderr}");
+    }
+
+    #[test]
+    fn e2e_cursor_script_sees_hook_id_from_argv2() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Cursor, HookEvent::PreToolUse);
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\njq -e '.hook_id == \"hook-id\"' > /dev/null || exit 7\n",
+        );
+        let provider_stdin = r#"{"cursor_version":"3.2","conversation_id":"c","workspace_roots":["/p"],"tool_name":"shell","tool_input":{}}"#;
+        let (code, _stdout, stderr) = exec_shim_with_args(&shim, &user, provider_stdin, &[]);
+        assert_eq!(code, 0, "stderr={stderr}");
+    }
+
+    #[test]
+    fn e2e_script_sees_null_hook_id_without_argv2() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\njq -e 'has(\"hook_id\") and .hook_id == null' > /dev/null || exit 7\n",
+        );
+        let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
+        let (code, _stdout, stderr) = exec_shim_with_stdin(&shim, &user, provider_stdin);
         assert_eq!(code, 0, "stderr={stderr}");
     }
 }

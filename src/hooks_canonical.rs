@@ -34,7 +34,7 @@ use serde_with::skip_serializing_none;
 use crate::spec::HookEvent;
 
 /// Version of the canonical hook payload schema emitted by this build.
-pub const SCHEMA_VERSION: &str = "1.0.0";
+pub const SCHEMA_VERSION: &str = "1.1.0";
 
 fn default_schema_version() -> String {
     SCHEMA_VERSION.to_string()
@@ -152,6 +152,10 @@ pub enum PermissionDecision {
 pub struct CanonicalInput {
     pub schema_version: String,
     pub provider: ProviderName,
+    /// The `hooks.toml` id of the hook entry that invoked the script. `None`
+    /// when the shim was invoked without a hook id, and absent from payloads
+    /// produced by shims compiled before schema 1.1.0.
+    pub hook_id: Option<String>,
     pub session_id: String,
     pub agent_id: Option<String>,
     pub cwd: PathBuf,
@@ -277,16 +281,26 @@ impl CanonicalInput {
     /// Used by tests to verify the codegen'd jq programs produce the same
     /// result. Not invoked at hook-fire time — the user's machine runs the
     /// generated shim, not this code.
+    ///
+    /// `hook_id` is the id the shim receives as its argv\[2\]; an empty
+    /// string yields a `hook_id` of `None`, as the shim does when argv\[2\]
+    /// is missing.
     pub fn from_provider_stdin(
         provider: ProviderName,
         raw: &str,
         event: HookEvent,
+        hook_id: &str,
     ) -> Result<Self> {
         let value: Value =
             serde_json::from_str(raw).context("parsing provider hook stdin as JSON")?;
+        // Mirrors the input filters' `if $hook_id == "" then null else
+        // $hook_id end`: the shim's `${2:-}` turns a missing argv[2] into "".
+        let hook_id = Some(hook_id)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string);
         match provider {
-            ProviderName::Claude => from_claude(value, event),
-            ProviderName::Cursor => from_cursor(value, event),
+            ProviderName::Claude => from_claude(value, event, hook_id),
+            ProviderName::Cursor => from_cursor(value, event, hook_id),
         }
     }
 
@@ -295,9 +309,11 @@ impl CanonicalInput {
     /// Detects the host provider from `raw` via [`Self::detect_provider`],
     /// then translates accordingly. This is the Rust equivalent of the
     /// shim's full pipeline (detect host → select dialect → translate).
-    pub fn from_provider_stdin_auto(raw: &str, event: HookEvent) -> Result<Self> {
+    /// `hook_id` follows [`Self::from_provider_stdin`]'s contract: an empty
+    /// string yields a `hook_id` of `None`.
+    pub fn from_provider_stdin_auto(raw: &str, event: HookEvent, hook_id: &str) -> Result<Self> {
         let provider = Self::detect_provider(raw)?;
-        Self::from_provider_stdin(provider, raw, event)
+        Self::from_provider_stdin(provider, raw, event, hook_id)
     }
 }
 
@@ -315,7 +331,7 @@ impl CanonicalOutput {
     }
 }
 
-fn from_claude(value: Value, event: HookEvent) -> Result<CanonicalInput> {
+fn from_claude(value: Value, event: HookEvent, hook_id: Option<String>) -> Result<CanonicalInput> {
     let session_id = require_str(&value, "session_id", "Claude")?.to_string();
     let agent_id = value
         .get("agent_id")
@@ -330,6 +346,7 @@ fn from_claude(value: Value, event: HookEvent) -> Result<CanonicalInput> {
     Ok(CanonicalInput {
         schema_version: SCHEMA_VERSION.to_string(),
         provider: ProviderName::Claude,
+        hook_id,
         session_id,
         agent_id,
         cwd,
@@ -339,7 +356,7 @@ fn from_claude(value: Value, event: HookEvent) -> Result<CanonicalInput> {
     })
 }
 
-fn from_cursor(value: Value, event: HookEvent) -> Result<CanonicalInput> {
+fn from_cursor(value: Value, event: HookEvent, hook_id: Option<String>) -> Result<CanonicalInput> {
     // Cursor renews `conversation_id` per subagent and carries the parent
     // link as `parent_conversation_id`. Canonical `session_id` must stay
     // stable across the agent hierarchy, so when a subagent payload arrives
@@ -372,6 +389,7 @@ fn from_cursor(value: Value, event: HookEvent) -> Result<CanonicalInput> {
     Ok(CanonicalInput {
         schema_version: SCHEMA_VERSION.to_string(),
         provider: ProviderName::Cursor,
+        hook_id,
         session_id,
         agent_id,
         cwd,
@@ -624,6 +642,7 @@ mod tests {
             ProviderName::Claude,
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate Claude PreToolUse");
         assert_eq!(input.schema_version, SCHEMA_VERSION);
@@ -656,6 +675,7 @@ mod tests {
             ProviderName::Cursor,
             cursor_pre_tool_use_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate Cursor preToolUse");
         assert_eq!(input.provider, ProviderName::Cursor);
@@ -681,6 +701,7 @@ mod tests {
             ProviderName::Cursor,
             cursor_pre_tool_use_subagent_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate Cursor subagent preToolUse");
         // Subagent: parent → canonical session_id; conversation_id → agent_id.
@@ -694,6 +715,7 @@ mod tests {
             ProviderName::Claude,
             claude_pre_tool_use_subagent_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate Claude subagent PreToolUse");
         assert_eq!(input.session_id, "sess-abc");
@@ -703,9 +725,13 @@ mod tests {
     #[test]
     fn provider_raw_round_trips_byte_equivalent() {
         let raw = claude_pre_tool_use_raw();
-        let input =
-            CanonicalInput::from_provider_stdin(ProviderName::Claude, raw, HookEvent::PreToolUse)
-                .expect("translate");
+        let input = CanonicalInput::from_provider_stdin(
+            ProviderName::Claude,
+            raw,
+            HookEvent::PreToolUse,
+            "",
+        )
+        .expect("translate");
         let expected: Value = serde_json::from_str(raw).expect("parse raw");
         assert_eq!(input.provider_raw, expected);
     }
@@ -819,6 +845,7 @@ mod tests {
             ProviderName::Claude,
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate");
         let serialized = serde_json::to_value(&input).expect("serialize");
@@ -828,7 +855,7 @@ mod tests {
     #[test]
     fn canonical_output_skip_serializing_none() {
         // With every Option None, the wire form should be just
-        // `{"schema_version": "1.0.0"}` exactly — proving
+        // `{"schema_version": "1.1.0"}` exactly — proving
         // `serde_with::skip_serializing_none` is honored on every
         // Option field.
         let out = CanonicalOutput {
@@ -840,7 +867,69 @@ mod tests {
             updated_input: None,
         };
         let json_str = serde_json::to_string(&out).expect("serialize");
-        assert_eq!(json_str, r#"{"schema_version":"1.0.0"}"#);
+        assert_eq!(json_str, r#"{"schema_version":"1.1.0"}"#);
+    }
+
+    #[test]
+    fn from_provider_stdin_carries_hook_id() {
+        for (provider, raw) in [
+            (ProviderName::Claude, claude_pre_tool_use_raw()),
+            (ProviderName::Cursor, cursor_pre_tool_use_raw()),
+        ] {
+            let input = CanonicalInput::from_provider_stdin(
+                provider,
+                raw,
+                HookEvent::PreToolUse,
+                "audit-bash",
+            )
+            .unwrap_or_else(|e| panic!("translate {provider:?}: {e}"));
+            assert_eq!(
+                input.hook_id,
+                Some("audit-bash".to_string()),
+                "{provider:?}"
+            );
+            let serialized = serde_json::to_value(&input).expect("serialize");
+            assert_eq!(serialized["hook_id"], "audit-bash", "{provider:?}");
+        }
+    }
+
+    #[test]
+    fn from_provider_stdin_empty_hook_id_is_none() {
+        for (provider, raw) in [
+            (ProviderName::Claude, claude_pre_tool_use_raw()),
+            (ProviderName::Cursor, cursor_pre_tool_use_raw()),
+        ] {
+            let input =
+                CanonicalInput::from_provider_stdin(provider, raw, HookEvent::PreToolUse, "")
+                    .unwrap_or_else(|e| panic!("translate {provider:?}: {e}"));
+            assert_eq!(input.hook_id, None, "{provider:?}");
+            let serialized = serde_json::to_value(&input).expect("serialize");
+            let object = serialized
+                .as_object()
+                .expect("canonical input is an object");
+            assert_eq!(object.get("hook_id"), Some(&Value::Null), "{provider:?}");
+        }
+    }
+
+    #[test]
+    fn canonical_input_deserializes_without_hook_id() {
+        // A shim compiled before schema 1.1.0 emits no `hook_id` key at all.
+        let input = CanonicalInput::from_provider_stdin(
+            ProviderName::Claude,
+            claude_pre_tool_use_raw(),
+            HookEvent::PreToolUse,
+            "audit-bash",
+        )
+        .expect("translate");
+        let mut value = serde_json::to_value(&input).expect("serialize");
+        value
+            .as_object_mut()
+            .expect("canonical input is an object")
+            .remove("hook_id")
+            .expect("serialized input carries hook_id");
+        let parsed: CanonicalInput =
+            serde_json::from_value(value).expect("deserialize payload without hook_id");
+        assert_eq!(parsed.hook_id, None);
     }
 
     #[test]
@@ -863,6 +952,7 @@ mod tests {
             ProviderName::Claude,
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
+            "",
         )
         .expect("translate");
         let serialized = serde_json::to_string(&input).expect("serialize");
@@ -896,10 +986,10 @@ mod tests {
             let claude_raw = r#"{"session_id":"s","cwd":"/p"}"#;
             let cursor_raw = r#"{"conversation_id":"c","workspace_roots":["/p"]}"#;
             let claude =
-                CanonicalInput::from_provider_stdin(ProviderName::Claude, claude_raw, event)
+                CanonicalInput::from_provider_stdin(ProviderName::Claude, claude_raw, event, "")
                     .unwrap_or_else(|e| panic!("Claude {event:?} failed: {e}"));
             let cursor =
-                CanonicalInput::from_provider_stdin(ProviderName::Cursor, cursor_raw, event)
+                CanonicalInput::from_provider_stdin(ProviderName::Cursor, cursor_raw, event, "")
                     .unwrap_or_else(|e| panic!("Cursor {event:?} failed: {e}"));
             assert_eq!(claude.event(), event);
             assert_eq!(cursor.event(), event);
@@ -1006,9 +1096,13 @@ mod tests {
     #[test]
     fn cursor_provider_raw_round_trips_byte_equivalent() {
         let raw = cursor_pre_tool_use_subagent_raw();
-        let input =
-            CanonicalInput::from_provider_stdin(ProviderName::Cursor, raw, HookEvent::PreToolUse)
-                .expect("translate Cursor");
+        let input = CanonicalInput::from_provider_stdin(
+            ProviderName::Cursor,
+            raw,
+            HookEvent::PreToolUse,
+            "",
+        )
+        .expect("translate Cursor");
         let expected: Value = serde_json::from_str(raw).expect("parse raw");
         assert_eq!(input.provider_raw, expected);
     }
@@ -1090,7 +1184,7 @@ mod tests {
                     panic!("fixture for {provider:?}/{event:?} is not valid JSON: {e}")
                 });
                 assert!(parsed.is_object(), "fixture must be a JSON object");
-                let canonical = CanonicalInput::from_provider_stdin(provider, fixture, event);
+                let canonical = CanonicalInput::from_provider_stdin(provider, fixture, event, "");
                 assert!(
                     canonical.is_ok(),
                     "fixture for {provider:?}/{event:?} should parse as canonical input: {canonical:?}",
