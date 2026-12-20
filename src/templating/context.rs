@@ -15,16 +15,7 @@ pub struct TemplateContext {
 }
 
 impl TemplateContext {
-    /// Build the template context from validated specs using canonical
-    /// (unprefixed) IDs. Used by the `validate` command and as the default
-    /// when no provider context is available.
-    pub fn from_specs(specs: &[Spec]) -> Self {
-        Self {
-            specs: build_specs_context(specs, |s| s.id().to_owned()),
-        }
-    }
-
-    /// Build a provider-specific template context with prefix-aware names
+    /// Build the template context for one provider, with prefix-aware names
     /// and keyed access maps.
     ///
     /// The `name` field in each [`SpecEntry`] is the model-facing name for
@@ -106,10 +97,10 @@ pub struct SpecsContext {
     pub rule: BTreeMap<String, SpecEntry>,
 }
 
-/// Shared logic for building a [`SpecsContext`] from specs.
+/// Build a [`SpecsContext`] from specs.
 ///
-/// `name_fn` determines how each entry's `name` is computed: canonical ID for
-/// unprefixed contexts, or the model-facing name for provider-specific contexts.
+/// `name_fn` computes each entry's `name`, the model-facing name for the
+/// provider being rendered.
 fn build_specs_context(specs: &[Spec], name_fn: impl Fn(&Spec) -> String) -> SpecsContext {
     let mut agents_list = Vec::new();
     let mut skills_list = Vec::new();
@@ -246,7 +237,7 @@ mod tests {
             make_rule("gamma-rule", Some("Gamma desc")),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert_eq!(ctx.specs.agents.len(), 2);
         assert_eq!(ctx.specs.agents[0].name, "alpha-agent");
@@ -273,7 +264,7 @@ mod tests {
             make_rule("also-no-desc", None),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert_eq!(ctx.specs.skills[0].entry.description, "");
         assert_eq!(ctx.specs.rules[0].description, "");
@@ -287,7 +278,7 @@ mod tests {
             make_rule("c", Some("desc")),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert_eq!(ctx.specs.all.len(), 3);
         assert_eq!(ctx.specs.all[0].entry().r#type, "agent");
@@ -303,7 +294,7 @@ mod tests {
             Some(vec!["research".to_string(), "codebase".to_string()]),
         )];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert_eq!(ctx.specs.agents[0].tags, vec!["research", "codebase"]);
     }
@@ -312,7 +303,7 @@ mod tests {
     fn test_no_tags_produces_empty_vec() {
         let specs = vec![make_agent("untagged", "desc")];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert!(ctx.specs.agents[0].tags.is_empty());
     }
@@ -327,7 +318,7 @@ mod tests {
             make_rule("git-conventions", Some("Rule desc")),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         // Keyed maps use underscore-normalized keys
         assert_eq!(
@@ -476,7 +467,7 @@ mod tests {
             make_skill("agent-loadable", Some("d"), true),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
 
         assert!(!ctx.specs.skill["user_only"].agent_invocable);
         assert!(ctx.specs.skill["agent_loadable"].agent_invocable);
@@ -500,7 +491,7 @@ mod tests {
             make_rule("c", Some("desc")),
         ];
 
-        let ctx = TemplateContext::from_specs(&specs);
+        let ctx = TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None);
         let objects: Vec<serde_json::Value> = ctx
             .specs
             .all

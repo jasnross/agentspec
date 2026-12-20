@@ -3,7 +3,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use minijinja::Environment;
-use strum::VariantArray as _;
 
 use super::ExtraIncludeDir;
 use crate::mcp::{McpServers, McpToolName, is_mcp_name};
@@ -23,7 +22,7 @@ pub fn build_environment(
     sources_dir: &Path,
     extra_dirs: &[ExtraIncludeDir],
     mcp_servers: &McpServers,
-    provider: Option<Provider>,
+    provider: Provider,
     spec: &Spec,
 ) -> Environment<'static> {
     let mut env = Environment::new();
@@ -200,7 +199,7 @@ fn broken_link_below(root: &Path, path: &Path) -> Option<String> {
 
 fn resolve_script(
     name: &str,
-    provider: Option<Provider>,
+    provider: Provider,
     known_scripts: &HashSet<PathBuf>,
 ) -> Result<String, minijinja::Error> {
     let relative = Path::new(name);
@@ -229,7 +228,7 @@ fn resolve_script(
 
     // Use explicit '/' so skill content always contains POSIX paths regardless of host OS.
     let posix_path = format!("scripts/{name}");
-    Ok(match provider.and_then(|p| p.adapter().body_skill_root()) {
+    Ok(match provider.adapter().body_skill_root() {
         Some(root) => format!("{root}/{posix_path}"),
         None => posix_path,
     })
@@ -238,39 +237,30 @@ fn resolve_script(
 /// Resolve a canonical tool name to the provider-specific body-level name.
 ///
 /// Returns a `MiniJinja` render error if `name` is not a known canonical
-/// tool. When `provider` is `None`, the canonical name is returned unchanged
-/// (after the round-trip through `ToolFrontmatter` confirms it is valid).
-fn resolve_tool(name: &str, provider: Option<Provider>) -> Result<String, minijinja::Error> {
+/// tool.
+fn resolve_tool(name: &str, provider: Provider) -> Result<String, minijinja::Error> {
     let tool: ToolFrontmatter = name.parse().map_err(|_| {
         minijinja::Error::new(
             minijinja::ErrorKind::InvalidOperation,
             format!("unknown canonical tool name '{name}'"),
         )
     })?;
-    let Some(p) = provider else {
-        return Ok(name.to_owned());
-    };
-    Ok(p.adapter().body_tool_name(&tool).to_owned())
+    Ok(provider.adapter().body_tool_name(&tool).to_owned())
 }
 
 /// Resolve `{{ mcp_tool(server, tool) }}` to the provider's name for one tool
 /// of a declared MCP server.
 ///
-/// With no provider — only `agentspec validate` renders that way, and it
-/// discards the output — the result is `mcp.<server>.<tool>`, matching the
-/// `mcp.<server>` label `agentspec inspect` uses.
-///
-/// Checks that every `tool-names` map the render consults covers the tool:
-/// every provider's when rendering without a provider, and that provider's
-/// otherwise, so a reference that only one provider's render reaches still
-/// fails `compile`. A tool a consulted map sets to `false` fails the render
-/// too. It does not check that the spec grants the tool; that is a separate
-/// concern from naming it.
+/// Checks that the provider's `tool-names` map, when it has one, covers the
+/// tool; no other provider's map is consulted. A tool that map sets to
+/// `false` fails the render too. It does
+/// not check that the spec grants the tool; that is a separate concern from
+/// naming it.
 fn resolve_mcp_tool(
     server: &str,
     tool: &str,
     servers: &McpServers,
-    provider: Option<Provider>,
+    provider: Provider,
 ) -> Result<String, minijinja::Error> {
     let Some(declaration) = servers.get(server) else {
         return Err(minijinja::Error::new(
@@ -287,20 +277,14 @@ fn resolve_mcp_tool(
             format!("mcp_tool() tool name '{tool}' must match [A-Za-z0-9_-]+"),
         ));
     }
-    let consulted = provider
-        .as_ref()
-        .map_or(Provider::VARIANTS, std::slice::from_ref);
-    for p in consulted {
-        let Some(names) = p.adapter().mcp_tool_names(declaration) else {
-            continue;
-        };
+    if let Some(names) = provider.adapter().mcp_tool_names(declaration) {
         match names.get(tool) {
             None => {
                 return Err(minijinja::Error::new(
                     minijinja::ErrorKind::InvalidOperation,
                     format!(
                         "mcp_tool() names '{tool}' of server '{server}', which \
-                         [mcp.{server}.{p}] `tool-names` does not map; add \
+                         [mcp.{server}.{provider}] `tool-names` does not map; add \
                          `{tool} = \"<real name>\"`"
                     ),
                 ));
@@ -310,18 +294,17 @@ fn resolve_mcp_tool(
                     minijinja::ErrorKind::InvalidOperation,
                     format!(
                         "mcp_tool() names '{tool}' of server '{server}', which \
-                         [mcp.{server}.{p}] `tool-names` sets to `false`: that server has no \
-                         equivalent of it, so no body can name it"
+                         [mcp.{server}.{provider}] `tool-names` sets to `false`: that server \
+                         has no equivalent of it, so no body can name it"
                     ),
                 ));
             }
             Some(McpToolName::Real(_)) => {}
         }
     }
-    let Some(p) = provider else {
-        return Ok(format!("mcp.{server}.{tool}"));
-    };
-    Ok(p.adapter().body_mcp_tool_name(declaration, server, tool))
+    Ok(provider
+        .adapter()
+        .body_mcp_tool_name(declaration, server, tool))
 }
 
 #[cfg(test)]
@@ -425,7 +408,7 @@ mod tests {
         })
     }
 
-    fn render_body(body: &str, provider: Option<Provider>, spec: &Spec) -> String {
+    fn render_body(body: &str, provider: Provider, spec: &Spec) -> String {
         let tmp = tempfile::tempdir().expect("expected value");
         let env = build_environment(tmp.path(), &[], &McpServers::new(), provider, spec);
         let template = env.template_from_str(body).expect("expected value");
@@ -437,7 +420,7 @@ mod tests {
     fn render_with_templates(
         body: &str,
         files: &HashMap<String, String>,
-        provider: Option<Provider>,
+        provider: Provider,
         spec: &Spec,
     ) -> Result<String, String> {
         let tmp = tempfile::tempdir().map_err(|e| format!("{e:#}"))?;
@@ -458,7 +441,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -480,7 +463,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -508,7 +491,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -527,7 +510,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -547,7 +530,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -574,7 +557,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -592,19 +575,19 @@ mod tests {
     fn test_tool_resolves_for_claude() {
         let out = render_body(
             r#"{{ tool("question") }}"#,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "AskUserQuestion");
         let out = render_body(
             r#"{{ tool("subagent") }}"#,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "Agent");
         let out = render_body(
             r#"{{ tool("skill") }}"#,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "Skill");
@@ -614,19 +597,19 @@ mod tests {
     fn test_tool_resolves_for_cursor() {
         let out = render_body(
             r#"{{ tool("question") }}"#,
-            Some(Provider::Cursor),
+            Provider::Cursor,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "Ask questions");
         let out = render_body(
             r#"{{ tool("subagent") }}"#,
-            Some(Provider::Cursor),
+            Provider::Cursor,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "Task");
         let out = render_body(
             r#"{{ tool("skill") }}"#,
-            Some(Provider::Cursor),
+            Provider::Cursor,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "Skill runner");
@@ -636,28 +619,22 @@ mod tests {
     fn test_tool_resolves_for_opencode() {
         let out = render_body(
             r#"{{ tool("question") }}"#,
-            Some(Provider::OpenCode),
+            Provider::OpenCode,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "question");
         let out = render_body(
             r#"{{ tool("subagent") }}"#,
-            Some(Provider::OpenCode),
+            Provider::OpenCode,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "task");
         let out = render_body(
             r#"{{ tool("skill") }}"#,
-            Some(Provider::OpenCode),
+            Provider::OpenCode,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "skill");
-    }
-
-    #[test]
-    fn test_tool_passes_through_canonical_when_provider_is_none() {
-        let out = render_body(r#"{{ tool("question") }}"#, None, &dummy_skill_spec());
-        assert_eq!(out, "question");
     }
 
     #[test]
@@ -672,7 +649,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -691,7 +668,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -711,7 +688,7 @@ mod tests {
     fn test_script_registered_for_skill_body() {
         let out = render_body(
             r#"{{ script("foo.sh") }}"#,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "${CLAUDE_SKILL_DIR}/scripts/foo.sh");
@@ -721,7 +698,7 @@ mod tests {
     fn test_script_passes_through_for_cursor_skill() {
         let out = render_body(
             r#"{{ script("foo.sh") }}"#,
-            Some(Provider::Cursor),
+            Provider::Cursor,
             &dummy_skill_spec(),
         );
         assert_eq!(out, "scripts/foo.sh");
@@ -734,7 +711,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_agent_spec(),
         );
         let template = env
@@ -761,7 +738,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_rule_spec(),
         );
         let template = env
@@ -788,7 +765,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_hook_spec(),
         );
         let template = env
@@ -809,49 +786,10 @@ mod tests {
     }
 
     #[test]
-    fn test_script_validate_mode_skill_renders() {
-        let out = render_body(r#"{{ script("foo.sh") }}"#, None, &dummy_skill_spec());
-        assert_eq!(out, "scripts/foo.sh");
-    }
-
-    #[test]
-    fn test_script_validate_mode_agent_errors() {
-        let tmp = tempfile::tempdir().expect("expected value");
-        let env = build_environment(
-            tmp.path(),
-            &[],
-            &McpServers::new(),
-            None,
-            &dummy_agent_spec(),
-        );
-        let template = env
-            .template_from_str(r#"{{ script("foo.sh") }}"#)
-            .expect("expected value");
-        let err = template
-            .render(minijinja::context! {})
-            .expect_err("expected render error for agent spec in validate mode");
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("unknown"),
-            "expected 'unknown' in error, got: {msg}"
-        );
-        assert!(
-            msg.contains("script"),
-            "expected 'script' in error, got: {msg}"
-        );
-    }
-
-    #[test]
     fn test_script_missing_file_errors() {
         let spec = dummy_skill_spec_with_files(&["exists.sh"]);
         let tmp = tempfile::tempdir().expect("expected value");
-        let env = build_environment(
-            tmp.path(),
-            &[],
-            &McpServers::new(),
-            Some(Provider::Claude),
-            &spec,
-        );
+        let env = build_environment(tmp.path(), &[], &McpServers::new(), Provider::Claude, &spec);
         let template = env
             .template_from_str(r#"{{ script("missing.sh") }}"#)
             .expect("expected value");
@@ -870,39 +808,17 @@ mod tests {
     }
 
     #[test]
-    fn test_script_missing_file_errors_in_validate_mode() {
-        let spec = dummy_skill_spec_with_files(&["exists.sh"]);
-        let tmp = tempfile::tempdir().expect("expected value");
-        let env = build_environment(tmp.path(), &[], &McpServers::new(), None, &spec);
-        let template = env
-            .template_from_str(r#"{{ script("missing.sh") }}"#)
-            .expect("expected value");
-        let err = template
-            .render(minijinja::context! {})
-            .expect_err("expected render error for missing script in validate mode");
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("missing.sh"),
-            "error should name the missing file, got: {msg}"
-        );
-        assert!(
-            msg.contains("not found"),
-            "error should say 'not found', got: {msg}"
-        );
-    }
-
-    #[test]
     fn test_script_allows_nested_path() {
         let spec = dummy_skill_spec_with_files(&["subdir/nested.sh"]);
         let out = render_body(
             r#"{{ script("subdir/nested.sh") }}"#,
-            Some(Provider::Claude),
+            Provider::Claude,
             &spec,
         );
         assert_eq!(out, "${CLAUDE_SKILL_DIR}/scripts/subdir/nested.sh");
         let out = render_body(
             r#"{{ script("subdir/nested.sh") }}"#,
-            Some(Provider::Cursor),
+            Provider::Cursor,
             &spec,
         );
         assert_eq!(out, "scripts/subdir/nested.sh");
@@ -915,7 +831,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -935,7 +851,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -959,13 +875,8 @@ mod tests {
         let rule = dummy_rule_spec();
         let hook = dummy_hook_spec();
         for spec in [&agent, &skill, &rule, &hook] {
-            let env = build_environment(
-                tmp.path(),
-                &[],
-                &McpServers::new(),
-                Some(Provider::Claude),
-                spec,
-            );
+            let env =
+                build_environment(tmp.path(), &[], &McpServers::new(), Provider::Claude, spec);
             let template = env
                 .template_from_str(r#"{{ tool("question") }}"#)
                 .expect("expected value");
@@ -988,7 +899,7 @@ mod tests {
         let out = render_with_templates(
             "{% extends \"templates/base.md\" %}{% block title %}My Title{% endblock %}",
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1004,7 +915,7 @@ mod tests {
         let out = render_with_templates(
             "{% extends \"templates/base.md\" %}",
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1023,7 +934,7 @@ mod tests {
         let out = render_with_templates(
             "{% extends \"templates/base.md\" %}{% block body %}{% include \"note.md\" %}{% endblock %}",
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1052,7 +963,7 @@ mod tests {
                 "{% endblock %}"
             ),
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1064,7 +975,7 @@ mod tests {
         let result = render_with_templates(
             "{% extends \"templates/nonexistent.md\" %}{% block x %}y{% endblock %}",
             &HashMap::new(),
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         );
         assert!(result.is_err());
@@ -1098,7 +1009,7 @@ mod tests {
                 "{% block b %}child-b{% endblock %}"
             ),
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1117,7 +1028,7 @@ mod tests {
                 "{% block content %}{{ super() }} + child content{% endblock %}"
             ),
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1136,7 +1047,7 @@ mod tests {
                 "{% block run %}{{ script(\"foo.sh\") }}{% endblock %}"
             ),
             &files,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_skill_spec(),
         )
         .expect("expected value");
@@ -1155,7 +1066,7 @@ mod tests {
                 "{% block body %}{{ script(\"foo.sh\") }}{% endblock %}"
             ),
             &files,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_rule_spec(),
         );
         assert!(result.is_err());
@@ -1178,7 +1089,7 @@ mod tests {
                 "{% block body %}{{ tool(\"question\") }}{% endblock %}"
             ),
             &files,
-            Some(Provider::Claude),
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1194,7 +1105,7 @@ mod tests {
         let result = render_with_templates(
             "{% extends \"templates/strict.md\" %}",
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         );
         assert!(result.is_err());
@@ -1217,7 +1128,7 @@ mod tests {
                 "{% block title %}My Title{% endblock %}"
             ),
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1248,12 +1159,16 @@ mod tests {
             body: "{% extends \"templates/strict.md\" %}".to_string(),
         })];
 
-        let ctx = crate::templating::TemplateContext::from_specs(&[]);
+        let ctx = crate::templating::TemplateContext::from_specs_for_provider(
+            &[],
+            Provider::Claude,
+            None,
+        );
         let err = crate::templating::resolve_fragments(
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &ctx,
         )
         .expect_err("expected error for missing required block");
@@ -1280,7 +1195,7 @@ mod tests {
                 "{% block mandatory %}filled in{% endblock %}"
             ),
             &files,
-            None,
+            Provider::Claude,
             &dummy_agent_spec(),
         )
         .expect("expected value");
@@ -1301,7 +1216,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1327,7 +1242,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1358,7 +1273,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1381,7 +1296,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1407,7 +1322,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1437,7 +1352,7 @@ mod tests {
             tmp.path(),
             &extra_dirs,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1692,7 +1607,7 @@ mod tests {
             tmp.path(),
             &[],
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &dummy_skill_spec(),
         );
         let template = env
@@ -1956,7 +1871,7 @@ mod mcp_tool_tests {
         ])
     }
 
-    fn render(source: &str, provider: Option<Provider>) -> Result<String, minijinja::Error> {
+    fn render(source: &str, provider: Provider) -> Result<String, minijinja::Error> {
         let tmp = tempfile::tempdir().expect("tempdir");
         let spec = Spec::Agent(AgentSpec {
             path: PathBuf::from("a.md"),
@@ -1979,25 +1894,16 @@ mod mcp_tool_tests {
     #[test]
     fn test_mcp_tool_renders_each_provider_spelling() {
         let cases = [
+            (Provider::Claude, "quip", "mcp__quip__search_documents"),
             (
-                Some(Provider::Claude),
-                "quip",
-                "mcp__quip__search_documents",
-            ),
-            (
-                Some(Provider::Claude),
+                Provider::Claude,
                 "atlassian",
                 "mcp__plugin_work-tools_atlassian__search_documents",
             ),
-            (Some(Provider::OpenCode), "quip", "quip_search_documents"),
-            (
-                Some(Provider::OpenCode),
-                "atlassian",
-                "jira_search_documents",
-            ),
-            (Some(Provider::Cursor), "quip", "quip:search_documents"),
-            (Some(Provider::Cursor), "atlassian", "atl:search_documents"),
-            (None, "quip", "mcp.quip.search_documents"),
+            (Provider::OpenCode, "quip", "quip_search_documents"),
+            (Provider::OpenCode, "atlassian", "jira_search_documents"),
+            (Provider::Cursor, "quip", "quip:search_documents"),
+            (Provider::Cursor, "atlassian", "atl:search_documents"),
         ];
         for (provider, server, expected) in cases {
             let rendered = render(
@@ -2033,7 +1939,7 @@ mod mcp_tool_tests {
         });
         let templating =
             crate::templating::Templating::from_sources(tmp.path().to_path_buf(), vec![]);
-        let env = templating.build_environment(&servers(), Some(Provider::OpenCode), &spec);
+        let env = templating.build_environment(&servers(), Provider::OpenCode, &spec);
         let rendered = env
             .template_from_str("{% include \"fragments/search.md\" %}")
             .and_then(|t| t.render(minijinja::context! {}))
@@ -2058,15 +1964,14 @@ mod mcp_tool_tests {
             },
         );
         assert_eq!(
-            resolve_mcp_tool("both", "t", &servers, Some(Provider::Claude)).expect("resolves"),
+            resolve_mcp_tool("both", "t", &servers, Provider::Claude).expect("resolves"),
             "mcp__plugin_plg_srv__t"
         );
     }
 
     #[test]
     fn test_mcp_tool_rejects_undeclared_server() {
-        let err =
-            render(r#"{{ mcp_tool("jira", "a") }}"#, Some(Provider::Claude)).expect_err("rejected");
+        let err = render(r#"{{ mcp_tool("jira", "a") }}"#, Provider::Claude).expect_err("rejected");
         let msg = format!("{err:#}");
         assert!(msg.contains("unknown MCP server 'jira'"), "{msg}");
         assert!(msg.contains("[mcp.jira]"), "{msg}");
@@ -2074,7 +1979,8 @@ mod mcp_tool_tests {
 
     #[test]
     fn test_mcp_tool_rejects_bad_tool_name() {
-        let err = render(r#"{{ mcp_tool("quip", "a b") }}"#, None).expect_err("rejected");
+        let err =
+            render(r#"{{ mcp_tool("quip", "a b") }}"#, Provider::Claude).expect_err("rejected");
         let msg = format!("{err:#}");
         assert!(msg.contains("tool name 'a b'"), "{msg}");
     }
@@ -2109,18 +2015,19 @@ mod mcp_tool_tests {
     fn test_tool_names_mcp_tool_renders_mapped_name() {
         let servers = mapped(&[("get", "fetch")]);
         assert_eq!(
-            resolve_mcp_tool("jira", "get", &servers, Some(Provider::Claude)).expect("resolves"),
+            resolve_mcp_tool("jira", "get", &servers, Provider::Claude).expect("resolves"),
             "mcp__jira__get_issue"
         );
         assert_eq!(
-            resolve_mcp_tool("jira", "get", &servers, Some(Provider::OpenCode)).expect("resolves"),
+            resolve_mcp_tool("jira", "get", &servers, Provider::OpenCode).expect("resolves"),
             "jira_get"
         );
     }
 
     #[test]
-    fn test_tool_names_validate_render_checks_every_map() {
-        let err = resolve_mcp_tool("jira", "get", &mapped(&[]), None).expect_err("rejected");
+    fn test_tool_names_cursor_render_checks_cursor_map() {
+        let err =
+            resolve_mcp_tool("jira", "get", &mapped(&[]), Provider::Cursor).expect_err("rejected");
         assert_eq!(
             err.detail(),
             Some(
@@ -2131,13 +2038,13 @@ mod mcp_tool_tests {
     }
 
     #[test]
-    fn test_tool_names_compile_render_checks_own_map() {
+    fn test_tool_names_claude_render_ignores_cursor_map() {
         assert_eq!(
-            resolve_mcp_tool("jira", "get", &mapped(&[]), Some(Provider::Claude))
+            resolve_mcp_tool("jira", "get", &mapped(&[]), Provider::Claude)
                 .expect("Cursor's map is not consulted"),
             "mcp__jira__get_issue"
         );
-        let err = resolve_mcp_tool("jira", "other", &mapped(&[]), Some(Provider::Claude))
+        let err = resolve_mcp_tool("jira", "other", &mapped(&[]), Provider::Claude)
             .expect_err("Claude's map lacks the tool");
         let msg = format!("{err:#}");
         assert!(msg.contains("[mcp.jira.claude] `tool-names`"), "{msg}");
@@ -2160,14 +2067,13 @@ mod mcp_tool_tests {
                 ..McpServer::default()
             },
         )]);
-        for provider in [None, Some(Provider::Cursor)] {
-            let err = resolve_mcp_tool("jira", "get", &servers, provider).expect_err("rejected");
-            let msg = format!("{err:#}");
-            assert!(msg.contains("sets to `false`"), "{provider:?}: {msg}");
-            assert!(msg.contains("[mcp.jira.cursor]"), "{provider:?}: {msg}");
-        }
+        let err =
+            resolve_mcp_tool("jira", "get", &servers, Provider::Cursor).expect_err("rejected");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("sets to `false`"), "{msg}");
+        assert!(msg.contains("[mcp.jira.cursor]"), "{msg}");
         assert_eq!(
-            resolve_mcp_tool("jira", "get", &servers, Some(Provider::Claude)).expect("resolves"),
+            resolve_mcp_tool("jira", "get", &servers, Provider::Claude).expect("resolves"),
             "mcp__jira__get"
         );
     }

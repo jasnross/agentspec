@@ -1128,6 +1128,46 @@ fn test_compile_nonexistent_spec_reference_errors() {
 }
 
 #[test]
+fn test_validate_nonexistent_spec_reference_errors() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+
+    let skill_dir = dir.join("spec/skills/bad-ref");
+    std::fs::create_dir_all(&skill_dir).expect("failed to create skill dir");
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nid: bad-ref\ndescription: References a nonexistent spec\nuser_invocable: true\nagent_invocable: false\n---\n{{ specs.skill.nonexistent_skill.name }}\n",
+    )
+    .expect("failed to write bad-ref skill");
+
+    let output = std::process::Command::new(agentspec())
+        .arg("validate")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec validate");
+
+    assert!(
+        !output.status.success(),
+        "validate should fail when referencing nonexistent spec"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("bad-ref"),
+        "error should mention the spec with the bad reference, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("failed to render template"),
+        "error should come from template rendering, got:\n{stderr}"
+    );
+    // Providers render in sorted order, so Claude's render is the one that
+    // fails first.
+    assert!(
+        stderr.contains("for claude"),
+        "error should name the provider whose render failed, got:\n{stderr}"
+    );
+}
+
+#[test]
 fn test_compile_skill_agent_invocable_reaches_templates() {
     let tmp = TempDir::new().expect("failed to create tmp dir");
     let dir = setup(&tmp);

@@ -24,7 +24,7 @@ pub fn resolve_fragments(
     specs: Vec<Spec>,
     templating: &Templating,
     mcp_servers: &McpServers,
-    provider: Option<Provider>,
+    provider: Provider,
     context: &TemplateContext,
 ) -> Result<Vec<Spec>> {
     let ctx = Value::from_serialize(context);
@@ -54,9 +54,12 @@ pub fn resolve_fragments(
             .template_from_named_str(&spec_name, spec.body())
             .with_context(|| format!("failed to parse template in {}", spec.path().display()))?;
 
-        let body = template
-            .render(&ctx)
-            .with_context(|| format!("failed to render template in {}", spec.path().display()))?;
+        let body = template.render(&ctx).with_context(|| {
+            format!(
+                "failed to render template in {} for {provider}",
+                spec.path().display()
+            )
+        })?;
 
         match &mut spec {
             Spec::Agent(s) => s.body = body,
@@ -84,7 +87,7 @@ mod tests {
     use crate::templating::Templating;
 
     fn empty_context() -> TemplateContext {
-        TemplateContext::from_specs(&[])
+        TemplateContext::from_specs_for_provider(&[], Provider::Claude, None)
     }
 
     fn make_templating(tmp: &std::path::Path) -> Templating {
@@ -112,7 +115,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &empty_context(),
         )
         .expect("expected value");
@@ -144,7 +147,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &empty_context(),
         )
         .expect("expected value");
@@ -206,7 +209,7 @@ mod tests {
             }),
         ];
 
-        TemplateContext::from_specs(&specs)
+        TemplateContext::from_specs_for_provider(&specs, Provider::Claude, None)
     }
 
     #[test]
@@ -227,8 +230,14 @@ mod tests {
             body: "{{ specs.agents | length }}".to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -253,8 +262,14 @@ mod tests {
             body: "{% for agent in specs.agents %}{{ agent.name }}\n{% endfor %}".to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -279,8 +294,14 @@ mod tests {
             body: "{{ specs.all[0].type }}".to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -310,8 +331,14 @@ mod tests {
             body: "{% include \"listing.md\" %}".to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -336,8 +363,14 @@ mod tests {
             body: "Plain body with no template syntax.".to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -402,8 +435,14 @@ mod tests {
             supporting_files: IndexMap::new(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Skill(ref s) = resolved[0] else {
             panic!("expected Skill variant")
         };
@@ -428,31 +467,35 @@ mod tests {
             })
         };
 
-        TemplateContext::from_specs(&[
-            Spec::Agent(AgentSpec {
-                path: "a-agent.md".into(),
-                frontmatter: AgentFrontmatter {
-                    id: "a-agent".to_owned(),
-                    description: "Agent description".to_owned(),
-                    tags: None,
-                    execution: None,
-                    capabilities: None,
-                },
-                body: String::new(),
-            }),
-            skill("critique-design", true, false),
-            skill("helper", false, true),
-            Spec::Rule(RuleSpec {
-                path: "z-rule.md".into(),
-                frontmatter: RuleFrontmatter {
-                    id: "z-rule".to_owned(),
-                    description: Some("Rule description".to_owned()),
-                    tags: None,
-                    paths: None,
-                },
-                body: String::new(),
-            }),
-        ])
+        TemplateContext::from_specs_for_provider(
+            &[
+                Spec::Agent(AgentSpec {
+                    path: "a-agent.md".into(),
+                    frontmatter: AgentFrontmatter {
+                        id: "a-agent".to_owned(),
+                        description: "Agent description".to_owned(),
+                        tags: None,
+                        execution: None,
+                        capabilities: None,
+                    },
+                    body: String::new(),
+                }),
+                skill("critique-design", true, false),
+                skill("helper", false, true),
+                Spec::Rule(RuleSpec {
+                    path: "z-rule.md".into(),
+                    frontmatter: RuleFrontmatter {
+                        id: "z-rule".to_owned(),
+                        description: Some("Rule description".to_owned()),
+                        tags: None,
+                        paths: None,
+                    },
+                    body: String::new(),
+                }),
+            ],
+            Provider::Claude,
+            None,
+        )
     }
 
     #[test]
@@ -477,8 +520,14 @@ mod tests {
             .to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -507,8 +556,14 @@ mod tests {
                 .to_owned(),
         })];
 
-        let resolved = resolve_fragments(specs, &templating, &McpServers::new(), None, &ctx)
-            .expect("expected value");
+        let resolved = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Claude,
+            &ctx,
+        )
+        .expect("expected value");
         let Spec::Agent(ref s) = resolved[0] else {
             panic!("expected Agent variant")
         };
@@ -541,7 +596,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            Some(Provider::Claude),
+            Provider::Claude,
             &empty_context(),
         )
         .expect_err("expected render error for script() in agent body");
@@ -588,7 +643,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &empty_context(),
         )
         .expect("expected value");
@@ -630,7 +685,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &empty_context(),
         )
         .expect_err("expected error for a broken extends link");
@@ -680,7 +735,7 @@ mod tests {
             specs,
             &templating,
             &McpServers::new(),
-            None,
+            Provider::Claude,
             &empty_context(),
         )
         .expect_err("expected error for unrecognized block");
@@ -690,5 +745,33 @@ mod tests {
             msg.contains("bad-spec.md"),
             "error should name the spec: {msg}"
         );
+    }
+
+    #[test]
+    fn test_render_error_names_provider() {
+        let tmp = tempfile::tempdir().expect("expected value");
+        let templating = make_templating(tmp.path());
+        let specs = vec![Spec::Agent(AgentSpec {
+            path: tmp.path().join("referrer.md"),
+            frontmatter: AgentFrontmatter {
+                id: "referrer".to_owned(),
+                description: "d".to_owned(),
+                tags: None,
+                execution: None,
+                capabilities: None,
+            },
+            body: "{{ specs.skill.missing.name }}".to_owned(),
+        })];
+
+        let err = resolve_fragments(
+            specs,
+            &templating,
+            &McpServers::new(),
+            Provider::Cursor,
+            &TemplateContext::from_specs_for_provider(&[], Provider::Cursor, None),
+        )
+        .expect_err("a keyed reference to a missing spec fails the render");
+        let msg = format!("{err:#}");
+        assert!(msg.contains("for cursor"), "{msg}");
     }
 }

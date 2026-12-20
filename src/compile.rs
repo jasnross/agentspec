@@ -827,9 +827,32 @@ pub fn run(
     )
 }
 
-/// Takes `&[Spec]` (borrowed) even though `resolve_fragments` needs ownership —
-/// the slice is cloned once per provider so that each provider gets its own
-/// template-resolved copy with the correct prefix-aware names.
+/// Render every spec body for each of `providers` as [`run`] would, without
+/// compiling.
+///
+/// Renders what `run` renders for the same providers and adapter configs, and
+/// fails wherever `run` would fail in rendering — so a spec set this accepts
+/// renders cleanly under `run` too. The rendered output is discarded.
+pub fn render(
+    validated: &ValidatedSpecs,
+    templating: &Templating,
+    providers: &[Provider],
+    adapter_configs: &HashMap<Provider, AdapterConfig>,
+) -> Result<()> {
+    let mut sorted_providers: Vec<Provider> = providers.to_vec();
+    sorted_providers.sort();
+    for provider in sorted_providers {
+        render_for_provider(
+            validated.specs(),
+            templating,
+            &validated.declarations().mcp,
+            provider,
+            adapter_configs.get(&provider),
+        )?;
+    }
+    Ok(())
+}
+
 // Eight params, one over the clippy default, and each carries a distinct
 // stage-input concern (specs, templating, declarations, providers, adapter configs,
 // per-provider compile targets, home, cwd). Bundling them into a context struct
@@ -865,13 +888,12 @@ pub(crate) fn compile_specs(
         // templating is provider-agnostic plumbing that should not be
         // duplicated across adapters.
         let adapter_config = adapter_configs.get(&provider);
-        let context = TemplateContext::from_specs_for_provider(specs, provider, adapter_config);
-        let resolved = resolve_fragments(
-            specs.to_vec(),
+        let resolved = render_for_provider(
+            specs,
             templating,
             &declarations.mcp,
-            Some(provider),
-            &context,
+            provider,
+            adapter_config,
         )?;
 
         let target = compile_targets.get(&provider).unwrap_or(&default_target);
@@ -980,6 +1002,23 @@ pub(crate) fn compile_specs(
             parity,
         },
     ))
+}
+
+/// Render `specs` for one provider: build its template context and render
+/// each body through it.
+///
+/// Takes `&[Spec]` (borrowed) even though `resolve_fragments` needs ownership —
+/// the slice is cloned once per provider so that each provider gets its own
+/// template-resolved copy with the correct prefix-aware names.
+fn render_for_provider(
+    specs: &[Spec],
+    templating: &Templating,
+    mcp_servers: &McpServers,
+    provider: Provider,
+    adapter_config: Option<&AdapterConfig>,
+) -> Result<Vec<Spec>> {
+    let context = TemplateContext::from_specs_for_provider(specs, provider, adapter_config);
+    resolve_fragments(specs.to_vec(), templating, mcp_servers, provider, &context)
 }
 
 #[cfg(test)]

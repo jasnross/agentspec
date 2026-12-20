@@ -14,7 +14,7 @@ use agentspec::compile::{
 use agentspec::plan::{compile_plan, expand_tilde};
 use agentspec::provider::Provider;
 use agentspec::specs::{IgnoreMatcher, LoadReport, SpecDirs, Specs, ValidatedSpecs};
-use agentspec::templating::{TemplateContext, Templating, resolve_fragments};
+use agentspec::templating::Templating;
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser};
 use cli::{Cli, Command};
@@ -119,15 +119,12 @@ fn main() -> Result<()> {
             }
 
             let templating = load_templating(&config, &dirs)?;
-            let context = TemplateContext::from_specs(validated.specs());
-            // Taken before `into_specs` consumes `validated`.
-            let mcp_servers = validated.declarations().mcp.clone();
-            resolve_fragments(
-                validated.into_specs(),
+            let adapter_configs = AgentspecConfig::adapter_configs(&config.sync_targets());
+            compile::render(
+                &validated,
                 &templating,
-                &mcp_servers,
-                None,
-                &context,
+                Provider::VARIANTS,
+                &adapter_configs,
             )?;
             eprintln!("validation complete");
         }

@@ -599,9 +599,8 @@ Built-in variables are available in both spec bodies and included fragments. Add
 | Claude | `mcp__quip__search_documents` | `mcp__plugin_work-tools_atlassian__get_issue` |
 | OpenCode | `quip_search_documents` | `jira_get_issue` |
 | Cursor | `quip:search_documents` | `atlassian:get_issue` |
-| none (`agentspec validate`) | `mcp.quip.search_documents` | `mcp.atlassian.get_issue` |
 
-A provider block's [`tool-names`](#mcp-servers) replaces the tool argument of `mcp_tool()` with the mapped name in that provider's spelling; the `none` row keeps the logical name.
+A provider block's [`tool-names`](#mcp-servers) replaces the tool argument of `mcp_tool()` with the mapped name in that provider's spelling.
 
 Cursor documents no name its model sees for an MCP tool, so agentspec uses `<server>:<tool>`, the form Cursor's permission docs use; `[mcp.<name>.cursor] server` overrides `<server>`. The server must be declared and the tool name must match `[A-Za-z0-9_-]+`, or rendering fails. Rendering also fails when a declared `tool-names` map lacks the tool or sets it to `false`. `mcp_tool()` does not check that the spec grants the tool it names, so pair each reference with a matching `capabilities.mcp` grant.
 
@@ -609,7 +608,7 @@ Cursor documents no name its model sees for an MCP tool, so agentspec uses `<ser
 
 ```sh
 agentspec compile                # compile only
-agentspec validate               # validate specs without generating output
+agentspec validate               # validate specs and render each provider's templates, without generating output
 agentspec sync                   # compile and sync to all configured targets
 agentspec sync --dry-run         # preview without making changes
 agentspec sync --force           # allow overwriting user-owned destination files
