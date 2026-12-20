@@ -813,6 +813,7 @@ mod tests {
                 id: id.to_owned(),
                 description: Some("Test skill".to_owned()),
                 tags: None,
+                providers: None,
                 user_invocable,
                 agent_invocable,
                 execution: Some(ExecutionFrontmatter {
@@ -839,6 +840,7 @@ mod tests {
                     id: "maximal-agent".to_owned(),
                     description: "Test agent".to_owned(),
                     tags: None,
+                    providers: None,
                     execution: Some(ExecutionFrontmatter {
                         preset: Some(PRESET.to_owned()),
                     }),
@@ -858,6 +860,7 @@ mod tests {
                     id: "scoped-rule".to_owned(),
                     description: Some("Test rule".to_owned()),
                     tags: None,
+                    providers: None,
                     paths: Some(vec!["src/**".to_owned()]),
                 },
                 body: "Body.".to_owned(),

@@ -292,6 +292,7 @@ Content shared into more than one spec directory should address its own includes
 | `agent_invocable` | — | required | — | Whether agents can invoke this skill. At least one of `user_invocable` or `agent_invocable` must be `true`. Exposed in the `specs` template variable. |
 | `execution.preset` | optional | optional | — | Name of a model preset defined in `agentspec.toml`. See [Model presets](#model-presets). |
 | `tags` | optional | optional | optional | List of string tags for categorization. Exposed in the `specs` template variable. |
+| `providers` | optional | optional | optional | List of provider names that emit this spec, such as `[cursor]`. Absent means every provider; an empty list or a repeated name is rejected. A provider left out emits no file for the spec, and reading a field through a keyed reference to it from that provider's specs, such as `{{ specs.skill.<key>.name }}`, fails to render. The limit governs what agentspec emits, not what a runtime loads: Cursor and OpenCode can load skills from `.claude/skills/`, and Grok Build loads Claude plugins when third-party imports are on. Only template references are checked; a hook argument, a prose name, or a script path naming the spec is not. |
 | `capabilities.tools` | optional | optional | — | List of tools the agent/skill can use. Each tool may appear once. See [Tools reference](#tools-reference) below. |
 | `capabilities.mcp` | optional | optional | — | MCP tools granted per declared server: `<server>: { tools: [<tool>, ...] }` or `<server>: { tools: all }`. An agent that declares it must declare `capabilities.tools`. See [MCP grants](#mcp-grants) below. |
 
@@ -508,11 +509,11 @@ A registered `name` may not match a directory at the top level of `sources_dir`,
 
 #### Built-in variables
 
-In addition to user-defined `{% with %}` variables, agentspec provides built-in variables that expose metadata about all specs in the library.
+In addition to user-defined `{% with %}` variables, agentspec provides built-in variables that expose metadata about the specs the provider being compiled emits.
 
 ##### `specs`
 
-The `specs` variable contains all specs in the library, accessible as sorted lists (for iteration) and as keyed maps (for direct lookup by ID).
+The `specs` variable contains the specs the provider being compiled emits, accessible as sorted lists (for iteration) and as keyed maps (for direct lookup by ID). A spec that provider does not emit is absent from the keyed maps, as a nonexistent one is: reading a field through it, such as `.name`, fails the render, while the bare reference renders empty and tests false.
 
 **Lists** (for iteration):
 
@@ -890,7 +891,7 @@ agentspec remove --dry-run             # preview every file/manifest deletion wi
 
 ## Inspect
 
-`agentspec inspect` reports every value you configured that reached no generated file, each tool a `tool-names` entry dropped, and the measured limitations of the providers it covers. It writes nothing.
+`agentspec inspect` reports every value you configured that reached no generated file, each tool a `tool-names` entry dropped, each spec a `providers` list keeps from a provider, and the measured limitations of the providers it covers. It writes nothing.
 
 Unlike `sync`, it defaults to every provider agentspec supports rather than the ones configured under `[sync.<provider>]` — a value dropped by a provider you have not configured yet is still worth seeing before you configure it. Use `--provider` to narrow.
 
@@ -902,13 +903,15 @@ agentspec inspect --verbose          # list the specs behind each counted line
 
 `compile --verbose` and `sync --verbose` print the same report inline; a default `compile` or `sync` prints none of it. A loss is a permanent consequence of a configuration you chose on purpose, equally true on the first sync and the hundredth, so it is something to consult rather than something to be told repeatedly.
 
-### The three sections claim different things
+### The four sections claim different things
 
 **`not delivered`** is agentspec's own warranty about its own output, and it is certain. agentspec composed the bytes, so "no Cursor skills file carries `model`" is a fact about a file you can open. A per-spec line names the spec, the setting, and the file kind the value failed to reach; where every spec configuring a setting lost it, the group collapses to one counted line and `--verbose` lists the specs behind it. A lost spec body names no file kind, because the point is that no file was emitted.
 
 **`provider limitations`** are measured claims about how a provider's runtime treats bytes agentspec delivered successfully. These are probe-backed rather than inferred, and each cites [`docs/hooks-canonical.md`](docs/hooks-canonical.md) so you can check what was measured, against which version, and when.
 
 **`dropped by config`** names each granted tool your own `[mcp.<server>.<provider>] tool-names` entry sets to `false`, on a file kind where that provider writes the grant; elsewhere the grant was never written, so it stays under `not delivered`. Unlike a loss, the fix, if one is needed, is in that entry: a wrong `false` for a tool the server offers under another name strips the tool from every spec granting it. Each line counts the specs a tool was dropped from, and `--verbose` lists them.
+
+**`limited by spec`** counts, per provider, the specs whose `providers` list leaves that provider out. It reports a choice you made, so no `not delivered` line is raised for those specs on that provider. `--verbose` lists the specs behind each line.
 
 ### Nothing renders as delivered
 

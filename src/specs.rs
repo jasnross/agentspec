@@ -2952,6 +2952,25 @@ script = \"scripts/init.sh\"
         );
     }
 
+    /// A hook takes no `providers` limit: gating a hook belongs with bypassing
+    /// the payload wrapper for provider-only output, which hooks do not have.
+    #[test]
+    fn test_hook_frontmatter_rejects_providers_field() {
+        let toml = "
+[hooks.foo]
+events = [\"session_start\"]
+script = \"scripts/init.sh\"
+providers = [\"claude\"]
+";
+        let result: Result<HookSpecFile, _> = toml::from_str(toml);
+        let err = result.expect_err("expected unknown-field error for `providers`");
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("unknown field") && msg.contains("providers"),
+            "expected unknown-field error mentioning `providers`, got: {msg}"
+        );
+    }
+
     #[test]
     fn test_load_hook_specs_reserved_prefix_directory_rejected() {
         // The `_agentspec_*` reservation owns the whole namespace, not just

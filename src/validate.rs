@@ -75,6 +75,10 @@ pub fn validate_semantics(
             });
         }
 
+        if let Some(providers) = spec.providers() {
+            validate_providers(spec.path(), providers, &mut errors);
+        }
+
         validate_capabilities(spec, &declarations.mcp, &mut errors);
 
         if let Spec::Hook(hook_spec) = spec
@@ -292,6 +296,30 @@ fn validate_unique_tools(
     }
 }
 
+/// Reject a `providers` list that is empty or names a provider twice.
+///
+/// An empty list would emit the spec nowhere, which an author never means.
+/// One error per repeated provider, in the order each first repeats.
+fn validate_providers(path: &Path, providers: &[Provider], errors: &mut Vec<ValidationError>) {
+    if providers.is_empty() {
+        errors.push(ValidationError {
+            path: path.to_path_buf(),
+            message: "`providers` must name at least one provider when specified".to_string(),
+        });
+        return;
+    }
+    let mut reported: Vec<Provider> = Vec::new();
+    for (i, provider) in providers.iter().enumerate() {
+        if providers[..i].contains(provider) && !reported.contains(provider) {
+            reported.push(*provider);
+            errors.push(ValidationError {
+                path: path.to_path_buf(),
+                message: format!("`providers` lists '{provider}' more than once"),
+            });
+        }
+    }
+}
+
 /// Check each `capabilities.mcp` grant against the declared servers and the
 /// provider-neutral name rule.
 ///
@@ -355,7 +383,8 @@ fn grant_kinds(spec: &Spec) -> &'static [FileKind] {
 ///
 /// A provider whose `carriable` omits `Mcp` for the spec's kinds writes no
 /// grant for the spec, so requiring an entry there would demand config that
-/// changes no output. A block with no map
+/// changes no output. Neither does a provider the spec's `providers` list
+/// leaves out, which writes no file for the spec at all. A block with no map
 /// keeps every logical name and needs no entry. An undeclared server and a
 /// malformed tool name are `validate_mcp_grants`'s to report, so they are
 /// skipped here; each `(tool, provider)` pair is reported once, however often
@@ -372,9 +401,10 @@ fn validate_mcp_tool_coverage(
         .copied()
         .filter(|provider| {
             let adapter = provider.adapter();
-            kinds
-                .iter()
-                .any(|&kind| adapter.carriable(kind).contains(&SettingKind::Mcp))
+            spec.admits(*provider)
+                && kinds
+                    .iter()
+                    .any(|&kind| adapter.carriable(kind).contains(&SettingKind::Mcp))
         })
         .collect();
     for (server, McpGrant { tools }) in grants {
@@ -537,6 +567,7 @@ mod tests {
                 id: id.to_string(),
                 description: "test description".to_string(),
                 tags: None,
+                providers: None,
                 execution: None,
                 capabilities: None,
             },
@@ -551,6 +582,7 @@ mod tests {
                 id: id.to_string(),
                 description: None,
                 tags: None,
+                providers: None,
                 user_invocable: true,
                 agent_invocable: false,
                 execution: None,
@@ -572,6 +604,7 @@ mod tests {
                 id: id.to_string(),
                 description: None,
                 tags: None,
+                providers: None,
                 paths,
             },
             body: body.to_string(),
@@ -1165,6 +1198,60 @@ mod tests {
         assert_eq!(
             mcp_messages(spec, &declaring(McpServer::default())),
             Vec::<String>::new()
+        );
+    }
+
+    fn with_providers(mut spec: Spec, providers: Vec<Provider>) -> Spec {
+        match &mut spec {
+            Spec::Agent(a) => a.frontmatter.providers = Some(providers),
+            Spec::Skill(s) => s.frontmatter.providers = Some(providers),
+            Spec::Rule(r) => r.frontmatter.providers = Some(providers),
+            Spec::Hook(_) => panic!("hooks take no providers list"),
+        }
+        spec
+    }
+
+    #[test]
+    fn test_semantics_empty_providers_rejected() {
+        let spec = with_providers(make_skill("s", "body"), vec![]);
+        assert_eq!(
+            mcp_messages(spec, &Declarations::default()),
+            ["`providers` must name at least one provider when specified"]
+        );
+    }
+
+    #[test]
+    fn test_semantics_repeated_provider_reported_once() {
+        let spec = with_providers(
+            make_rule("r", "body"),
+            vec![
+                Provider::Cursor,
+                Provider::Cursor,
+                Provider::Claude,
+                Provider::Cursor,
+            ],
+        );
+        assert_eq!(
+            mcp_messages(spec, &Declarations::default()),
+            ["`providers` lists 'cursor' more than once"]
+        );
+    }
+
+    /// A provider the spec leaves out writes no grant for it, so its map need
+    /// not cover the grant.
+    #[test]
+    fn test_tool_names_coverage_skips_provider_spec_leaves_out() {
+        let granting = || with_mcp(make_skill("k", "body"), None, &[("s", named(&["t"]))]);
+        assert_eq!(
+            mcp_messages(
+                with_providers(granting(), vec![Provider::Cursor]),
+                &declaring(claude_mapped(&[]))
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            mcp_messages(granting(), &declaring(claude_mapped(&[]))),
+            [coverage_message("t", "claude")]
         );
     }
 

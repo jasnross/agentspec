@@ -7,6 +7,8 @@ use serde::de::{self, MapAccess, SeqAccess, Unexpected, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::provider::Provider;
+
 #[derive(Clone, Debug)]
 pub enum Spec {
     Agent(AgentSpec),
@@ -105,6 +107,23 @@ impl Spec {
         capabilities.and_then(|c| c.mcp.as_ref())
     }
 
+    /// The `providers` list, or `None` when the spec sets none. Hooks always
+    /// return `None`.
+    pub fn providers(&self) -> Option<&[Provider]> {
+        match self {
+            Spec::Agent(s) => s.frontmatter.providers.as_deref(),
+            Spec::Skill(s) => s.frontmatter.providers.as_deref(),
+            Spec::Rule(s) => s.frontmatter.providers.as_deref(),
+            Spec::Hook(_) => None,
+        }
+    }
+
+    /// Whether `provider` emits this spec: true when the `providers` list is
+    /// absent or names it.
+    pub fn admits(&self, provider: Provider) -> bool {
+        self.providers().is_none_or(|list| list.contains(&provider))
+    }
+
     /// Whether this spec declares `paths`. Only rules carry the field.
     pub fn declares_paths(&self) -> bool {
         match self {
@@ -168,6 +187,8 @@ pub struct AgentFrontmatter {
     pub id: String,
     pub description: String,
     pub tags: Option<Vec<String>>,
+    /// The providers that emit this spec; `None` means every provider.
+    pub providers: Option<Vec<Provider>>,
     pub execution: Option<ExecutionFrontmatter>,
     pub capabilities: Option<CapabilitiesFrontmatter>,
 }
@@ -178,6 +199,8 @@ pub struct SkillFrontmatter {
     pub id: String,
     pub description: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// The providers that emit this spec; `None` means every provider.
+    pub providers: Option<Vec<Provider>>,
     pub user_invocable: bool,
     pub agent_invocable: bool,
     pub execution: Option<ExecutionFrontmatter>,
@@ -190,6 +213,8 @@ pub struct RuleFrontmatter {
     pub id: String,
     pub description: Option<String>,
     pub tags: Option<Vec<String>>,
+    /// The providers that emit this spec; `None` means every provider.
+    pub providers: Option<Vec<Provider>>,
     pub paths: Option<Vec<String>>,
 }
 
@@ -539,6 +564,7 @@ mod tests {
                 id: id.to_string(),
                 description: description.to_string(),
                 tags,
+                providers: None,
                 execution: None,
                 capabilities: None,
             },
@@ -553,6 +579,7 @@ mod tests {
                 id: id.to_string(),
                 description: description.map(str::to_string),
                 tags,
+                providers: None,
                 user_invocable: false,
                 agent_invocable: true,
                 execution: None,
@@ -570,6 +597,7 @@ mod tests {
                 id: id.to_string(),
                 description: description.map(str::to_string),
                 tags: None,
+                providers: None,
                 paths: None,
             },
             body: String::new(),
@@ -801,5 +829,94 @@ mod mcp_grant_parsing_tests {
             .expect("grants present");
         let yaml = serde_yml::to_string(mcp).expect("serializes");
         assert_eq!(yaml, "jira:\n  tools: all\nquip:\n  tools:\n  - a\n");
+    }
+}
+
+#[cfg(test)]
+mod providers_tests {
+    use gray_matter::Matter;
+    use gray_matter::engine::YAML;
+    use strum::VariantArray as _;
+
+    use super::{SkillFrontmatter, SkillSpec, Spec};
+    use crate::provider::Provider;
+
+    /// Parses through `gray_matter`, as the loader does.
+    fn parse(providers_yaml: &str) -> Result<SkillFrontmatter, String> {
+        let content = format!(
+            "---\nid: s\nuser_invocable: true\nagent_invocable: false\nproviders: {providers_yaml}\n---\nBody.\n"
+        );
+        Matter::<YAML>::new()
+            .parse::<SkillFrontmatter>(&content)
+            .map_err(|e| format!("{e:#}"))?
+            .data
+            .ok_or_else(|| "no frontmatter".to_owned())
+    }
+
+    fn skill(providers: Option<Vec<Provider>>) -> Spec {
+        let mut frontmatter = parse("null").expect("parses");
+        frontmatter.providers = providers;
+        Spec::Skill(SkillSpec {
+            path: "s.md".into(),
+            frontmatter,
+            body: "Body.".to_owned(),
+            supporting_files: indexmap::IndexMap::new(),
+        })
+    }
+
+    #[test]
+    fn test_providers_list_parses() {
+        let parsed = parse("[cursor, opencode]").expect("parses");
+        assert_eq!(
+            parsed.providers,
+            Some(vec![Provider::Cursor, Provider::OpenCode])
+        );
+    }
+
+    #[test]
+    fn test_providers_bare_string_rejected() {
+        parse("cursor").expect_err("a bare string is not a list");
+    }
+
+    #[test]
+    fn test_providers_unknown_name_rejected() {
+        let err = parse("[codex]").expect_err("rejected");
+        assert!(err.contains("unknown variant"), "{err}");
+        assert!(err.contains("codex"), "{err}");
+    }
+
+    #[test]
+    fn test_admits_every_provider_when_list_absent() {
+        let spec = skill(None);
+        assert!(Provider::VARIANTS.iter().all(|p| spec.admits(*p)));
+    }
+
+    #[test]
+    fn test_admits_only_listed_providers() {
+        let spec = skill(Some(vec![Provider::Cursor]));
+        assert!(spec.admits(Provider::Cursor));
+        assert!(!spec.admits(Provider::Claude));
+    }
+
+    #[test]
+    fn test_hook_admits_every_provider() {
+        let hook = Spec::Hook(super::HookSpec {
+            path: "/tmp/hooks.toml".into(),
+            frontmatter: super::HookFrontmatter {
+                id: "h".to_owned(),
+                events: vec![super::HookEvent::SessionStart],
+                script: "scripts/h.sh".into(),
+                matcher: None,
+                timeout: None,
+                fail_closed: false,
+                description: None,
+                tags: None,
+                args: None,
+            },
+            body: String::new(),
+            supporting_files: indexmap::IndexMap::new(),
+        });
+        assert_eq!(hook.providers(), None);
+        assert!(Provider::VARIANTS.iter().all(|p| hook.admits(*p)));
     }
 }

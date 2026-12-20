@@ -456,26 +456,74 @@ impl ConfigDrop {
     }
 }
 
+/// A spec whose `providers` list leaves a provider out, so that provider
+/// emits nothing for it.
+///
+/// Derived in [`derive_losses`] and constructed nowhere else. It is not a
+/// [`Loss`]: the spec reached no file because the author decided it should
+/// not, which is why the subtraction raises no intent for it there.
+///
+/// Field declaration order is the sort key.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct SpecLimit {
+    provider: Provider,
+    spec_type: &'static str,
+    spec_id: String,
+}
+
+impl SpecLimit {
+    /// Build a spec limit directly, for tests that exercise a renderer rather
+    /// than the derivation that produces one.
+    ///
+    /// Test support, not part of the supported surface — `derive_losses` is
+    /// the only producer in the pipeline. It cannot be `#[cfg(test)]` for the
+    /// reason [`Loss::for_test`] gives, and as there, nothing reaches
+    /// [`CompileDiagnostics`] from here.
+    #[doc(hidden)]
+    pub fn for_test(provider: Provider, spec_type: &'static str, spec_id: &str) -> Self {
+        Self {
+            provider,
+            spec_type,
+            spec_id: spec_id.to_owned(),
+        }
+    }
+
+    pub fn provider(&self) -> Provider {
+        self.provider
+    }
+
+    pub fn spec_type(&self) -> &'static str {
+        self.spec_type
+    }
+
+    pub fn spec_id(&self) -> &str {
+        &self.spec_id
+    }
+}
+
 /// Diagnostics surfaced from the compile stage.
 ///
-/// Four channels, split by who originates them. `losses` records values an
+/// Five channels, split by who originates them. `losses` records values an
 /// author configured that reached no generated file; each is derived here by
 /// subtracting what the adapters recorded delivering from what the author
 /// configured, so no adapter constructs one. `config_drops` records granted
 /// tools a `false` entry in `tool-names` withheld, split off configured intent
-/// here before the subtraction. `degradations` records provider
-/// limitations — facts about a provider runtime acting on bytes agentspec
-/// delivered successfully — each constructed by the adapter making the claim
-/// and drained here. `parity` records disagreements across the active
-/// provider set, which no single adapter can compute.
+/// here before the subtraction. `spec_limits` records specs a `providers`
+/// list keeps from a provider, which the subtraction never sees either.
+/// `degradations` records provider limitations — facts about a provider
+/// runtime acting on bytes agentspec delivered successfully — each
+/// constructed by the adapter making the claim and drained here. `parity`
+/// records disagreements across the active provider set, which no single
+/// adapter can compute.
 ///
-/// Every field is private, and none of `Loss`, `ConfigDrop`, and
+/// Every field is private, and none of `Loss`, `ConfigDrop`, `SpecLimit`, and
 /// `Degradation` has a pipeline constructor reachable from outside its own
 /// module, so no code path can append to the wrong channel.
 #[derive(Debug, Default)]
 pub struct CompileDiagnostics {
     losses: Vec<Loss>,
     config_drops: Vec<ConfigDrop>,
+    spec_limits: Vec<SpecLimit>,
     degradations: Vec<Degradation>,
     parity: Vec<ParityWarning>,
 }
@@ -494,6 +542,12 @@ impl CompileDiagnostics {
     /// renderable group.
     pub fn config_drops(&self) -> &[ConfigDrop] {
         &self.config_drops
+    }
+
+    /// Ordered by `(provider, spec_type, spec_id)`, so consecutive entries
+    /// sharing a provider form a renderable group.
+    pub fn spec_limits(&self) -> &[SpecLimit] {
+        &self.spec_limits
     }
 
     /// Ordered by `(provider, kind, subject)` and deduplicated at the drain
@@ -543,6 +597,8 @@ type Intent = (String, SettingKey, Option<FileKind>);
 /// another against `Skills` — and the command file satisfying the first does
 /// not mask the skill file losing the second.
 ///
+/// A spec the provider does not admit raises no intent.
+///
 /// A spec the provider emitted nothing for yields only its `Body` intent.
 /// Reporting a lost `model` beside "no file at all" is noise, and a per-kind
 /// rule over an empty set would make the total drop unreportable.
@@ -566,7 +622,7 @@ fn intents(
     let adapter = provider.adapter();
     let mut out = Vec::new();
     let mut drops = Vec::new();
-    for spec in specs {
+    for spec in specs.iter().filter(|s| s.admits(provider)) {
         let id = spec.id();
         out.push((id.to_owned(), SettingKey::Body, None));
 
@@ -654,7 +710,8 @@ fn intents(
 
 /// Subtract what each adapter recorded delivering from what the author
 /// configured. The remainder is the loss set; the config drops `intents`
-/// split off on the way are returned beside it.
+/// split off on the way, and a [`SpecLimit`] for each spec a provider does not
+/// admit, are returned beside it.
 fn derive_losses(
     specs: &[Spec],
     presets: &ProviderPresetsMap,
@@ -662,13 +719,25 @@ fn derive_losses(
     providers: &[Provider],
     files: &[GeneratedFile],
     deliveries: &HashMap<Provider, Vec<Delivery>>,
-) -> (BTreeSet<Loss>, BTreeSet<ConfigDrop>) {
+) -> (BTreeSet<Loss>, BTreeSet<ConfigDrop>, BTreeSet<SpecLimit>) {
     let spec_types: HashMap<&str, &'static str> =
         specs.iter().map(|s| (s.id(), s.spec_type())).collect();
     let mut losses: BTreeSet<Loss> = BTreeSet::new();
     let mut config_drops: BTreeSet<ConfigDrop> = BTreeSet::new();
+    let mut spec_limits: BTreeSet<SpecLimit> = BTreeSet::new();
 
     for &provider in providers {
+        spec_limits.extend(
+            specs
+                .iter()
+                .filter(|s| !s.admits(provider))
+                .map(|s| SpecLimit {
+                    provider,
+                    spec_type: s.spec_type(),
+                    spec_id: s.id().to_owned(),
+                }),
+        );
+
         // A `Body` delivery is reduced to `(spec_id, Body, None)`, discarding
         // the kind it carries. A spec's emitted kind need not match its spec
         // type — `OpenCode` emits a `Commands` file and no `Skills` file for a
@@ -738,7 +807,8 @@ fn derive_losses(
             // cannot reach this check either. `FailClosed` is raised on the
             // spec alone, and holds because every hook spec reaches
             // `build_emitted_hook_entries`: loading rejects empty `events`, and
-            // nothing drops a spec on a hook-emitting provider.
+            // no `providers` limit applies to a hook, so nothing drops one on a
+            // hook-emitting provider.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -778,7 +848,7 @@ fn derive_losses(
             });
         }
     }
-    (losses, config_drops)
+    (losses, config_drops, spec_limits)
 }
 
 /// Compile validated specs into provider-specific generated files.
@@ -795,9 +865,9 @@ fn derive_losses(
 ///
 /// Returns the generated files alongside a [`CompileDiagnostics`] carrying the
 /// losses derived by subtraction, the config drops `tool-names` asked for, the
-/// `Degradation` values each adapter reported for inputs it could not honor,
-/// and the cross-provider `ParityWarning` gates that only the full active
-/// provider set can evaluate.
+/// spec limits `providers` lists asked for, the `Degradation` values each
+/// adapter reported for inputs it could not honor, and the cross-provider
+/// `ParityWarning` gates that only the full active provider set can evaluate.
 ///
 /// Declarations come from `validated`, not a parameter, so the ones compiled
 /// against are the ones [`Specs::validate`](crate::specs::Specs::validate)
@@ -827,8 +897,8 @@ pub fn run(
     )
 }
 
-/// Render every spec body for each of `providers` as [`run`] would, without
-/// compiling.
+/// Render every spec body each of `providers` admits, as [`run`] would,
+/// without compiling.
 ///
 /// Renders what `run` renders for the same providers and adapter configs, and
 /// fails wherever `run` would fail in rendering — so a spec set this accepts
@@ -935,7 +1005,7 @@ pub(crate) fn compile_specs(
     // capabilities, and paths pass through untouched, so both sides agree on
     // spec identity and on what the author configured. A resolution step that
     // ever rewrote frontmatter would make every setting read as lost.
-    let (losses, config_drops) = derive_losses(
+    let (losses, config_drops, spec_limits) = derive_losses(
         specs,
         &declarations.presets,
         &declarations.mcp,
@@ -995,21 +1065,27 @@ pub(crate) fn compile_specs(
             // an adapter happens to walk specs — by
             // `(provider, setting, kind, spec_type, spec_id)` for losses,
             // `(provider, server, tool, kind, spec_type, spec_id)` for config
-            // drops, and `(provider, kind, subject)` for degradations.
+            // drops, `(provider, spec_type, spec_id)` for spec limits, and
+            // `(provider, kind, subject)` for degradations.
             losses: losses.into_iter().collect(),
             config_drops: config_drops.into_iter().collect(),
+            spec_limits: spec_limits.into_iter().collect(),
             degradations: degradations.into_iter().collect(),
             parity,
         },
     ))
 }
 
-/// Render `specs` for one provider: build its template context and render
-/// each body through it.
+/// Render one provider's specs: admit the ones `provider` emits, build its
+/// template context from them, and render each admitted body through it.
+///
+/// Returns only the admitted specs, rendered. A spec the provider does not
+/// admit is absent from the context, so reading a field through a keyed
+/// reference to it fails the render as it does for a nonexistent spec.
 ///
 /// Takes `&[Spec]` (borrowed) even though `resolve_fragments` needs ownership —
-/// the slice is cloned once per provider so that each provider gets its own
-/// template-resolved copy with the correct prefix-aware names.
+/// the admitted specs are cloned once per provider so that each provider gets
+/// its own template-resolved copy with the correct prefix-aware names.
 fn render_for_provider(
     specs: &[Spec],
     templating: &Templating,
@@ -1017,8 +1093,13 @@ fn render_for_provider(
     provider: Provider,
     adapter_config: Option<&AdapterConfig>,
 ) -> Result<Vec<Spec>> {
-    let context = TemplateContext::from_specs_for_provider(specs, provider, adapter_config);
-    resolve_fragments(specs.to_vec(), templating, mcp_servers, provider, &context)
+    let admitted: Vec<Spec> = specs
+        .iter()
+        .filter(|s| s.admits(provider))
+        .cloned()
+        .collect();
+    let context = TemplateContext::from_specs_for_provider(&admitted, provider, adapter_config);
+    resolve_fragments(admitted, templating, mcp_servers, provider, &context)
 }
 
 #[cfg(test)]
@@ -1028,7 +1109,7 @@ mod loss_tests {
 
     use indexmap::IndexMap;
 
-    use super::{ConfigDrop, GeneratedFile, Loss, derive_losses};
+    use super::{ConfigDrop, GeneratedFile, Loss, SpecLimit, derive_losses};
     use crate::adapters::{CompileCtx, Delivery, SyncDestinationMode};
     use crate::mcp::{McpServer, McpServers, McpToolName, McpToolNames, OpenCodeMcpServer};
     use crate::plan::FileKind;
@@ -1064,6 +1145,7 @@ mod loss_tests {
                 id: id.to_owned(),
                 description: Some("d".to_owned()),
                 tags: None,
+                providers: None,
                 user_invocable: true,
                 agent_invocable: true,
                 execution: with_preset.then(|| ExecutionFrontmatter {
@@ -1091,16 +1173,21 @@ mod loss_tests {
         derive(specs, &McpServers::new(), files, deliveries).0
     }
 
-    /// Both halves of [`derive_losses`], against `servers`.
+    /// Every output of [`derive_losses`], against `servers`.
     fn derive(
         specs: &[Spec],
         servers: &McpServers,
         files: &[GeneratedFile],
         deliveries: Vec<Delivery>,
-    ) -> (Vec<Loss>, Vec<ConfigDrop>) {
+    ) -> (Vec<Loss>, Vec<ConfigDrop>, Vec<SpecLimit>) {
         let map = std::collections::HashMap::from([(PROVIDER, deliveries)]);
-        let (losses, drops) = derive_losses(specs, &presets(), servers, &[PROVIDER], files, &map);
-        (losses.into_iter().collect(), drops.into_iter().collect())
+        let (losses, drops, limits) =
+            derive_losses(specs, &presets(), servers, &[PROVIDER], files, &map);
+        (
+            losses.into_iter().collect(),
+            drops.into_iter().collect(),
+            limits.into_iter().collect(),
+        )
     }
 
     /// An agent granting `grants`, with no `capabilities.tools`. No adapter
@@ -1115,6 +1202,7 @@ mod loss_tests {
                 id: id.to_owned(),
                 description: "d".to_owned(),
                 tags: None,
+                providers: None,
                 execution: None,
                 capabilities: Some(mcp_capabilities(grants)),
             },
@@ -1310,7 +1398,7 @@ mod loss_tests {
         let specs = [agent("a", &[("s", &["a", "b"])])];
         let files = [file("a", FileKind::Agents)];
         let mcp = SettingKey::Mcp("s".to_owned());
-        let (losses, drops) = derive(
+        let (losses, drops, _) = derive(
             &specs,
             &servers(&["a"], &["b"]),
             &files,
@@ -1326,7 +1414,7 @@ mod loss_tests {
     fn test_all_false_grant_raises_no_intent() {
         let specs = [agent("a", &[("s", &["a", "b"])])];
         let files = [file("a", FileKind::Agents)];
-        let (losses, drops) = derive(&specs, &servers(&[], &["a", "b"]), &files, Vec::new());
+        let (losses, drops, _) = derive(&specs, &servers(&[], &["a", "b"]), &files, Vec::new());
         assert!(losses.is_empty(), "{losses:#?}");
         assert_eq!(
             dropped(&drops),
@@ -1352,7 +1440,7 @@ mod loss_tests {
         }
         let files = [file("a", FileKind::Agents)];
         let mcp = SettingKey::Mcp("s".to_owned());
-        let (losses, drops) = derive(
+        let (losses, drops, _) = derive(
             &[spec],
             &servers(&[], &["a"]),
             &files,
@@ -1371,13 +1459,53 @@ mod loss_tests {
             s.frontmatter.capabilities = Some(mcp_capabilities(&[("s", &["a", "b"])]));
         }
         let files = [file("k", FileKind::Skills)];
-        let (losses, drops) = derive(&[spec], &servers(&[], &["a", "b"]), &files, Vec::new());
+        let (losses, drops, _) = derive(&[spec], &servers(&[], &["a", "b"]), &files, Vec::new());
         let lost: Vec<String> = losses
             .iter()
             .map(|l| l.setting().label().into_owned())
             .collect();
         assert_eq!(lost, ["mcp.s"]);
         assert!(drops.is_empty(), "{drops:#?}");
+    }
+
+    /// `spec`, limited to a provider other than [`PROVIDER`].
+    fn limited_away(mut spec: Spec) -> Spec {
+        if let Spec::Skill(s) = &mut spec {
+            s.frontmatter.providers = Some(vec![Provider::Claude]);
+        }
+        spec
+    }
+
+    #[test]
+    fn test_spec_limited_away_is_a_limit_not_a_loss() {
+        let specs = [limited_away(skill("s", true, true))];
+        let (losses, drops, limits) = derive(&specs, &McpServers::new(), &[], Vec::new());
+        assert!(losses.is_empty(), "{losses:#?}");
+        assert!(drops.is_empty(), "{drops:#?}");
+        assert_eq!(limits, [SpecLimit::for_test(PROVIDER, "skill", "s")]);
+    }
+
+    /// A limited spec beside an unlimited one loses nothing, and leaves the
+    /// unlimited spec's group categorical.
+    #[test]
+    fn test_spec_limited_away_is_outside_the_categorical_population() {
+        let specs = [
+            limited_away(skill("a", true, false)),
+            skill("b", true, false),
+        ];
+        let files = [file("b", FileKind::Skills)];
+        let losses = losses_for(&specs, &files, Vec::new());
+        assert!(
+            losses.iter().all(|l| l.spec_id() != "a"),
+            "the limited spec raises no intent, so it loses nothing: {losses:#?}"
+        );
+        let model: Vec<&Loss> = losses
+            .iter()
+            .filter(|l| *l.setting() == SettingKey::Model)
+            .collect();
+        assert_eq!(model.len(), 1, "{losses:#?}");
+        assert_eq!(model[0].spec_id(), "b");
+        assert!(model[0].is_categorical(), "{model:#?}");
     }
 
     /// What one provider loses of a `fail_closed` hook, through its real
@@ -1414,7 +1542,7 @@ mod loss_tests {
         };
         let output = provider.adapter().compile(&specs, &ctx).expect("compile");
         let deliveries = std::collections::HashMap::from([(provider, output.deliveries)]);
-        let (losses, _) = derive_losses(
+        let (losses, _, _) = derive_losses(
             &specs,
             &presets,
             &servers,

@@ -7494,3 +7494,278 @@ fn test_validate_mcp_tool_names_rejects_unmapped_body_reference() {
     assert!(!ok, "validate should fail");
     assert!(stderr.contains("mcp_tool() names 'get_issue'"), "{stderr}");
 }
+
+/// Write a `cursor-only` skill with a `scripts/run.sh` supporting file into the
+/// fixture copy. `providers` is the frontmatter line's value, or `None` for a
+/// skill with no limit.
+fn write_cursor_only_skill(dir: &Path, providers: Option<&str>) {
+    let skill_dir = dir.join("spec/skills/cursor-only");
+    let r = std::fs::create_dir_all(skill_dir.join("scripts"));
+    assert!(r.is_ok(), "create skill dir: {r:?}");
+    let providers_line = providers.map_or_else(String::new, |p| format!("providers: {p}\n"));
+    let r = std::fs::write(
+        skill_dir.join("SKILL.md"),
+        format!(
+            "---\nid: cursor-only\ndescription: Cursor only\nuser_invocable: false\nagent_invocable: true\n{providers_line}---\nRun the setup.\n"
+        ),
+    );
+    assert!(r.is_ok(), "write SKILL.md: {r:?}");
+    let r = std::fs::write(skill_dir.join("scripts/run.sh"), "#!/bin/sh\n");
+    assert!(r.is_ok(), "write run.sh: {r:?}");
+}
+
+/// Every path under `root`, relative to it.
+fn relative_paths_under(root: &Path) -> Vec<String> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            e.path()
+                .strip_prefix(root)
+                .ok()
+                .map(|p| p.display().to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn test_compile_provider_limited_skill_emits_only_for_listed_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+
+    let output = std::process::Command::new(agentspec())
+        .arg("compile")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec compile");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "compile failed:\n{stderr}");
+
+    assert!(
+        dir.join("generated/cursor/skills/cursor-only/SKILL.md")
+            .exists()
+    );
+    assert!(
+        dir.join("generated/cursor/skills/cursor-only/scripts/run.sh")
+            .exists()
+    );
+    for provider in ["claude", "opencode"] {
+        let root = dir.join("generated").join(provider);
+        assert!(root.exists(), "{provider} output should exist");
+        let leaked: Vec<String> = relative_paths_under(&root)
+            .into_iter()
+            .filter(|p| p.contains("cursor-only"))
+            .collect();
+        assert!(leaked.is_empty(), "{provider} emitted {leaked:?}");
+    }
+}
+
+#[test]
+fn test_validate_rejects_keyed_reference_to_limited_spec() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+    let referrer = dir.join("spec/skills/referrer");
+    std::fs::create_dir_all(&referrer).expect("create referrer dir");
+    std::fs::write(
+        referrer.join("SKILL.md"),
+        "---\nid: referrer\ndescription: Refers to cursor-only\nuser_invocable: true\nagent_invocable: false\n---\n{{ specs.skill.cursor_only.name }}\n",
+    )
+    .expect("write referrer");
+
+    let output = std::process::Command::new(agentspec())
+        .arg("validate")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec validate");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "validate should fail:\n{stderr}");
+    assert!(stderr.contains("failed to render template"), "{stderr}");
+    assert!(stderr.contains("for claude"), "{stderr}");
+}
+
+#[test]
+fn test_validate_rejects_unknown_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[codex]"));
+
+    let output = std::process::Command::new(agentspec())
+        .arg("validate")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec validate");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "validate should fail:\n{stderr}");
+    assert!(
+        stderr.contains("skills/cursor-only/SKILL.md"),
+        "error should name the spec's path:\n{stderr}"
+    );
+}
+
+#[test]
+fn test_validate_accepts_limit_to_unsynced_provider() {
+    // The fixture configures no `[sync.*]` block at all, so OpenCode is
+    // unsynced; a limit names a runtime contract, not a local install.
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[opencode]"));
+
+    let output = std::process::Command::new(agentspec())
+        .arg("validate")
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run agentspec validate");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "validate should pass:\n{stderr}");
+}
+
+#[test]
+fn test_sync_user_mode_removes_files_when_limit_drops_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    let home = dir.join("home");
+    let args = ["sync", "--provider", "claude", "--mode", "user"];
+    let skill = home.join(".claude/skills/cursor-only/SKILL.md");
+    let script = home.join(".claude/skills/cursor-only/scripts/run.sh");
+
+    write_cursor_only_skill(&dir, None);
+    let output = run_agentspec(&args, &dir, &home).expect("first sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "first sync failed:\n{stderr}");
+    assert!(
+        skill.exists() && script.exists(),
+        "first sync should write both"
+    );
+
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+    let output = run_agentspec(&args, &dir, &home).expect("second sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "second sync failed:\n{stderr}");
+    assert!(!skill.exists(), "SKILL.md should be removed");
+    assert!(!script.exists(), "scripts/run.sh should be removed");
+}
+
+#[test]
+fn test_sync_plugin_mode_removes_files_when_limit_drops_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    let dest = dir.join("plugin-claude");
+    write_sync_config(
+        &dir,
+        &[SyncEntry::new("claude", "plugin")
+            .with_dir(dest.to_str().expect("dest path utf-8"))
+            .with_plugin_name("test-plugin")],
+    );
+    let home = dir.join("home");
+    let args = ["sync", "--provider", "claude"];
+    let skill = dest.join("skills/cursor-only/SKILL.md");
+    let script = dest.join("skills/cursor-only/scripts/run.sh");
+
+    write_cursor_only_skill(&dir, None);
+    let output = run_agentspec(&args, &dir, &home).expect("first sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "first sync failed:\n{stderr}");
+    assert!(
+        skill.exists() && script.exists(),
+        "first sync should write both"
+    );
+
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+    let output = run_agentspec(&args, &dir, &home).expect("second sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "second sync failed:\n{stderr}");
+    assert!(!skill.exists(), "SKILL.md should be removed");
+    assert!(!script.exists(), "scripts/run.sh should be removed");
+}
+
+#[test]
+fn test_sync_opencode_drops_instruction_when_limit_drops_rule() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_sync_config(&dir, &[SyncEntry::new("opencode", "user")]);
+    let home = dir.join("home");
+    let args = ["sync", "--provider", "opencode"];
+    let opencode = home.join(".config/opencode/opencode.json");
+    let rule_file = home.join(".config/opencode/rules/api-design/AGENTS.md");
+    let names_api_design = || {
+        read_jsonc_normalized(&opencode)
+            .get("instructions")
+            .and_then(|v| v.as_array())
+            .is_some_and(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str())
+                    .any(|s| s.contains("api-design"))
+            })
+    };
+
+    let output = run_agentspec(&args, &dir, &home).expect("first sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "first sync failed:\n{stderr}");
+    assert!(rule_file.exists(), "first sync should write the rule");
+    assert!(names_api_design(), "first sync should register the rule");
+
+    let rule_spec = dir.join("spec/rules/api-design.md");
+    let source = std::fs::read_to_string(&rule_spec).expect("read api-design.md");
+    let limited = source.replacen("---\n", "---\nproviders: [claude]\n", 1);
+    std::fs::write(&rule_spec, limited).expect("write api-design.md");
+
+    let output = run_agentspec(&args, &dir, &home).expect("second sync spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "second sync failed:\n{stderr}");
+    assert!(!rule_file.exists(), "the rule file should be removed");
+    assert!(
+        !names_api_design(),
+        "instructions[] should no longer register the rule"
+    );
+}
+
+/// Run through the binary because `CompileDiagnostics` has no constructor the
+/// binary crate's `report.rs` tests can fill.
+#[test]
+fn test_inspect_reports_provider_limit() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_cursor_only_skill(&dir, Some("[cursor]"));
+
+    let inspect = |args: &[&str]| -> String {
+        let output = std::process::Command::new(agentspec())
+            .arg("inspect")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("agentspec inspect spawn");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "inspect failed:\n{stderr}");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+
+    let stdout = inspect(&[]);
+    assert!(stdout.contains("limited by spec:"), "{stdout}");
+    assert!(stdout.contains("claude: 1 spec not emitted"), "{stdout}");
+    assert!(
+        !stdout.contains("emitted no file for skill/cursor-only"),
+        "a limit must not read as a lost body:\n{stdout}"
+    );
+    assert!(
+        stdout.lines().any(|l| l.ends_with(", 2 spec limits")),
+        "one limit each for Claude and OpenCode:\n{stdout}"
+    );
+
+    let verbose = inspect(&["--verbose"]);
+    assert!(verbose.contains("skill/cursor-only"), "{verbose}");
+
+    // Claude carries every other value the fixture configures, so this report
+    // holds only the limit — and is still not the empty report.
+    let claude = inspect(&["--provider", "claude"]);
+    assert!(claude.contains("limited by spec:"), "{claude}");
+    assert!(
+        claude.lines().any(|l| l.ends_with(", 1 spec limit")),
+        "{claude}"
+    );
+    assert!(
+        !claude.contains("no losses or provider limitations"),
+        "{claude}"
+    );
+}

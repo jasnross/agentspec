@@ -8,17 +8,19 @@
 use std::collections::BTreeSet;
 
 use agentspec::adapters::Presentation;
-use agentspec::compile::{CompileDiagnostics, ConfigDrop, Loss};
+use agentspec::compile::{CompileDiagnostics, ConfigDrop, Loss, SpecLimit};
 
 /// Render the compile-stage diagnostics as stderr-ready lines.
 ///
-/// Three sections making claims of different kinds. A **loss** is agentspec's
+/// Four sections making claims of different kinds. A **loss** is agentspec's
 /// own warranty about its own output — a value the author configured that
 /// reached no generated file — and is certain. A **provider limitation** is a
 /// measured claim about how a provider's runtime treats bytes agentspec
 /// delivered successfully, and cites `docs/hooks-canonical.md`. A **config
 /// drop** is a granted tool the author's own `tool-names` entry withheld by
-/// setting it to `false`, and names that entry.
+/// setting it to `false`, and names that entry. A **spec limit** is a spec
+/// whose `providers` list leaves a provider out: a decision the author made,
+/// not a success, so it raises no loss.
 ///
 /// No section renders a success state, because agentspec cannot warrant
 /// that a delivered value is honored — `README.md` records the standing
@@ -28,13 +30,14 @@ use agentspec::compile::{CompileDiagnostics, ConfigDrop, Loss};
 /// `verbose` lists the specs behind a counted line. It changes nothing else:
 /// per-spec loss lines and provider limitations render identically either way.
 ///
-/// Returns an empty `Vec` when there is nothing in any of the three sections,
+/// Returns an empty `Vec` when there is nothing in any of the four sections,
 /// so the caller prints nothing rather than a bare heading.
 pub fn format_compile_report(diagnostics: &CompileDiagnostics, verbose: bool) -> Vec<String> {
     let losses = diagnostics.losses();
     let limitations = format_limitations(diagnostics);
     let drops = diagnostics.config_drops();
-    if losses.is_empty() && limitations.is_empty() && drops.is_empty() {
+    let spec_limits = diagnostics.spec_limits();
+    if losses.is_empty() && limitations.is_empty() && drops.is_empty() && spec_limits.is_empty() {
         return Vec::new();
     }
 
@@ -52,7 +55,11 @@ pub fn format_compile_report(diagnostics: &CompileDiagnostics, verbose: bool) ->
         lines.push(String::from("dropped by config:"));
         lines.extend(format_config_drops(drops, verbose));
     }
-    // A library with no `false` entries keeps the two-count footer.
+    if !spec_limits.is_empty() {
+        lines.push(String::from("limited by spec:"));
+        lines.extend(format_spec_limits(spec_limits, verbose));
+    }
+    // A library with no drops or limits keeps the two-count footer.
     let drop_count = if drops.is_empty() {
         String::new()
     } else {
@@ -62,8 +69,21 @@ pub fn format_compile_report(diagnostics: &CompileDiagnostics, verbose: bool) ->
             if drops.len() == 1 { "drop" } else { "drops" }
         )
     };
+    let limit_count = if spec_limits.is_empty() {
+        String::new()
+    } else {
+        format!(
+            ", {} spec {}",
+            spec_limits.len(),
+            if spec_limits.len() == 1 {
+                "limit"
+            } else {
+                "limits"
+            }
+        )
+    };
     lines.push(format!(
-        "{} {}, {limitation_count} provider {}{drop_count}",
+        "{} {}, {limitation_count} provider {}{drop_count}{limit_count}",
         losses.len(),
         if losses.len() == 1 { "loss" } else { "losses" },
         if limitation_count == 1 {
@@ -238,6 +258,37 @@ fn format_config_drops(drops: &[ConfigDrop], verbose: bool) -> Vec<String> {
     lines
 }
 
+/// Group spec limits by provider, one counted line each.
+///
+/// The input arrives ordered by `(provider, spec_type, spec_id)`, so a
+/// provider's limits are adjacent. `verbose` lists the specs behind each line.
+fn format_spec_limits(limits: &[SpecLimit], verbose: bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    for group in limits.chunk_by(|a, b| a.provider() == b.provider()) {
+        // Unreachable for the reason `format_losses` gives.
+        let Some(head) = group.first() else { continue };
+        let provider = head.provider();
+        let n = group.len();
+        let (word, possessive, list, verb) = if n == 1 {
+            ("spec", "its", "list", "leaves")
+        } else {
+            ("specs", "their", "lists", "leave")
+        };
+        lines.push(format!(
+            "  {provider}: {n} {word} not emitted — {possessive} `providers` {list} {verb} out \
+             {provider}"
+        ));
+        if verbose {
+            for limit in group {
+                lines.push(format!("    {}/{}", limit.spec_type(), limit.spec_id()));
+            }
+        } else {
+            lines.push(String::from("    (--verbose lists them)"));
+        }
+    }
+    lines
+}
+
 /// Provider limitations, one line each: the adapter-pushed degradations
 /// followed by the cross-provider parity warnings.
 fn format_limitations(diagnostics: &CompileDiagnostics) -> Vec<String> {
@@ -277,7 +328,7 @@ mod tests {
     use agentspec::provider::Provider;
     use agentspec::setting::SettingKey;
 
-    use super::{format_compile_report, format_config_drops, format_losses};
+    use super::{format_compile_report, format_config_drops, format_losses, format_spec_limits};
 
     /// `Loss` has no public constructor by design, so the renderer's own tests
     /// build the shape they render through the library's test-only builder.
@@ -497,5 +548,48 @@ mod tests {
                 .collect();
             assert_eq!(counted.len(), 2, "{lines:#?}");
         }
+    }
+
+    #[test]
+    fn test_spec_limits_render_singular_and_plural() {
+        let one = [agentspec::compile::SpecLimit::for_test(
+            Provider::Claude,
+            "skill",
+            "a",
+        )];
+        let lines = format_spec_limits(&one, false);
+        assert_eq!(
+            lines[0],
+            "  claude: 1 spec not emitted — its `providers` list leaves out claude"
+        );
+
+        let two = [
+            agentspec::compile::SpecLimit::for_test(Provider::Claude, "skill", "a"),
+            agentspec::compile::SpecLimit::for_test(Provider::Claude, "skill", "b"),
+        ];
+        let lines = format_spec_limits(&two, false);
+        assert_eq!(
+            lines[0],
+            "  claude: 2 specs not emitted — their `providers` lists leave out claude"
+        );
+    }
+
+    #[test]
+    fn test_spec_limits_list_specs_only_under_verbose() {
+        let limits = [
+            agentspec::compile::SpecLimit::for_test(Provider::Claude, "skill", "a"),
+            agentspec::compile::SpecLimit::for_test(Provider::OpenCode, "skill", "a"),
+        ];
+
+        let quiet = format_spec_limits(&limits, false);
+        assert_eq!(quiet.len(), 4, "{quiet:#?}");
+        assert_eq!(quiet[1], "    (--verbose lists them)");
+        assert_eq!(quiet[3], "    (--verbose lists them)");
+
+        let loud = format_spec_limits(&limits, true);
+        assert_eq!(loud.len(), 4, "{loud:#?}");
+        assert_eq!(loud[1], "    skill/a");
+        assert!(loud[2].starts_with("  opencode: 1 spec"), "{loud:#?}");
+        assert_eq!(loud[3], "    skill/a");
     }
 }
