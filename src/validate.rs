@@ -76,7 +76,7 @@ pub fn validate_semantics(
         }
 
         if let Some(providers) = spec.providers() {
-            validate_providers(spec.path(), providers, &mut errors);
+            validate_providers(spec, providers, &mut errors);
         }
 
         validate_capabilities(spec, &declarations.mcp, &mut errors);
@@ -300,11 +300,17 @@ fn validate_unique_tools(
 ///
 /// An empty list would emit the spec nowhere, which an author never means.
 /// One error per repeated provider, in the order each first repeats.
-fn validate_providers(path: &Path, providers: &[Provider], errors: &mut Vec<ValidationError>) {
+fn validate_providers(spec: &Spec, providers: &[Provider], errors: &mut Vec<ValidationError>) {
+    // Every hook shares one `hooks.toml`, so the path alone does not say which
+    // entry is wrong.
+    let subject = match spec {
+        Spec::Hook(hook) => format!("hook '{}' `providers`", hook.frontmatter.id),
+        Spec::Agent(_) | Spec::Skill(_) | Spec::Rule(_) => "`providers`".to_string(),
+    };
     if providers.is_empty() {
         errors.push(ValidationError {
-            path: path.to_path_buf(),
-            message: "`providers` must name at least one provider when specified".to_string(),
+            path: spec.path().to_path_buf(),
+            message: format!("{subject} must name at least one provider when specified"),
         });
         return;
     }
@@ -313,8 +319,8 @@ fn validate_providers(path: &Path, providers: &[Provider], errors: &mut Vec<Vali
         if providers[..i].contains(provider) && !reported.contains(provider) {
             reported.push(*provider);
             errors.push(ValidationError {
-                path: path.to_path_buf(),
-                message: format!("`providers` lists '{provider}' more than once"),
+                path: spec.path().to_path_buf(),
+                message: format!("{subject} lists '{provider}' more than once"),
             });
         }
     }
@@ -632,6 +638,7 @@ mod tests {
                 fail_closed: false,
                 description: None,
                 tags: None,
+                providers: None,
                 args,
             },
             body: String::new(),
@@ -1206,7 +1213,7 @@ mod tests {
             Spec::Agent(a) => a.frontmatter.providers = Some(providers),
             Spec::Skill(s) => s.frontmatter.providers = Some(providers),
             Spec::Rule(r) => r.frontmatter.providers = Some(providers),
-            Spec::Hook(_) => panic!("hooks take no providers list"),
+            Spec::Hook(h) => h.frontmatter.providers = Some(providers),
         }
         spec
     }
@@ -1217,6 +1224,23 @@ mod tests {
         assert_eq!(
             mcp_messages(spec, &Declarations::default()),
             ["`providers` must name at least one provider when specified"]
+        );
+    }
+
+    /// Hooks share one file, so the message names the entry.
+    #[test]
+    fn test_semantics_broken_hook_providers_names_the_hook() {
+        let hook = || make_hook("guard", vec![HookEvent::Stop], None);
+        assert_eq!(
+            mcp_messages(with_providers(hook(), vec![]), &Declarations::default()),
+            ["hook 'guard' `providers` must name at least one provider when specified"]
+        );
+        assert_eq!(
+            mcp_messages(
+                with_providers(hook(), vec![Provider::Claude, Provider::Claude]),
+                &Declarations::default()
+            ),
+            ["hook 'guard' `providers` lists 'claude' more than once"]
         );
     }
 

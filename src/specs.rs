@@ -1249,6 +1249,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    use crate::provider::Provider;
 
     /// Load agents with no ignore patterns, rooted at `dir` as the anchor.
     fn load_agents_no_ignore(dir: &Path) -> Result<Vec<Spec>> {
@@ -2952,23 +2953,39 @@ script = \"scripts/init.sh\"
         );
     }
 
-    /// A hook takes no `providers` limit: gating a hook belongs with bypassing
-    /// the payload wrapper for provider-only output, which hooks do not have.
     #[test]
-    fn test_hook_frontmatter_rejects_providers_field() {
+    fn test_hook_frontmatter_parses_providers_field() {
         let toml = "
 [hooks.foo]
 events = [\"session_start\"]
 script = \"scripts/init.sh\"
-providers = [\"claude\"]
+providers = [\"claude\", \"cursor\"]
 ";
-        let result: Result<HookSpecFile, _> = toml::from_str(toml);
-        let err = result.expect_err("expected unknown-field error for `providers`");
-        let msg = format!("{err}");
-        assert!(
-            msg.contains("unknown field") && msg.contains("providers"),
-            "expected unknown-field error mentioning `providers`, got: {msg}"
+        let parsed: HookSpecFile = toml::from_str(toml).expect("parses");
+        assert_eq!(
+            parsed.hooks["foo"].providers,
+            Some(vec![Provider::Claude, Provider::Cursor])
         );
+    }
+
+    #[test]
+    fn test_load_hook_specs_unknown_provider_names_the_hook() {
+        let tmp = tempfile::tempdir().expect("expected value");
+        let hooks_dir = tmp.path().join("hooks");
+        fs::create_dir_all(hooks_dir.join("scripts")).expect("expected value");
+        fs::write(hooks_dir.join("scripts/init.sh"), "#!/bin/sh\n").expect("expected value");
+        let toml = "
+[hooks.foo]
+events = [\"session_start\"]
+script = \"scripts/init.sh\"
+providers = [\"codex\"]
+";
+        fs::write(hooks_dir.join("hooks.toml"), toml).expect("expected value");
+
+        let err = load_hooks_no_ignore(&hooks_dir).expect_err("expected error");
+        let full = format!("{err:#}");
+        assert!(full.contains("at `hooks.foo.providers"), "{full}");
+        assert!(full.contains("unknown variant `codex`"), "{full}");
     }
 
     #[test]

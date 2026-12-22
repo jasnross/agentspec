@@ -1667,6 +1667,7 @@ mod tests {
                 fail_closed: false,
                 description: None,
                 tags: None,
+                providers: None,
                 args: None,
             },
             body: String::new(),

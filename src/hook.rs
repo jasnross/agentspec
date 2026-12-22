@@ -1,5 +1,4 @@
 use std::io::{IsTerminal, Write};
-use std::path::Path;
 use std::process::{Command, Stdio};
 
 use agentspec::hooks_canonical::shim_template::shim_script;
@@ -48,7 +47,9 @@ pub fn run_hook_test(
     }
 
     let args_slice = hook.frontmatter.args.as_deref().unwrap_or(&[]);
-    print_provider_registration(provider, event, script_rel, &args.hook_id, args_slice);
+    // A hook its `providers` list keeps from this provider still runs, because
+    // another provider's build of the hook can run under this host.
+    print_provider_registration(provider, event, hook, args_slice);
 
     eprintln!(
         "\n\u{2500}\u{2500} Provider Input ({}, {}) \u{2500}\u{2500}",
@@ -127,16 +128,28 @@ pub fn run_hook_test(
 /// command a provider would receive for this hook, dispatched through the
 /// adapter rather than matched on `provider` directly, plus each
 /// forwarded argument with its position.
+///
+/// A hook its `providers` list keeps from `provider` gets a note in place of
+/// the command, since agentspec emits none there.
 fn print_provider_registration(
     provider: ProviderName,
     event: HookEvent,
-    script_rel: &Path,
-    hook_id: &str,
+    hook: &agentspec::spec::HookSpec,
     args_slice: &[String],
 ) {
-    let preview = Provider::from(provider)
-        .adapter()
-        .hook_command_preview(event, script_rel, hook_id, args_slice);
+    let preview = if hook.admits(Provider::from(provider)) {
+        Provider::from(provider).adapter().hook_command_preview(
+            event,
+            &hook.frontmatter.script,
+            &hook.frontmatter.id,
+            args_slice,
+        )
+    } else {
+        format!(
+            "(none: this hook's `providers` list leaves out {})",
+            provider.wire_name()
+        )
+    };
     // Always the Bundled/plugin-mode form — the one anchor that needs no
     // sync configuration to preview. A hook synced at User or Project
     // scope emits a different (but identically-quoted) command; see

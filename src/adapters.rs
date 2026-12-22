@@ -482,9 +482,10 @@ pub struct RemovalOutput {
 /// *runtime* rather than about agentspec's output, which is why no comparison
 /// of intent against deliveries can produce them and why both are probe-backed.
 /// `compile_specs` retains a single gate of its own, the cross-provider parity
-/// gate no individual adapter has the input to compute; it reads
-/// `carriable(FileKind::Hooks)` to exclude providers with no hooks to compare,
-/// then `session_start_fires_on_resume` on those that remain.
+/// gate no individual adapter has the input to compute; for each
+/// `session_start` hook, it takes the providers the hook's `providers` list
+/// admits, reads `carriable(FileKind::Hooks)` to exclude those with no hooks to
+/// compare, then `session_start_fires_on_resume` on those that remain.
 ///
 /// Object-safe by design — `&dyn Adapter` is the dispatch shape used by
 /// `Provider::adapter()`. No associated types.
@@ -876,6 +877,7 @@ mod tests {
                     fail_closed: true,
                     description: None,
                     tags: None,
+                    providers: None,
                     args: None,
                 },
                 body: String::new(),

@@ -17,10 +17,10 @@
    - The manifest layer handles the equivalent for files via per-destination `.agentspec-manifest.json` cleanup, but `settings.json` isn't manifest-tracked
    - Likely shape: an `agentspec sync --prune` (or `unmerge`/`uninstall`) subcommand that walks all candidate `settings.json` / `hooks.json` paths and strips agentspec-tagged entries
    - Out of scope for the hooks-pipeline branch; revisit before 1.0
-- #6 Consider how to support provider-specific hooks
+- #6 Consider how to bypass the payload wrapper for provider-specific hooks
    - The hook payload translation shim intentionally ships v1 with no per-hook canonicalization opt-out — every emitted hook command points at the wrapper, every wrapper canonicalizes. This keeps v1 scope bounded but leaves provider-specific hooks (Claude's `effort.level` reads, Cursor's `subagent_model` reads, anything depending on `defer` / `followup_message` / `WorktreeCreate` plain-stdout) reachable only through the canonical `provider_raw` escape hatch — usable for inputs, but provider-only output features remain out of reach
-   - Agents, skills, and rules take a `providers` frontmatter list that limits which providers emit them. A hook has no such limit, because gating a hook only makes sense together with bypassing the payload wrapper for provider-only output features
-   - Likely shape: a `providers` list on a `[hooks.<id>]` entry that both gates emission and, for a single-provider hook, skips wrapper generation
+   - A `providers` list on a `[hooks.<id>]` entry limits which providers emit the hook, but the hook still goes through the wrapper, so limiting it to one provider opens no provider-only output
+   - Likely shape: an explicit opt-out on an entry limited to a single provider. Skipping the wrapper for every such entry would change the input and output of hooks that use the limit only to stay off a provider
    - Out of scope for the hook-payload-translation-shim branch; revisit when someone hits the missing escape hatch in practice
 - #7 Auto-install `jq` for plugin-mode hooks via the plugin persistent-data directory
    - v1 of the canonical hook payload shim treats `jq` as an external prerequisite — if it isn't installed on the user's machine, the shim prints a clear error and exits non-zero. This works but pushes a small one-time install onto plugin end users

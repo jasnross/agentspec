@@ -178,6 +178,8 @@ Ignoring a script that a `hooks.toml` entry declares fails the load, naming the 
 
 `tags` is an optional list of strings, accepted on `[hooks.<id>]` entries the same way it is on agent, skill, and rule frontmatter. It is used for categorization and exposed in the `specs` template variable.
 
+`providers` is an optional list of the providers that emit the hook, such as `["claude"]`, with the same rules as the [`providers` frontmatter field](#frontmatter-reference): absent means every provider, and an empty list or a repeated name is rejected. A provider left out gets no entry for the hook, and no shim for an event that none of its other hooks uses. As long as another hook reaches that provider, it still gets every file under `scripts/`, because agentspec cannot tell an entry script from a helper that another hook sources. The limit governs what agentspec emits, not what a runtime loads, so a script that must not act under another host still checks the canonical `provider`.
+
 #### Canonical payload format
 
 Hook scripts receive **canonical JSON** on stdin and emit canonical JSON on stdout — a provider-neutral wire format that produces semantically identical behavior under Claude Code and Cursor. agentspec generates a per-event POSIX shell shim (one per `(provider, HookEvent)` pair) that translates between each provider's native shape and the canonical shape; scripts never see raw provider stdin.
@@ -244,7 +246,7 @@ Multi-token matchers join with `|` (e.g., `matcher = "read|write|edit"`); each t
 
 #### OpenCode behavior
 
-If your spec set contains hooks and `[sync.opencode]` is configured, agents/skills/rules sync normally and each hook is reported by `agentspec inspect` as a lost spec body: `opencode: 3 specs lost \`content\` — opencode emits no hook`. Use `--verbose` to list each hook id.
+If your spec set contains hooks and `[sync.opencode]` is configured, agents/skills/rules sync normally and each hook is reported by `agentspec inspect` as a lost spec body: ``opencode: 3 specs lost `content` — opencode emits no hook``. A hook whose `providers` list leaves out `opencode` is reported under `limited by spec` instead. Use `--verbose` to list each hook id.
 
 **A rule's `paths` does not reach OpenCode, and the rule widens as a result.** OpenCode has no native path scoping, so a rule that Claude and Cursor activate only when matching files are in context is emitted for OpenCode as an always-on instruction registered in `instructions[]` — injected into every conversation. This is the one dropped value whose consequence is more than a missing default: the rule still applies, to more than it was scoped to. `agentspec inspect` reports it as `opencode: N specs lost \`paths\``.
 

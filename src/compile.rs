@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use crate::adapters::{CompileCtx, Degradation, Delivery, SyncDestinationMode};
+use crate::adapters::{Adapter, CompileCtx, Degradation, Delivery, SyncDestinationMode};
 use crate::declarations::Declarations;
 use crate::mcp::{McpServers, resolve_named_tools};
 use crate::plan::{FileKind, ForwardPatch};
@@ -569,9 +569,9 @@ impl CompileDiagnostics {
 /// emit a parity warning even by accident.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParityWarning {
-    /// At least one hook spec targets `session_start` AND the active provider
-    /// set spans both `session_start_fires_on_resume() == true` and `== false`
-    /// hook-emitting adapters. Single-provider configurations never trip this.
+    /// Some `session_start` hook reaches active providers whose adapters
+    /// disagree on `session_start_fires_on_resume()`. Hooks limited to one
+    /// provider each never trip this, nor do single-provider configurations.
     SessionStart,
 }
 
@@ -807,8 +807,9 @@ fn derive_losses(
             // cannot reach this check either. `FailClosed` is raised on the
             // spec alone, and holds because every hook spec reaches
             // `build_emitted_hook_entries`: loading rejects empty `events`, and
-            // no `providers` limit applies to a hook, so nothing drops one on a
-            // hook-emitting provider.
+            // `intents` raises nothing for a hook its `providers` list keeps
+            // from this provider, so nothing drops one on a hook-emitting
+            // provider that raised its intent.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -1024,33 +1025,32 @@ pub(crate) fn compile_specs(
     // above. `compile_specs` has no reachable constructor for a `Degradation`,
     // so it cannot rediscover one by re-scanning specs here.
     //
-    // `SessionStart` fires once globally when the active set spans adapters
-    // that disagree on resume-firing. Single-provider configurations can't
-    // trip this gate by construction.
-    let has_session_start_hook = specs.iter().any(|spec| {
-        matches!(spec, Spec::Hook(h) if h.frontmatter.events.contains(&HookEvent::SessionStart))
-    });
-
-    let mut parity: Vec<ParityWarning> = Vec::new();
-    if has_session_start_hook {
-        let mut any_fires_on_resume = false;
-        let mut any_does_not_fire_on_resume = false;
-        for &provider in &sorted_providers {
-            let adapter = provider.adapter();
+    // `SessionStart` fires once globally when some hook reaches adapters that
+    // disagree on resume-firing. Judged per hook, because hooks limited to one
+    // provider each have no second runtime to disagree with, even when together
+    // they cover every provider.
+    let resume_behavior_differs = |spec: &Spec| {
+        let Spec::Hook(hook) = spec else {
+            return false;
+        };
+        if !hook.frontmatter.events.contains(&HookEvent::SessionStart) {
+            return false;
+        }
+        let fires_on_resume: Vec<bool> = sorted_providers
+            .iter()
+            .filter(|provider| spec.admits(**provider))
+            .map(|provider| provider.adapter())
             // A provider that declares no carriable setting on hook files
             // emits no hooks, so it has no resume behavior to compare.
-            if adapter.carriable(FileKind::Hooks).is_empty() {
-                continue;
-            }
-            if adapter.session_start_fires_on_resume() {
-                any_fires_on_resume = true;
-            } else {
-                any_does_not_fire_on_resume = true;
-            }
-        }
-        if any_fires_on_resume && any_does_not_fire_on_resume {
-            parity.push(ParityWarning::SessionStart);
-        }
+            .filter(|adapter| !adapter.carriable(FileKind::Hooks).is_empty())
+            .map(Adapter::session_start_fires_on_resume)
+            .collect();
+        fires_on_resume.contains(&true) && fires_on_resume.contains(&false)
+    };
+
+    let mut parity: Vec<ParityWarning> = Vec::new();
+    if specs.iter().any(resume_behavior_differs) {
+        parity.push(ParityWarning::SessionStart);
     }
 
     Ok((
@@ -1534,6 +1534,7 @@ mod loss_tests {
                 fail_closed: true,
                 description: None,
                 tags: None,
+                providers: None,
                 args: None,
             },
             body: String::new(),

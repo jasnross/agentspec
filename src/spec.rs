@@ -107,21 +107,20 @@ impl Spec {
         capabilities.and_then(|c| c.mcp.as_ref())
     }
 
-    /// The `providers` list, or `None` when the spec sets none. Hooks always
-    /// return `None`.
+    /// The `providers` list, or `None` when the spec sets none.
     pub fn providers(&self) -> Option<&[Provider]> {
         match self {
             Spec::Agent(s) => s.frontmatter.providers.as_deref(),
             Spec::Skill(s) => s.frontmatter.providers.as_deref(),
             Spec::Rule(s) => s.frontmatter.providers.as_deref(),
-            Spec::Hook(_) => None,
+            Spec::Hook(s) => s.frontmatter.providers.as_deref(),
         }
     }
 
     /// Whether `provider` emits this spec: true when the `providers` list is
     /// absent or names it.
     pub fn admits(&self, provider: Provider) -> bool {
-        self.providers().is_none_or(|list| list.contains(&provider))
+        list_admits(self.providers(), provider)
     }
 
     /// Whether this spec declares `paths`. Only rules carry the field.
@@ -179,6 +178,19 @@ pub struct HookSpec {
     /// `hooks.toml` carries the same map — emission is deduplicated by emitting
     /// from a single provider-level synthesis pass, not per spec.
     pub supporting_files: IndexMap<PathBuf, SupportingFile>,
+}
+
+impl HookSpec {
+    /// Whether `provider` emits this hook, by the same rule as
+    /// [`Spec::admits`].
+    pub fn admits(&self, provider: Provider) -> bool {
+        list_admits(self.frontmatter.providers.as_deref(), provider)
+    }
+}
+
+/// Whether a spec with this `providers` list is emitted for `provider`.
+fn list_admits(providers: Option<&[Provider]>, provider: Provider) -> bool {
+    providers.is_none_or(|list| list.contains(&provider))
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -246,6 +258,8 @@ pub struct HookFrontmatter {
     pub description: Option<String>,
     /// Free-form tags.
     pub tags: Option<Vec<String>>,
+    /// The providers that emit this hook; `None` means every provider.
+    pub providers: Option<Vec<Provider>>,
     /// Positional arguments passed to the script, after the canonical
     /// payload on stdin. agentspec quotes each value; authors write
     /// literal text, never shell syntax.
@@ -616,6 +630,7 @@ mod tests {
                 fail_closed: false,
                 description: description.map(str::to_string),
                 tags: None,
+                providers: None,
                 args: None,
             },
             body: String::new(),
@@ -899,24 +914,29 @@ mod providers_tests {
     }
 
     #[test]
-    fn test_hook_admits_every_provider() {
-        let hook = Spec::Hook(super::HookSpec {
-            path: "/tmp/hooks.toml".into(),
-            frontmatter: super::HookFrontmatter {
-                id: "h".to_owned(),
-                events: vec![super::HookEvent::SessionStart],
-                script: "scripts/h.sh".into(),
-                matcher: None,
-                timeout: None,
-                fail_closed: false,
-                description: None,
-                tags: None,
-                args: None,
-            },
-            body: String::new(),
-            supporting_files: indexmap::IndexMap::new(),
-        });
-        assert_eq!(hook.providers(), None);
-        assert!(Provider::VARIANTS.iter().all(|p| hook.admits(*p)));
+    fn test_hook_admits_only_listed_providers() {
+        let hook = |providers| {
+            Spec::Hook(super::HookSpec {
+                path: "/tmp/hooks.toml".into(),
+                frontmatter: super::HookFrontmatter {
+                    id: "h".to_owned(),
+                    events: vec![super::HookEvent::SessionStart],
+                    script: "scripts/h.sh".into(),
+                    matcher: None,
+                    timeout: None,
+                    fail_closed: false,
+                    description: None,
+                    tags: None,
+                    providers,
+                    args: None,
+                },
+                body: String::new(),
+                supporting_files: indexmap::IndexMap::new(),
+            })
+        };
+        assert!(Provider::VARIANTS.iter().all(|p| hook(None).admits(*p)));
+        let limited = hook(Some(vec![Provider::Claude]));
+        assert!(limited.admits(Provider::Claude));
+        assert!(!limited.admits(Provider::Cursor));
     }
 }

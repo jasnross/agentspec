@@ -7811,6 +7811,182 @@ fn test_inspect_reports_provider_limit() {
     );
 }
 
+/// Install `shared` (every provider) and `claude-only` hooks. The limited one
+/// carries `providers` when it is given, and is alone in using `stop`.
+fn write_limited_hook_fixture(dir: &Path, providers: Option<&str>) {
+    let providers_line = providers.map_or_else(String::new, |p| format!("providers = {p}\n"));
+    write_hooks_toml(
+        dir,
+        &format!(
+            r#"
+[hooks.shared]
+events = ["pre_tool_use"]
+script = "scripts/shared.sh"
+
+[hooks.claude-only]
+events = ["session_start", "stop"]
+script = "scripts/claude-only.sh"
+{providers_line}"#
+        ),
+    );
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    let r = std::fs::create_dir_all(&scripts_dir);
+    assert!(r.is_ok(), "create scripts dir: {r:?}");
+    for name in ["shared.sh", "claude-only.sh"] {
+        let r = std::fs::write(scripts_dir.join(name), "#!/bin/sh\nexit 0\n");
+        assert!(r.is_ok(), "write {name}: {r:?}");
+    }
+    set_script_permissions(&scripts_dir);
+}
+
+#[test]
+fn test_compile_limited_hook_reaches_only_its_providers() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_limited_hook_fixture(&dir, Some(r#"["claude"]"#));
+
+    let output = std::process::Command::new(agentspec())
+        .args(["compile", "--verbose"])
+        .current_dir(&dir)
+        .output()
+        .expect("agentspec compile spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "compile failed:\n{stderr}");
+
+    let hooks = |provider: &str| dir.join("generated").join(provider).join("hooks");
+    let registered = |provider: &str| {
+        std::fs::read_to_string(hooks(provider).join("hooks.json")).expect("read hooks.json")
+    };
+    assert!(registered("claude").contains("claude-only"));
+    assert!(registered("cursor").contains("shared"));
+    assert!(!registered("cursor").contains("claude-only"));
+
+    // The wrapper goes with the last hook on its event; the script stays,
+    // because agentspec cannot tell an entry script from a helper another
+    // hook sources.
+    assert!(hooks("claude").join("scripts/_wrappers/stop.sh").exists());
+    assert!(!hooks("cursor").join("scripts/_wrappers/stop.sh").exists());
+    assert!(hooks("cursor").join("scripts/claude-only.sh").exists());
+
+    assert!(
+        !stderr.contains("session_start asymmetry"),
+        "only Claude emits the session_start hook:\n{stderr}"
+    );
+}
+
+#[test]
+fn test_compile_session_start_warning_is_judged_per_hook() {
+    let compile = |other_limit: &str| {
+        let tmp = TempDir::new().expect("failed to create tmp dir");
+        let dir = setup(&tmp);
+        write_limited_hook_fixture(&dir, Some(r#"["claude"]"#));
+        let hooks_toml = dir.join("spec/hooks/hooks.toml");
+        let mut toml = std::fs::read_to_string(&hooks_toml).expect("read hooks.toml");
+        toml.push_str("\n[hooks.other]\nevents = [\"session_start\"]\n");
+        toml.push_str("script = \"scripts/shared.sh\"\n");
+        toml.push_str(other_limit);
+        std::fs::write(&hooks_toml, toml).expect("write hooks.toml");
+
+        let output = std::process::Command::new(agentspec())
+            .args(["compile", "--verbose"])
+            .current_dir(&dir)
+            .output()
+            .expect("agentspec compile spawn");
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "compile failed:\n{stderr}");
+        stderr
+    };
+
+    let split = compile("providers = [\"cursor\"]\n");
+    assert!(
+        !split.contains("session_start asymmetry"),
+        "no single hook reaches both providers:\n{split}"
+    );
+    let shared = compile("");
+    assert!(
+        shared.contains("session_start asymmetry"),
+        "the unlimited hook reaches both providers:\n{shared}"
+    );
+}
+
+#[test]
+fn test_sync_user_mode_removes_entry_when_limit_drops_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_sync_config(&dir, &[SyncEntry::new("cursor", "user")]);
+    let home = dir.join("home");
+    let args = ["sync", "--provider", "cursor"];
+    let host = home.join(".cursor/hooks.json");
+    let sync = || {
+        let output = run_agentspec(&args, &dir, &home).expect("sync spawn");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "sync failed:\n{stderr}");
+        std::fs::read_to_string(&host).expect("read hooks.json")
+    };
+
+    write_limited_hook_fixture(&dir, None);
+    assert!(sync().contains("claude-only"), "first sync registers it");
+
+    write_limited_hook_fixture(&dir, Some(r#"["claude"]"#));
+    let after = sync();
+    assert!(!after.contains("claude-only"), "{after}");
+    assert!(after.contains("shared"), "{after}");
+}
+
+#[test]
+fn test_inspect_reports_hook_limit_not_loss() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_limited_hook_fixture(&dir, Some(r#"["claude"]"#));
+
+    let output = std::process::Command::new(agentspec())
+        .args(["inspect", "--verbose"])
+        .current_dir(&dir)
+        .output()
+        .expect("agentspec inspect spawn");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "inspect failed:\n{stderr}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    let (before_limits, limits) = stdout
+        .split_once("limited by spec:")
+        .expect("a limited by spec section");
+    assert_eq!(
+        limits.matches("hook/claude-only").count(),
+        2,
+        "one limit each for Cursor and OpenCode:\n{stdout}"
+    );
+    assert!(
+        !before_limits.contains("claude-only"),
+        "a limit must not read as a loss:\n{stdout}"
+    );
+}
+
+#[test]
+fn test_hook_test_says_when_provider_does_not_get_the_hook() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_limited_hook_fixture(&dir, Some(r#"["claude"]"#));
+
+    let run = |provider: &str| {
+        let output = std::process::Command::new(agentspec())
+            .args(["hook", "test", "claude-only", "--event", "stop"])
+            .args(["--provider", provider, "--payload", "{}"])
+            .current_dir(&dir)
+            .output()
+            .expect("agentspec hook test spawn");
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "hook test failed:\n{stderr}");
+        stderr
+    };
+
+    let note = "`providers` list leaves out cursor";
+    let cursor = run("cursor");
+    assert!(cursor.contains(note), "{cursor}");
+    assert!(cursor.contains("Script Output"), "still runs:\n{cursor}");
+    assert!(!run("claude").contains("leaves out"));
+}
+
 /// Write an unlimited `mentioner` skill whose body is `body`.
 fn write_mentioner_skill(dir: &Path, body: &str) {
     let skill_dir = dir.join("spec/skills/mentioner");
