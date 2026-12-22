@@ -1,4 +1,4 @@
-<!-- next: 72 -->
+<!-- next: 73 -->
 
 - #1 Consider deriving id from path instead of requiring in frontmatter
    - Currently `id` is a required `String` in all frontmatter structs; missing it causes a parse error at load time
@@ -245,3 +245,6 @@
 - #71 **Support templating in skill supporting files.** Only `SKILL.md`, agent, and rule specs are rendered; a supporting file ships verbatim, so `{{ script() }}`, `{{ tool() }}`, and includes in it reach the agent as literal text. That blocks moving a section that runs a bundled script or asks a question out of `SKILL.md` into a file read only when needed — a hand-written script path does not match the expanded `${CLAUDE_SKILL_DIR}` path that permission grants name, and a hand-written tool name loses the per-provider mapping.
   - Likely shape: opt-in rendering, so a supporting file containing a literal `{{` (a Jinja or Handlebars example) is not broken — by extension (`regeneration.md.j2` emitted as `regeneration.md`) or by a `[spec]` setting naming which supporting files render.
   - `script()` in a supporting file resolves against the owning skill's `scripts/`, as it does in `SKILL.md`.
+- #72 **Give Cursor hook matchers the names Grok Build uses.** `matcher_tool_name` in `src/adapters/cursor.rs` returns `None` for `webfetch`, so the lowercase name ships and the hook never fires: Grok Build 3.35.11 tests matchers as case-sensitive regexes and names the tool `WebFetch`.
+   - `glob`, `question`, and `tasks` also return `None`. The app's tool list has `Glob`, `AskQuestion`, and `TodoWrite`, but whether hooks receive those names is unmeasured. `skill` has no obvious counterpart there.
+   - The fix also changes the matcher table in `README.md` and the tests that assert `None`.
