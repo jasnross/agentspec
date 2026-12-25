@@ -62,6 +62,8 @@ agentspec sync --dry-run        # preview sync operations without writing
 agentspec remove                # reverse of sync; consults manifest, deletes a host config file only when no top-level key remains
 ```
 
+Declare every tool the project needs to build, check, format, or test in `mise.toml`, even one already installed on your machine or named in the README, so a fresh checkout gets it. The Rust toolchain goes in `rust-toolchain.toml` instead, and the probe harness's Python packages in `experiments/pyproject.toml`.
+
 ## Release Runbook
 
 GitHub Actions policy:
