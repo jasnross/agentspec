@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0](https://github.com/jasnross/agentspec/compare/v0.8.0...v0.9.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **hooks:** `HookFrontmatter` gains a public `providers` field, so library code building it by struct literal must set it. The `hooks.toml` format change is additive.
+* **hooks:** `hooks_canonical::CanonicalInput` gains a public `hook_id` field, so library code building it by struct literal must set it. `CanonicalInput::from_provider_stdin` and `from_provider_stdin_auto` take a new `hook_id: &str` argument; pass "" for no id.
+
+### Features
+
+* **hooks:** carry the invoking hook's id in the canonical hook input ([b9b115a](https://github.com/jasnross/agentspec/commit/b9b115ac4f7a68660350400844208ebffbe77085))
+* **hooks:** let a hook limit which providers emit it ([218ea68](https://github.com/jasnross/agentspec/commit/218ea680f05edc2104f0df0054301b469afab655))
+
+
+### Documentation
+
+* say to declare development tools in mise.toml ([029fb6b](https://github.com/jasnross/agentspec/commit/029fb6b08e913ad98cc9c6b42037d27146727dd1))
+* **todo:** drop the hook entries tracked outside this file ([0b514d8](https://github.com/jasnross/agentspec/commit/0b514d889e4561b0b2988bf001fc5dc35ec1714b))
+* **todo:** track Cursor matcher names that never fire ([213f95d](https://github.com/jasnross/agentspec/commit/213f95d16d23faf5fa302a00d8f4fb3241f1ff21))
+
 ## [0.8.0](https://github.com/jasnross/agentspec/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
