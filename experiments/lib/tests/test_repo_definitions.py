@@ -2,8 +2,8 @@
 
 Each loads as its family and keeps its namespace private. Its declared fixture variants
 put `assertion` first; `test_repo_fixture_reachability.py` checks their trees. The manual
-packages load as manual probes, and `cursor-hook-command-argv` refuses a workspace root its
-hook commands could not carry.
+packages load as manual probes, and those whose hook commands pass arguments refuse a
+workspace root those commands could not carry.
 """
 
 import ast
@@ -50,8 +50,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_thirty_packages() -> None:
-    assert len(_packages()) == 30
+def test_the_tree_holds_all_thirty_one_packages() -> None:
+    assert len(_packages()) == 31
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)
@@ -79,8 +79,11 @@ def test_no_definition_defines_a_public_name_beyond_probe_and_fixture_paths(
     assert "PROBE" in public
 
 
-# Every character `cursor-hook-command-argv` refuses in the workspace root: whitespace,
-# quotes, and every character a shell acts on.
+# The packages whose hook commands pass arguments after the capture script's path.
+SHELL_COMMAND_PACKAGES = ["cursor-hook-command-argv", "cursor-hook-tool-names"]
+
+# Every character those packages refuse in the workspace root: whitespace, quotes, and every
+# character a shell acts on.
 SHELL_SIGNIFICANT = " \t\n'\"$`;&|()<>*?!\\"
 
 
@@ -106,9 +109,10 @@ def test_every_manual_package_loads_as_a_manual_probe(name: str) -> None:
     assert definition.instructions.endswith("\n")
 
 
+@pytest.mark.parametrize("name", SHELL_COMMAND_PACKAGES)
 @pytest.mark.parametrize("character", list(SHELL_SIGNIFICANT), ids=repr)
-def test_hook_command_argv_refuses_a_shell_significant_workspace_root(
-    cli: Cli, tmp_path: Path, character: str
+def test_a_shell_significant_workspace_root_is_refused(
+    cli: Cli, tmp_path: Path, character: str, name: str
 ) -> None:
     # Refused before any workspace exists, so the directory itself need not exist. A dry
     # run, so the clean-tree gate never refuses first while the harness has uncommitted edits.
@@ -116,7 +120,7 @@ def test_hook_command_argv_refuses_a_shell_significant_workspace_root(
     root = f"{state}/agentspec/probe-workspaces"
     result = cli(
         "run",
-        "cursor-hook-command-argv",
+        name,
         env={"XDG_STATE_HOME": state, "PROBE_TIMEOUT_SECONDS": "1", "PROBE_DRY_RUN": "1"},
     )
     assert result.returncode == 1
@@ -128,10 +132,11 @@ def test_hook_command_argv_refuses_a_shell_significant_workspace_root(
     assert "Workspace ready" not in result.output
 
 
-def test_hook_command_argv_accepts_a_plain_workspace_root(cli: Cli, tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", SHELL_COMMAND_PACKAGES)
+def test_a_plain_workspace_root_is_accepted(cli: Cli, tmp_path: Path, name: str) -> None:
     result = cli(
         "run",
-        "cursor-hook-command-argv",
+        name,
         env={
             "XDG_STATE_HOME": str(tmp_path / "plain"),
             "PROBE_TIMEOUT_SECONDS": "1",

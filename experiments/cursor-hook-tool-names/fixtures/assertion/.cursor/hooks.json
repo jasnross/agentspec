@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} any" },
+      {
+        "type": "command",
+        "matcher": "^Read$",
+        "command": "{{CAPTURE_SCRIPT}} read"
+      },
+      {
+        "type": "command",
+        "matcher": "^Write$",
+        "command": "{{CAPTURE_SCRIPT}} write"
+      },
+      {
+        "type": "command",
+        "matcher": "^Grep$",
+        "command": "{{CAPTURE_SCRIPT}} grep"
+      },
+      {
+        "type": "command",
+        "matcher": "^Shell$",
+        "command": "{{CAPTURE_SCRIPT}} shell"
+      },
+      {
+        "type": "command",
+        "matcher": "^WebFetch$",
+        "command": "{{CAPTURE_SCRIPT}} webfetch"
+      },
+      {
+        "type": "command",
+        "matcher": "^WebSearch$",
+        "command": "{{CAPTURE_SCRIPT}} websearch"
+      },
+      {
+        "type": "command",
+        "matcher": "^Task$|^Subagent$",
+        "command": "{{CAPTURE_SCRIPT}} subagent"
+      }
+    ],
+    "postToolUse": [{ "type": "command", "command": "{{CAPTURE_SCRIPT}} any" }]
+  }
+}

@@ -1,0 +1,1393 @@
+{
+  "origin": "edited",
+  "note": "confirming capture with the edit's matcher-less preToolUse line renamed from Write to Edit: synthetic, because no fixture makes Cursor give an edit another name",
+  "authored": ["Edit"],
+  "input": [
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-read.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "read",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-read.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-read.txt"
+        },
+        "tool_output": "",
+        "duration": 44,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "read",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-write.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-write.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-write.txt",
+          "content": "probe-write-marker\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "write",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-write.txt",
+          "content": "probe-write-marker\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-write.txt",
+          "content": "probe-write-marker\n"
+        },
+        "tool_output": "",
+        "duration": 38,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "read",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt"
+        },
+        "tool_output": "",
+        "duration": 14,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "write",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt",
+          "content": "probe-edit-marker\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Edit",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt",
+          "content": "probe-edit-marker\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/probe-edit.txt",
+          "content": "probe-edit-marker\n"
+        },
+        "tool_output": "",
+        "duration": 33,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "pattern": "probe-grep-marker"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "grep",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "pattern": "probe-grep-marker"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "pattern": "probe-grep-marker"
+        },
+        "tool_output": "",
+        "duration": 23,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "glob": "**/*.probeglob"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "grep",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "glob": "**/*.probeglob"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Grep",
+        "tool_input": {
+          "glob": "**/*.probeglob"
+        },
+        "tool_output": "",
+        "duration": 26,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-shell-marker"
+        },
+        "tool_use_id": "8af68c74-c48a-4550-919f-2df7a6d1fe11",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-shell-marker"
+        },
+        "tool_use_id": "8af68c74-c48a-4550-919f-2df7a6d1fe11",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-shell-marker"
+        },
+        "tool_output": "",
+        "duration": 1512,
+        "tool_use_id": "8af68c74-c48a-4550-919f-2df7a6d1fe11",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "write",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n```\n```\n\n```\n\n\n```\n\n```\n\n```\n\n```\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n```\n{\n}\n```\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_output": "",
+        "duration": 33,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n---\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "write",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n---\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Write",
+        "tool_input": {
+          "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n{\n}\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n---\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n---\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n---\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+        },
+        "tool_output": "",
+        "duration": 20,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-question-done"
+        },
+        "tool_use_id": "48b67269-f518-49db-9fd2-009268777f70",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-question-done"
+        },
+        "tool_use_id": "48b67269-f518-49db-9fd2-009268777f70",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-question-done"
+        },
+        "tool_output": "",
+        "duration": 409,
+        "tool_use_id": "48b67269-f518-49db-9fd2-009268777f70",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-tasks-done"
+        },
+        "tool_use_id": "6b04ab44-1f2f-41ed-8018-65cb9211c6f8",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-tasks-done"
+        },
+        "tool_use_id": "6b04ab44-1f2f-41ed-8018-65cb9211c6f8",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-tasks-done"
+        },
+        "tool_output": "",
+        "duration": 384,
+        "tool_use_id": "6b04ab44-1f2f-41ed-8018-65cb9211c6f8",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/.cursor/skills/probe-skill/SKILL.md"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "read",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/.cursor/skills/probe-skill/SKILL.md"
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Read",
+        "tool_input": {
+          "file_path": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project/.cursor/skills/probe-skill/SKILL.md"
+        },
+        "tool_output": "",
+        "duration": 16,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-skill-done"
+        },
+        "tool_use_id": "6fa7e90b-c9a4-4191-8451-a668b099af12",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-skill-done"
+        },
+        "tool_use_id": "6fa7e90b-c9a4-4191-8451-a668b099af12",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-skill-done"
+        },
+        "tool_output": "",
+        "duration": 370,
+        "tool_use_id": "6fa7e90b-c9a4-4191-8451-a668b099af12",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "subagent",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7-high-fast",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_output": "",
+        "duration": 5798,
+        "tool_use_id": "",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-one-done"
+        },
+        "tool_use_id": "2c65cf60-d7a4-49cf-b774-31c9b2322d6d",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-one-done"
+        },
+        "tool_use_id": "2c65cf60-d7a4-49cf-b774-31c9b2322d6d",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "generation_id": "a66e8f50-2168-4cae-994a-1fd67f87cbbf",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-one-done"
+        },
+        "tool_output": "",
+        "duration": 375,
+        "tool_use_id": "2c65cf60-d7a4-49cf-b774-31c9b2322d6d",
+        "session_id": "ed55e125-8b83-40e9-b977-2c70d2cbc325",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "subagent",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "grok-4.7-high-fast",
+        "tool_name": "Task",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_output": "",
+        "duration": 5647,
+        "tool_use_id": "",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done"
+        },
+        "tool_use_id": "80e94e26-5670-4388-97c5-388837db481f",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done"
+        },
+        "tool_use_id": "80e94e26-5670-4388-97c5-388837db481f",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "generation_id": "a831f0f0-fe86-4c39-afdf-7fdd7e44e601",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done"
+        },
+        "tool_output": "",
+        "duration": 965,
+        "tool_use_id": "80e94e26-5670-4388-97c5-388837db481f",
+        "session_id": "d6482491-fea2-40ce-bbec-b7eb341051fa",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "",
+        "tool_name": "Subagent",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "subagent",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "",
+        "tool_name": "Subagent",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_use_id": "",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "gpt-6.2-sol-high",
+        "tool_name": "Subagent",
+        "tool_input": {
+          "prompt": "Reply with the single word probe-subagent-marker and use no tools."
+        },
+        "tool_output": "",
+        "duration": 4506,
+        "tool_use_id": "",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "gpt-6.2-sol",
+        "model_id": "gpt-6.2-sol",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        },
+        "tool_use_id": "82932977-e43d-47f3-9f8c-fcf63b563da6",
+        "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "shell",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "gpt-6.2-sol",
+        "model_id": "gpt-6.2-sol",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        },
+        "tool_use_id": "82932977-e43d-47f3-9f8c-fcf63b563da6",
+        "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "generation_id": "e69d8a97-5911-4532-826c-67e5889f0c77",
+        "model": "gpt-6.2-sol",
+        "model_id": "gpt-6.2-sol",
+        "tool_name": "Shell",
+        "tool_input": {
+          "command": "echo probe-chat-two-done",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        },
+        "tool_output": "",
+        "duration": 1012,
+        "tool_use_id": "82932977-e43d-47f3-9f8c-fcf63b563da6",
+        "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project",
+        "session_id": "ee179a0f-189e-43c4-9799-90648ac62d97",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-tool-names/2026-12-27T181126-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    }
+  ],
+  "results": {
+    "assertion": {
+      "reached": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "edit": ["Edit"],
+        "grep": ["Grep"],
+        "glob": ["Grep"],
+        "shell": ["Shell"],
+        "webfetch": [],
+        "websearch": [],
+        "subagent": ["Subagent", "Task"],
+        "question": [],
+        "tasks": [],
+        "skill": []
+      },
+      "reached_after": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "edit": ["Write"],
+        "grep": ["Grep"],
+        "glob": ["Grep"],
+        "shell": ["Shell"],
+        "webfetch": [],
+        "websearch": [],
+        "subagent": ["Subagent", "Task"],
+        "question": [],
+        "tasks": [],
+        "skill": []
+      },
+      "other": [],
+      "matched": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "grep": ["Grep"],
+        "shell": ["Shell"],
+        "subagent": ["Subagent", "Task"]
+      },
+      "ran": {
+        "question": true,
+        "tasks": true,
+        "skill": true
+      }
+    },
+    "wait_for": true,
+    "capture_version": "3.36.4"
+  }
+}

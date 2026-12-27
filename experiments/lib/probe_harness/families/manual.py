@@ -56,6 +56,7 @@ from probe_harness.workspace import (
     prompt_selection,
     template_file,
     wait_for_capture,
+    workspace_root,
 )
 
 # The capture hook runs jq inside the provider, and `_materialize` templates its absolute path
@@ -68,6 +69,9 @@ CAPTURE_DIR = "capture"
 
 # The one key of `dump-hook.sh`'s fallback line for a payload that was not JSON.
 UNPARSED_KEY = "unparsed"
+
+# Whitespace, quotes, and every character a shell acts on.
+_SHELL_SIGNIFICANT = frozenset(" \t\n'\"$`;&|()<>*?!\\")
 
 
 @dataclass(frozen=True)
@@ -285,6 +289,30 @@ def arrange_human_workspace(package: Path, name: str, variant: str) -> Path:
     with kept_on_failure(ws):
         _materialize(package, ws, variant)
     return ws
+
+
+def refuse_shell_significant_root() -> None:
+    """Refuse a probe workspace root that would invalidate the measurement.
+
+    Every workspace is created under the workspace root (`$XDG_STATE_HOME`, or `$HOME`,
+    plus `agentspec/probe-workspaces`), so it is the only component of the capture-script
+    path that this repository does not control. That path is substituted
+    into a `command` string the provider is expected to hand to a shell, so any character
+    with meaning to a shell invalidates the measurement rather than merely inconveniencing
+    it: whitespace puts an extra word before the case id, a quote re-quotes a later case,
+    and `$` or a backtick expands to something that resolves to no executable, so nothing
+    fires at all.
+
+    Nothing downstream catches any of it: templating rejects only an unsubstituted
+    placeholder, and the generated-JSON check rejects only a path that breaks JSON. Every
+    character here produces valid JSON. Fail before the operator spends a live session.
+    """
+    root = str(workspace_root())
+    if _SHELL_SIGNIFICANT.intersection(root):
+        raise GateFailure(
+            f"the probe workspace root contains whitespace or a shell metacharacter ({root});",
+            "the command strings this probe registers would not measure what they mean to.",
+        )
 
 
 def _materialize(package: Path, ws: Path, variant: str) -> None:

@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Under which tool names do the calls of each tool a canonical matcher names reach Cursor's preToolUse and postToolUse hooks, and does an exact matcher on each name fire?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "reached": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "edit": ["Write"],
+        "grep": ["Grep"],
+        "glob": ["Grep"],
+        "shell": ["Shell"],
+        "webfetch": [],
+        "websearch": [],
+        "subagent": ["Subagent", "Task"],
+        "question": [],
+        "tasks": [],
+        "skill": []
+      },
+      "reached_after": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "edit": ["Write"],
+        "grep": ["Grep"],
+        "glob": ["Grep"],
+        "shell": ["Shell"],
+        "webfetch": [],
+        "websearch": [],
+        "subagent": ["Subagent", "Task"],
+        "question": [],
+        "tasks": [],
+        "skill": []
+      },
+      "other": [],
+      "matched": {
+        "read": ["Read"],
+        "write": ["Write"],
+        "grep": ["Grep"],
+        "shell": ["Shell"],
+        "subagent": ["Subagent", "Task"]
+      },
+      "ran": {
+        "question": true,
+        "tasks": true,
+        "skill": true
+      }
+    }
+  }
+}

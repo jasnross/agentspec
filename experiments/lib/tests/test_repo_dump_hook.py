@@ -1,15 +1,23 @@
-"""The Cursor package's capture hook, `fixtures/capture/dump-hook.sh`.
+"""The Cursor packages' capture hooks, `fixtures/capture/dump-hook.sh`.
 
-The hook is templated into a workspace the way the runner templates it, then driven with
-hand-written payloads.
+Each hook is templated into a workspace the way the runner templates it, then driven with
+hand-written payloads. `cursor-hook-tool-names` has its own hook, which wraps each payload in
+the case its first argument names and takes a lock before it appends.
 """
 
+import json
 import shutil
 import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from probe_harness.json_values import load_stream
 from probe_harness.workspace import template_file
+
+from tests.conftest import EXPERIMENTS_DIR
+
+CASE_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-hook-tool-names"
 
 
 def install_hook(package: Path, ws: Path, *, jq: str, payloads: Path) -> Path:
@@ -23,10 +31,10 @@ def install_hook(package: Path, ws: Path, *, jq: str, payloads: Path) -> Path:
     return hook
 
 
-def run_hook(hook: Path, payload: str) -> subprocess.CompletedProcess[str]:
-    """Pipe <payload> into <hook>, with stderr merged into stdout as bats' `run` does."""
+def run_hook(hook: Path, payload: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Pipe <payload> into <hook> <args>, with stderr merged into stdout as bats' `run` does."""
     return subprocess.run(
-        [str(hook)],
+        [str(hook), *args],
         input=payload,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -145,3 +153,71 @@ def test_the_capture_hook_echoes_when_its_payloads_path_is_unwritable(
     result = run_hook(hook, '{"a":1}')
     assert result.returncode == 0
     assert load_stream(result.stdout) == [{}]
+
+
+def test_the_case_hook_wraps_the_payload_in_its_case(tmp_path: Path) -> None:
+    ws = tmp_path / "casews"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+
+    result = run_hook(hook, '{"tool_name":"Read"}', "read")
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [
+        {"case": "read", "payload": {"tool_name": "Read"}}
+    ]
+    assert line_count(payloads) == 1
+    # A lock left behind would delay every later hook of the session.
+    assert [p.name for p in payloads.parent.iterdir() if p.is_dir()] == []
+
+
+def test_the_case_hook_writes_a_non_object_payload_as_unparsed(tmp_path: Path) -> None:
+    ws = tmp_path / "casews-unparsed"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+
+    for payload in ("not json at all", "[1]"):
+        result = run_hook(hook, payload, "any")
+        assert result.returncode == 0
+        assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [
+        {"unparsed": "not json at all"},
+        {"unparsed": "[1]"},
+    ]
+
+
+def test_concurrent_case_hooks_never_interleave_their_lines(tmp_path: Path) -> None:
+    # Every entry matching one tool call fires at once, and one broken line makes the judge
+    # refuse the whole capture. The payloads are large so that an append takes several writes.
+    ws = tmp_path / "casews-concurrent"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    payload = json.dumps({"tool_input": "x" * 60_000})
+    cases = [f"case-{n}" for n in range(24)]
+
+    with ThreadPoolExecutor(max_workers=len(cases)) as pool:
+        results = list(pool.map(lambda case: run_hook(hook, payload, case), cases))
+    assert {result.returncode for result in results} == {0}
+
+    lines = [json.loads(line) for line in payloads.read_text(encoding="utf-8").splitlines()]
+    assert sorted(line["case"] for line in lines) == sorted(cases)
+
+
+def test_a_leftover_lock_delays_the_case_hook_but_never_blocks_it(tmp_path: Path) -> None:
+    ws = tmp_path / "casews-locked"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    lock = payloads.with_name("payloads.jsonl.lock")
+    lock.mkdir()
+
+    start = time.monotonic()
+    result = run_hook(hook, '{"a":1}', "any")
+    # The hook sleeps 0.02 seconds 100 times, so a shorter run never waited for the lock.
+    assert time.monotonic() - start >= 2
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [
+        {"case": "any", "payload": {"a": 1}}
+    ]
+    # The lock belongs to another hook, so this one must not release it.
+    assert lock.is_dir()

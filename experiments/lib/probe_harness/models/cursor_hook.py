@@ -1,4 +1,4 @@
-"""A Cursor hook payload, and the envelope `cursor-hook-command-argv`'s hook wraps it in.
+"""Cursor hook payloads, and the envelopes the probes' capture hooks wrap them in.
 
 Field names are the JSON keys. Each model declares only what a probe reads; the rest of a
 payload stays searchable through `raw`.
@@ -9,7 +9,7 @@ from typing import Annotated, Any
 
 from pydantic import MISSING, Discriminator, Field
 
-from probe_harness.models.raw import ProviderModel, tag
+from probe_harness.models.raw import ProviderModel, RawJson, tag
 
 
 class CursorHookPayload(ProviderModel):
@@ -50,6 +50,24 @@ class CursorArgvEnvelope(ProviderModel):
         Annotated[CursorHookPayload, tag("payload")] | Annotated[UnparsedPayload, tag("unparsed")],
         Discriminator(_payload_kind),
     ]
+
+
+class CursorToolPayload(ProviderModel):
+    """A `preToolUse` or `postToolUse` payload."""
+
+    hook_event_name: str
+    conversation_id: str
+    cursor_version: str
+    tool_name: str
+    tool_input: RawJson
+
+
+class CursorMatcherEnvelope(ProviderModel):
+    """What `cursor-hook-tool-names`' hook writes per invocation: the case its `hooks.json`
+    entry names, around the payload."""
+
+    case: str
+    payload: CursorToolPayload
 
 
 def cursor_version(versions: Iterable[str]) -> str | None:
