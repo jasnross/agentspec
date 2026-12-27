@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use agentspec::adapters::Presentation;
 use agentspec::compile::{CompileDiagnostics, ConfigDrop, Loss, SpecLimit};
+use agentspec::setting::SettingKey;
 
 /// Render the compile-stage diagnostics as stderr-ready lines.
 ///
@@ -124,8 +125,11 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
         let provider = head.provider();
 
         // Which shape applies is a property of the loss set rather than
-        // anything an adapter declares, which is why the mapping lives here.
-        let presentation = if head.is_categorical() {
+        // anything an adapter declares, which is why the mapping lives here. A
+        // lost matcher tool is never collapsed, because a counted line would
+        // hide which hook does nothing.
+        let names_each_spec = matches!(head.setting(), SettingKey::Matcher(_));
+        let presentation = if head.is_categorical() && !names_each_spec {
             Presentation::CountedSubjects {
                 singular: "spec",
                 plural: "specs",
@@ -175,18 +179,30 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
 /// removes, and every such string goes stale silently the moment a provider
 /// gains the capability.
 ///
-/// A `Body` loss has no emitted file to name — that is what it means — so it
-/// reads from spec type instead.
+/// A `Body` loss names no file kind, because the provider got no file for the
+/// spec, or no entry for a hook, so it reads from spec type instead. A lost matcher tool names the tool, which is
+/// what no file could carry.
 ///
 /// Speaks for one spec only. A per-spec line means some sibling spec holding
 /// the same intent *was* delivered, so this must not generalize to the file
 /// kind the way [`explain_group`] does.
 fn explain(loss: &Loss) -> String {
+    if let SettingKey::Matcher(tool) = loss.setting() {
+        return format!("no {} tool reaches hooks as `{tool}`", loss.provider());
+    }
     match loss.kind() {
         Some(kind) => format!(
             "this {} {kind} file carries no `{}`",
             loss.provider(),
             loss.setting().label()
+        ),
+        // A hook's script is copied to the provider whether or not anything
+        // runs it, so what is missing is the registration and not a file.
+        None if loss.spec_type() == "hook" => format!(
+            "{} registers no entry for {}/{}",
+            loss.provider(),
+            loss.spec_type(),
+            loss.spec_id()
         ),
         // Speaks only for this spec. A per-spec `Body` group means other
         // specs of the same type *were* emitted, so the sentence cannot
@@ -210,7 +226,7 @@ fn explain_group(head: &Loss) -> String {
             head.provider(),
             head.setting().label()
         ),
-        None => format!("{} emits no {}", head.provider(), head.spec_type()),
+        None => format!("{} emitted no {}", head.provider(), head.spec_type()),
     }
 }
 
@@ -392,6 +408,48 @@ mod tests {
         }
     }
 
+    /// A counted line would hide which hook does nothing, so a matcher group
+    /// names every hook even when all of them lost the tool.
+    #[test]
+    fn test_categorical_matcher_group_names_every_hook() {
+        let losses = ["a", "b"].map(|id| {
+            agentspec::compile::Loss::for_test(
+                Provider::Cursor,
+                SettingKey::Matcher("question".to_owned()),
+                Some(FileKind::Hooks),
+                "hook",
+                id,
+                true,
+            )
+        });
+        for verbose in [false, true] {
+            assert_eq!(
+                format_losses(&losses, verbose),
+                [
+                    "  cursor: hook/a lost `matcher.question` — no cursor tool reaches hooks as `question`",
+                    "  cursor: hook/b lost `matcher.question` — no cursor tool reaches hooks as `question`",
+                ],
+                "verbose={verbose}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_per_spec_body_loss_of_a_hook_names_the_missing_entry() {
+        let lost = [agentspec::compile::Loss::for_test(
+            Provider::Cursor,
+            SettingKey::Body,
+            None,
+            "hook",
+            "ask",
+            false,
+        )];
+        assert_eq!(
+            format_losses(&lost, false),
+            ["  cursor: hook/ask lost `content` — cursor registers no entry for hook/ask"]
+        );
+    }
+
     #[test]
     fn test_counted_body_group_names_no_single_spec() {
         // A counted line speaks for the whole group, so the `Body`
@@ -402,7 +460,10 @@ mod tests {
         ];
         let lines = format_losses(&losses, false);
         assert!(lines[0].contains("2 specs lost `content`"), "{lines:#?}");
-        assert!(lines[0].ends_with("opencode emits no skill"), "{lines:#?}");
+        assert!(
+            lines[0].ends_with("opencode emitted no skill"),
+            "{lines:#?}"
+        );
         assert!(!lines[0].contains("skill/a"), "{lines:#?}");
     }
 

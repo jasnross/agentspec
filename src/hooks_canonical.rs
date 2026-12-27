@@ -487,13 +487,13 @@ pub fn provider_fixture(provider: ProviderName, event: HookEvent) -> &'static st
         }
         (ProviderName::Claude, _) => r#"{"session_id":"sess","cwd":"/p"}"#,
         (ProviderName::Cursor, HookEvent::PreToolUse) => {
-            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"shell","tool_use_id":"t1","tool_input":{"command":"ls"}}"#
+            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"Shell","tool_use_id":"t1","tool_input":{"command":"ls"}}"#
         }
         (ProviderName::Cursor, HookEvent::PostToolUse) => {
-            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"shell","tool_use_id":"t1","tool_input":{"command":"ls"},"tool_output":"{\"stdout\":\"hi\"}"}"#
+            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"Shell","tool_use_id":"t1","tool_input":{"command":"ls"},"tool_output":"{\"stdout\":\"hi\"}"}"#
         }
         (ProviderName::Cursor, HookEvent::PostToolUseFailure) => {
-            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"shell","tool_use_id":"t1","tool_input":{"command":"ls"},"tool_output":"{\"error\":\"boom\"}"}"#
+            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"Shell","tool_use_id":"t1","tool_input":{"command":"ls"},"tool_output":"{\"error\":\"boom\"}"}"#
         }
         (ProviderName::Cursor, HookEvent::UserPromptSubmit) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"prompt":"hello"}"#
@@ -577,6 +577,32 @@ fn to_cursor_stdout(output: &CanonicalOutput) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider::Provider;
+    use crate::spec::ToolFrontmatter;
+
+    /// `agentspec hook test` feeds a sample to the author's script, so a tool
+    /// sample has to carry a name the provider really gives its shell tool.
+    #[test]
+    fn test_provider_fixture_names_the_shell_tool_as_the_adapter_does() {
+        for provider in [ProviderName::Claude, ProviderName::Cursor] {
+            let names = Provider::from(provider)
+                .adapter()
+                .matcher_tool_names(&ToolFrontmatter::Shell);
+            for event in [
+                HookEvent::PreToolUse,
+                HookEvent::PostToolUse,
+                HookEvent::PostToolUseFailure,
+            ] {
+                let sample: Value =
+                    serde_json::from_str(provider_fixture(provider, event)).expect("sample JSON");
+                let name = sample["tool_name"].as_str().expect("tool_name");
+                assert!(
+                    names.contains(&name),
+                    "{provider:?} {event:?} sample names its tool {name:?}, not one of {names:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn provider_name_provider_conversion_round_trips() {

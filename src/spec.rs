@@ -266,6 +266,62 @@ pub struct HookFrontmatter {
     pub args: Option<Vec<String>>,
 }
 
+impl HookFrontmatter {
+    /// The canonical tools `matcher` names on this hook's tool events, without
+    /// repeats. A provider-specific name, an MCP tool, or a pattern is not one,
+    /// and neither is a word inside a pattern's group.
+    pub fn matched_tools(&self) -> Vec<ToolFrontmatter> {
+        let has_tool_event = self
+            .events
+            .iter()
+            .any(|e| e.allows_matcher() && !e.is_subagent_event());
+        let mut tools = Vec::new();
+        if !has_tool_event {
+            return tools;
+        }
+        for token in self.matcher.iter().flat_map(|m| matcher_alternatives(m)) {
+            if let Ok(tool) = token.parse::<ToolFrontmatter>()
+                && !tools.contains(&tool)
+            {
+                tools.push(tool);
+            }
+        }
+        tools
+    }
+}
+
+/// The alternatives a hook `matcher` joins with `|`, each trimmed.
+///
+/// A `|` inside `(…)` or `[…]`, or after a backslash, belongs to the pattern it
+/// sits in and separates nothing. An unclosed group runs to the end.
+pub(crate) fn matcher_alternatives(matcher: &str) -> Vec<&str> {
+    let mut alternatives = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_usize;
+    let mut in_class = false;
+    let mut escaped = false;
+    for (i, c) in matcher.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            ']' => in_class = false,
+            '[' => in_class = true,
+            '(' if !in_class => depth += 1,
+            ')' if !in_class => depth = depth.saturating_sub(1),
+            '|' if !in_class && depth == 0 => {
+                alternatives.push(matcher[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    alternatives.push(matcher[start..].trim());
+    alternatives
+}
+
 /// The provider-neutral event surface for hooks.
 ///
 /// Variants map to provider-specific event names inside each adapter
@@ -636,6 +692,69 @@ mod tests {
             body: String::new(),
             supporting_files: IndexMap::new(),
         })
+    }
+
+    fn hook_on(events: Vec<HookEvent>, matcher: &str) -> HookFrontmatter {
+        HookFrontmatter {
+            id: "guard".to_string(),
+            events,
+            script: PathBuf::from("scripts/guard.sh"),
+            matcher: Some(matcher.to_string()),
+            timeout: None,
+            fail_closed: false,
+            description: None,
+            tags: None,
+            providers: None,
+            args: None,
+        }
+    }
+
+    #[test]
+    fn test_matched_tools_lists_each_canonical_tool_once() {
+        let hook = hook_on(
+            vec![HookEvent::PreToolUse],
+            "edit | shell|mcp__memory__create|edit",
+        );
+        assert_eq!(
+            hook.matched_tools(),
+            [ToolFrontmatter::Edit, ToolFrontmatter::Shell]
+        );
+    }
+
+    #[test]
+    fn test_matcher_alternatives_split_only_outside_a_group() {
+        for (matcher, expected) in [
+            ("read | write|", vec!["read", "write", ""]),
+            ("", vec![""]),
+            ("MCP:(a|(b|c))|write", vec!["MCP:(a|(b|c))", "write"]),
+            ("x[|)]|write", vec!["x[|)]", "write"]),
+            (r"a\|b|c", vec![r"a\|b", "c"]),
+            (r"\(a|b", vec![r"\(a", "b"]),
+            ("(a|b", vec!["(a|b"]),
+            ("a)|b", vec!["a)", "b"]),
+        ] {
+            assert_eq!(matcher_alternatives(matcher), expected, "{matcher}");
+        }
+    }
+
+    #[test]
+    fn test_matched_tools_skips_a_name_inside_a_group() {
+        let hook = hook_on(vec![HookEvent::PreToolUse], "MCP:(list|tasks|add)|write");
+        assert_eq!(hook.matched_tools(), [ToolFrontmatter::Write]);
+    }
+
+    /// A subagent event's matcher names subagent types, so `shell` there is a
+    /// type and not the tool.
+    #[test]
+    fn test_matched_tools_is_empty_without_a_tool_event() {
+        let subagent_only = hook_on(vec![HookEvent::SubagentStart], "shell");
+        assert_eq!(subagent_only.matched_tools(), []);
+
+        let both = hook_on(
+            vec![HookEvent::SubagentStart, HookEvent::PreToolUse],
+            "shell",
+        );
+        assert_eq!(both.matched_tools(), [ToolFrontmatter::Shell]);
     }
 
     #[test]

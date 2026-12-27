@@ -383,7 +383,11 @@ impl Adapter for ClaudeAdapter {
                 SettingKind::Mcp,
             ],
             FileKind::Rules => &[SettingKind::Body, SettingKind::Paths],
-            FileKind::Hooks => &[SettingKind::Body, SettingKind::FailClosed],
+            FileKind::Hooks => &[
+                SettingKind::Body,
+                SettingKind::FailClosed,
+                SettingKind::Matcher,
+            ],
             FileKind::Commands | FileKind::PluginManifest => &[],
         }
     }
@@ -2090,6 +2094,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: false,
+            matched_tools: Vec::new(),
             agentspec_id: "init".to_string(),
         };
         let v = ClaudeAdapter::entry_to_json(&e);
@@ -2126,6 +2131,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: true,
+            matched_tools: Vec::new(),
             agentspec_id: "guard".to_string(),
         };
         assert_eq!(ClaudeAdapter::entry_to_json(&e)["onFailure"], "block");

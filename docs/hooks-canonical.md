@@ -185,6 +185,35 @@ The `agent_message` row previously read "does not surface in the agent context,"
 
 When Cursor fixes the routing gap in a future release, no agentspec change is required at the user level: hook scripts emitting `user_facing_message` / `decision_reason` / `additional_context` will start surfacing automatically once agentspec updates its capability record for Cursor.
 
+### Tool matchers on Cursor
+
+A canonical tool in a hook's `matcher` compiles to the name Cursor gives that tool's calls when it runs hooks, written as an exact match such as `^Shell$`. Cursor's code tests a matcher as an unanchored regular expression, so a bare `Read` would also match `ReadLints`. The probe shows that the exact form fires, not that the bare one over-matches.
+
+[`cursor-hook-tool-names`](../experiments/cursor-hook-tool-names/) measured every row on Cursor 3.36.4 on 2026-12-27:
+
+| Canonical | Name on Cursor |
+| --- | --- |
+| `read` | `Read` |
+| `write` | `Write` |
+| `edit` | `Write` |
+| `grep` | `Grep` |
+| `glob` | `Grep` |
+| `shell` | `Shell` |
+| `subagent` | `Task` on Grok 4.7, `Subagent` on GPT-6.2 Sol |
+| `webfetch`, `websearch`, `question`, `tasks`, `skill` | none |
+
+The names were measured before a tool runs and after it succeeds. The name after a failed call is taken to be the same.
+
+**Five tools never fire a hook on Cursor.** The web fetch, web search, question, and to-do tools run without calling one. Cursor has no skill tool: an agent reads a skill's file with the read tool, so matching `skill` on `Read` would run the hook on every file read. agentspec leaves these tools out of the compiled matcher, and `agentspec inspect` reports each one under `not delivered`, naming the hook. A hook that matches nothing else gets no entry in `hooks.json`.
+
+**A `subagent` hook does nothing on Composer 1 and 1.5.** Cursor's code names the subagent tool `mcp_task` on those two models. No probe has measured that name, so agentspec does not match it.
+
+**A script reads the provider's own tool name.** The canonical payload does not translate `tool_name`, so for an edit a script sees `Write` on Cursor and `Edit` on Claude.
+
+**A web search also runs hooks that match `write` or `edit`.** Cursor saves the text of some search results to files, and each save calls hooks as `Write`. A script can recognize a save by `tool_input.file_path`, which lies in an `agent-tools/` directory under `~/.cursor/projects/` for the editor window and under `~/.grok/agent-host-daemon/projects/` for the Agents Window. `agentspec inspect` does not report this.
+
+**The Agents Window gives hooks no version.** A `cursor_version` of `headless` means that its background process ran the hook.
+
 ### Session-start asymmetry
 
 Cursor's `sessionStart` fires only on initial conversation creation, not on conversation resume. Claude's `SessionStart` fires on both. A single canonical `session_start` hook cannot achieve resume parity across the two providers.
@@ -339,19 +368,22 @@ The `provider_raw.permission_mode` works under Claude and is `null` on Cursor, s
 
 ## Example: cross-provider deny hook
 
-A complete worked example — block any Bash command that writes to a `.env` file, surfacing a user-facing message under both providers:
+A complete worked example — block any shell command that writes to a `.env` file, surfacing a user-facing message under both providers:
 
 ```sh
 #!/usr/bin/env sh
-# block-env-writes.sh — deny `pre_tool_use` Bash events that touch .env files.
+# block-env-writes.sh — deny `pre_tool_use` shell events that touch .env files.
 set -eu
 
 INPUT=$(cat)
 TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty')
 CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty')
 
-# Only act on Bash tool firings.
-[ "$TOOL" = "Bash" ] || exit 0
+# Only act on shell tool firings: `Bash` on Claude, `Shell` on Cursor.
+case "$TOOL" in
+    Bash | Shell) ;;
+    *) exit 0 ;;
+esac
 
 # Detect any redirection or write to a .env file.
 if echo "$CMD" | grep -qE '\.env\b'; then
@@ -370,9 +402,9 @@ fi
 ```toml
 [hooks.block-env-writes]
 events = ["pre_tool_use"]
-matcher = "Bash"
+matcher = "shell"
 script = "scripts/block-env-writes.sh"
-description = "Block Bash commands that touch .env files"
+description = "Block shell commands that touch .env files"
 ```
 
 **Under Claude.** The shim translates the canonical output to:

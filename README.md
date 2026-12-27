@@ -211,20 +211,20 @@ The optional `matcher` field filters which tool calls or subagent invocations a 
 
 **Tool matchers** (canonical → provider):
 
-| Canonical   | Claude            | Cursor      |
-| ----------- | ----------------- | ----------- |
-| `read`      | `Read`            | `Read`      |
-| `write`     | `Write`           | `Write`     |
-| `edit`      | `Edit`            | `Edit`      |
-| `grep`      | `Grep`            | `Grep`      |
-| `glob`      | `Glob`            | `glob`      |
-| `shell`     | `Bash`            | `Shell`     |
-| `webfetch`  | `WebFetch`        | `webfetch`  |
-| `websearch` | `WebSearch`       | `WebSearch` |
-| `question`  | `AskUserQuestion` | `question`  |
-| `tasks`     | `TaskCreate`      | `tasks`     |
-| `subagent`  | `Agent`           | `Task`      |
-| `skill`     | `Skill`           | `skill`     |
+| Canonical   | Claude            | Cursor               |
+| ----------- | ----------------- | -------------------- |
+| `read`      | `Read`            | `Read`               |
+| `write`     | `Write`           | `Write`              |
+| `edit`      | `Edit`            | `Write`              |
+| `grep`      | `Grep`            | `Grep`               |
+| `glob`      | `Glob`            | `Grep`               |
+| `shell`     | `Bash`            | `Shell`              |
+| `webfetch`  | `WebFetch`        | never fires          |
+| `websearch` | `WebSearch`       | never fires          |
+| `question`  | `AskUserQuestion` | never fires          |
+| `tasks`     | `TaskCreate`      | never fires          |
+| `subagent`  | `Agent`           | `Task` or `Subagent` |
+| `skill`     | `Skill`           | never fires          |
 
 **Subagent-type matchers** (canonical → provider):
 
@@ -234,7 +234,13 @@ The optional `matcher` field filters which tool calls or subagent invocations a 
 | `explore` | `Explore`         | `explore`        |
 | `plan`    | `Plan`            | `plan`           |
 
-Multi-token matchers join with `|` (e.g., `matcher = "read|write|edit"`); each token is translated independently. When a canonical token has no provider equivalent, the lowercase canonical name is emitted verbatim — it won't match any provider tool, so the hook becomes a no-op for that branch. Non-canonical tokens (MCP tool names like `mcp__memory__create`, provider-specific names, custom subagent types) also pass through unchanged, so you can still write provider-specific matchers when needed.
+Multi-token matchers join with `|` (e.g., `matcher = "read|write|edit"`); each token is translated independently.
+
+- **A canonical tool compiles to an exact match on its provider name.** `shell` becomes `^Shell$` on Cursor. Claude Code gets the plain name, `Bash`, which it compares exactly as long as the whole matcher holds only plain names. A pattern beside a canonical tool, as in `shell|mcp__memory__.*`, makes Claude Code read the whole matcher as an unanchored pattern, so `Bash` then also matches a longer name that contains it.
+- **A canonical tool with no equivalent on a provider is left out there**, and `agentspec inspect` reports it. A hook left with nothing to match gets no entry for that event.
+- **Other tokens pass through unchanged**: MCP tool names like `mcp__memory__create`, provider-specific names, custom subagent types, and patterns. A canonical name inside a pattern's parentheses or brackets, as in `mcp__files__(read|write)`, is part of the pattern and is not translated. On Cursor such a token may match part of a longer name.
+
+[Tool matchers on Cursor](docs/hooks-canonical.md#tool-matchers-on-cursor) says how the Cursor names were measured and why some tools never fire.
 
 #### Sync modes
 
@@ -246,7 +252,7 @@ Multi-token matchers join with `|` (e.g., `matcher = "read|write|edit"`); each t
 
 #### OpenCode behavior
 
-If your spec set contains hooks and `[sync.opencode]` is configured, agents/skills/rules sync normally and each hook is reported by `agentspec inspect` as a lost spec body: ``opencode: 3 specs lost `content` — opencode emits no hook``. A hook whose `providers` list leaves out `opencode` is reported under `limited by spec` instead. Use `--verbose` to list each hook id.
+If your spec set contains hooks and `[sync.opencode]` is configured, agents/skills/rules sync normally and each hook is reported by `agentspec inspect` as a lost spec body: ``opencode: 3 specs lost `content` — opencode emitted no hook``. A hook whose `providers` list leaves out `opencode` is reported under `limited by spec` instead. Use `--verbose` to list each hook id.
 
 **A rule's `paths` does not reach OpenCode, and the rule widens as a result.** OpenCode has no native path scoping, so a rule that Claude and Cursor activate only when matching files are in context is emitted for OpenCode as an always-on instruction registered in `instructions[]` — injected into every conversation. This is the one dropped value whose consequence is more than a missing default: the rule still applies, to more than it was scoped to. `agentspec inspect` reports it as `opencode: N specs lost \`paths\``.
 
@@ -913,7 +919,7 @@ agentspec inspect --verbose          # list the specs behind each counted line
 
 ### The four sections claim different things
 
-**`not delivered`** is agentspec's own warranty about its own output, and it is certain. agentspec composed the bytes, so "no Cursor skills file carries `model`" is a fact about a file you can open. A per-spec line names the spec, the setting, and the file kind the value failed to reach; where every spec configuring a setting lost it, the group collapses to one counted line and `--verbose` lists the specs behind it. A lost spec body names no file kind, because the point is that no file was emitted.
+**`not delivered`** is agentspec's own warranty about its own output, and it is certain. agentspec composed the bytes, so "no Cursor skills file carries `model`" is a fact about a file you can open. A per-spec line names the spec, the setting, and the file kind the value failed to reach; where every spec configuring a setting lost it, the group collapses to one counted line and `--verbose` lists the specs behind it. A lost `matcher.<tool>` is never collapsed: each line names the hook that won't fire for that tool. A lost spec body names no file kind, because the point is that no file was emitted. For a hook, whose script is copied either way, it means that nothing registers the script to run.
 
 **`provider limitations`** are measured claims about how a provider's runtime treats bytes agentspec delivered successfully. These are probe-backed rather than inferred, and each cites [`docs/hooks-canonical.md`](docs/hooks-canonical.md) so you can check what was measured, against which version, and when.
 

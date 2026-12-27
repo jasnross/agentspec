@@ -136,17 +136,6 @@ impl Adapter for CursorAdapter {
             .filter_map(|s| if let Spec::Hook(h) = s { Some(h) } else { None })
             .collect();
 
-        // Pushed here rather than from a post-loop orchestrator scan: this is
-        // the walk that already knows whether any hook spec exists, and the
-        // accessor below is Cursor's own claim about its runtime.
-        let mut degradations = Vec::new();
-        if !hook_specs.is_empty() && !self.fully_implements_canonical_output() {
-            degradations.push(Degradation::provider_wide(
-                Provider::Cursor,
-                DegradationKind::PartialOutputImpl,
-            ));
-        }
-
         let emit_mode = ctx.mode.to_hook_emit_mode();
         let HookSynthesis {
             entries: owned_entries,
@@ -155,6 +144,19 @@ impl Adapter for CursorAdapter {
         } = synthesize_hooks(&hook_specs, emit_mode)?;
         files.extend(hook_files);
         deliveries.extend(hook_deliveries);
+
+        // Pushed here rather than from a post-loop orchestrator scan: this is
+        // the code that already knows whether Cursor emitted any hook, and the
+        // accessor below is Cursor's own claim about its runtime. A hook spec
+        // alone is not enough, since one whose every matched tool has no Cursor
+        // name emits nothing.
+        let mut degradations = Vec::new();
+        if !owned_entries.is_empty() && !self.fully_implements_canonical_output() {
+            degradations.push(Degradation::provider_wide(
+                Provider::Cursor,
+                DegradationKind::PartialOutputImpl,
+            ));
+        }
 
         // Cursor's plugin manifest is conditionally emitted: only when
         // `mode == Plugin` AND the binary supplied manifest fields. Cursor
@@ -233,22 +235,33 @@ impl Adapter for CursorAdapter {
         }
     }
 
+    // The names are measured by `experiments/cursor-hook-tool-names`. The tools
+    // with none run without calling a hook, except `Skill`: the app has no skill
+    // tool, and an agent reads a skill's file with the read tool instead. Mapping
+    // `Skill` to `Read` would run the hook on every file read.
     #[allow(clippy::match_same_arms)] // exhaustive to catch new ToolFrontmatter variants
-    fn matcher_tool_name(&self, tool: &ToolFrontmatter) -> Option<&'static str> {
+    fn matcher_tool_names(&self, tool: &ToolFrontmatter) -> Vec<&'static str> {
         match tool {
-            ToolFrontmatter::Read => Some("Read"),
-            ToolFrontmatter::Write => Some("Write"),
-            ToolFrontmatter::Edit => Some("Edit"),
-            ToolFrontmatter::Grep => Some("Grep"),
-            ToolFrontmatter::Shell => Some("Shell"),
-            ToolFrontmatter::WebSearch => Some("WebSearch"),
-            ToolFrontmatter::Subagent => Some("Task"),
-            ToolFrontmatter::Glob => None,
-            ToolFrontmatter::WebFetch => None,
-            ToolFrontmatter::Question => None,
-            ToolFrontmatter::Tasks => None,
-            ToolFrontmatter::Skill => None,
+            ToolFrontmatter::Read => vec!["Read"],
+            ToolFrontmatter::Write => vec!["Write"],
+            ToolFrontmatter::Edit => vec!["Write"],
+            ToolFrontmatter::Grep => vec!["Grep"],
+            ToolFrontmatter::Glob => vec!["Grep"],
+            ToolFrontmatter::Shell => vec!["Shell"],
+            // The name depends on the model.
+            ToolFrontmatter::Subagent => vec!["Task", "Subagent"],
+            ToolFrontmatter::WebFetch => vec![],
+            ToolFrontmatter::WebSearch => vec![],
+            ToolFrontmatter::Question => vec![],
+            ToolFrontmatter::Tasks => vec![],
+            ToolFrontmatter::Skill => vec![],
         }
+    }
+
+    fn exact_tool_matcher(&self, name: &str) -> String {
+        // Cursor tests a matcher as an unanchored regular expression, so `Read`
+        // alone also matches `ReadLints`.
+        format!("^{name}$")
     }
 
     fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
@@ -325,12 +338,12 @@ impl Adapter for CursorAdapter {
                 SettingKind::Param,
             ],
             FileKind::Rules => &[SettingKind::Body, SettingKind::Paths],
-            // Distinct facts that happen to coincide: a Cursor skill file's
-            // schema has no field a preset can reach, and a hook registration
-            // carries only the hook itself. `FailClosed` is absent because
-            // Cursor's `failClosed` counts a hook's empty output as a failure,
-            // and a canonical hook allows an action by printing nothing.
-            FileKind::Skills | FileKind::Hooks => &[SettingKind::Body],
+            // A Cursor skill file's schema has no field a preset can reach.
+            FileKind::Skills => &[SettingKind::Body],
+            // `FailClosed` is absent because Cursor's `failClosed` counts a
+            // hook's empty output as a failure, and a canonical hook allows an
+            // action by printing nothing.
+            FileKind::Hooks => &[SettingKind::Body, SettingKind::Matcher],
             FileKind::Commands | FileKind::PluginManifest => &[],
         }
     }
@@ -1160,6 +1173,7 @@ mod tests {
     use std::collections::HashMap;
 
     use indexmap::IndexMap;
+    use strum::VariantArray as _;
 
     use super::*;
     use crate::mcp::McpServers;
@@ -1598,55 +1612,33 @@ mod tests {
     }
 
     #[test]
-    fn test_matcher_tool_name_full_mapping() {
+    fn test_matcher_tool_names_full_mapping() {
+        let names: Vec<(ToolFrontmatter, Vec<&str>)> = ToolFrontmatter::VARIANTS
+            .iter()
+            .map(|tool| (tool.clone(), CursorAdapter.matcher_tool_names(tool)))
+            .collect();
         assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Read),
-            Some("Read")
+            names,
+            [
+                (ToolFrontmatter::Read, vec!["Read"]),
+                (ToolFrontmatter::Write, vec!["Write"]),
+                (ToolFrontmatter::Edit, vec!["Write"]),
+                (ToolFrontmatter::Grep, vec!["Grep"]),
+                (ToolFrontmatter::Glob, vec!["Grep"]),
+                (ToolFrontmatter::Shell, vec!["Shell"]),
+                (ToolFrontmatter::WebFetch, vec![]),
+                (ToolFrontmatter::WebSearch, vec![]),
+                (ToolFrontmatter::Question, vec![]),
+                (ToolFrontmatter::Tasks, vec![]),
+                (ToolFrontmatter::Subagent, vec!["Task", "Subagent"]),
+                (ToolFrontmatter::Skill, vec![]),
+            ]
         );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Write),
-            Some("Write")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Edit),
-            Some("Edit")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Grep),
-            Some("Grep")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Shell),
-            Some("Shell")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::WebSearch),
-            Some("WebSearch")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Subagent),
-            Some("Task")
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Glob),
-            None
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::WebFetch),
-            None
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Question),
-            None
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Tasks),
-            None
-        );
-        assert_eq!(
-            CursorAdapter.matcher_tool_name(&ToolFrontmatter::Skill),
-            None
-        );
+    }
+
+    #[test]
+    fn test_exact_tool_matcher_anchors_the_name() {
+        assert_eq!(CursorAdapter.exact_tool_matcher("Read"), "^Read$");
     }
 
     #[test]
@@ -1918,6 +1910,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: false,
+            matched_tools: Vec::new(),
             agentspec_id: "audit".to_string(),
         };
         let v = CursorAdapter::entry_to_json(&e);
@@ -1942,6 +1935,40 @@ mod tests {
         assert!(content.contains("guard"), "{content}");
         assert!(!content.contains("onFailure"), "{content}");
         assert!(!content.contains("failClosed"), "{content}");
+    }
+
+    /// A hook whose only matched tool has no Cursor name emits nothing, so it
+    /// makes no claim about how Cursor treats an emitted hook's output.
+    #[test]
+    fn test_partial_output_limitation_needs_an_emitted_hook() {
+        let kinds = |matcher: &str| -> Vec<DegradationKind> {
+            let presets = HashMap::new();
+            let mcp_servers = McpServers::new();
+            let ctx = CompileCtx {
+                mode: SyncDestinationMode::Compile,
+                home: Path::new("/tmp"),
+                cwd: Path::new("/tmp"),
+                target_dir: None,
+                presets: &presets,
+                mcp_servers: &mcp_servers,
+                adapter_config: None,
+                overwrite: false,
+            };
+            let spec = Spec::Hook(make_hook_spec(
+                "guard",
+                HookEvent::PreToolUse,
+                Some(matcher),
+            ));
+            CursorAdapter
+                .compile(&[spec], &ctx)
+                .expect("compile")
+                .degradations
+                .iter()
+                .map(Degradation::kind)
+                .collect()
+        };
+        assert_eq!(kinds("question"), []);
+        assert_eq!(kinds("shell"), [DegradationKind::PartialOutputImpl]);
     }
 
     #[test]

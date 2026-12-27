@@ -1,6 +1,7 @@
 use std::io::{IsTerminal, Write};
 use std::process::{Command, Stdio};
 
+use agentspec::adapters::matcher_keeps_entry;
 use agentspec::hooks_canonical::shim_template::shim_script;
 use agentspec::hooks_canonical::{CanonicalInput, ProviderName, provider_fixture};
 use agentspec::provider::Provider;
@@ -47,8 +48,8 @@ pub fn run_hook_test(
     }
 
     let args_slice = hook.frontmatter.args.as_deref().unwrap_or(&[]);
-    // A hook its `providers` list keeps from this provider still runs, because
-    // another provider's build of the hook can run under this host.
+    // A hook this provider gets no entry for still runs, because another
+    // provider's build of the hook can run under this host.
     print_provider_registration(provider, event, hook, args_slice);
 
     eprintln!(
@@ -129,25 +130,32 @@ pub fn run_hook_test(
 /// adapter rather than matched on `provider` directly, plus each
 /// forwarded argument with its position.
 ///
-/// A hook its `providers` list keeps from `provider` gets a note in place of
-/// the command, since agentspec emits none there.
+/// A hook gets a note in place of the command when agentspec emits none for
+/// `provider`: its `providers` list leaves the provider out, or its `matcher`
+/// names only tools whose calls reach no hook there.
 fn print_provider_registration(
     provider: ProviderName,
     event: HookEvent,
     hook: &agentspec::spec::HookSpec,
     args_slice: &[String],
 ) {
-    let preview = if hook.admits(Provider::from(provider)) {
-        Provider::from(provider).adapter().hook_command_preview(
+    let adapter = Provider::from(provider).adapter();
+    let preview = if !hook.admits(Provider::from(provider)) {
+        format!(
+            "(none: this hook's `providers` list leaves out {})",
+            provider.wire_name()
+        )
+    } else if !matcher_keeps_entry(adapter, hook, event) {
+        format!(
+            "(none: this hook's `matcher` names only tools that run no {} hook)",
+            provider.wire_name()
+        )
+    } else {
+        adapter.hook_command_preview(
             event,
             &hook.frontmatter.script,
             &hook.frontmatter.id,
             args_slice,
-        )
-    } else {
-        format!(
-            "(none: this hook's `providers` list leaves out {})",
-            provider.wire_name()
         )
     };
     // Always the Bundled/plugin-mode form — the one anchor that needs no

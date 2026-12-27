@@ -199,6 +199,7 @@ mod tests {
             command: command.to_string(),
             timeout: None,
             fail_closed: false,
+            matched_tools: Vec::new(),
             agentspec_id: id.to_string(),
         }
     }
@@ -215,6 +216,7 @@ mod tests {
             command: command.to_string(),
             timeout: None,
             fail_closed: false,
+            matched_tools: Vec::new(),
             agentspec_id: id.to_string(),
         }
     }

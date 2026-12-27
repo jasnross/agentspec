@@ -31,6 +31,8 @@ pub enum SettingKey {
     Mcp(String),
     /// A hook's `fail_closed`: a failure of the hook blocks the action.
     FailClosed,
+    /// One canonical tool a hook's `matcher` names, by its canonical name.
+    Matcher(String),
 }
 
 impl SettingKey {
@@ -50,6 +52,7 @@ impl SettingKey {
             Self::Paths => SettingKind::Paths,
             Self::Mcp(_) => SettingKind::Mcp,
             Self::FailClosed => SettingKind::FailClosed,
+            Self::Matcher(_) => SettingKind::Matcher,
         }
     }
 
@@ -71,6 +74,7 @@ impl SettingKey {
             Self::Paths => Cow::Borrowed("paths"),
             Self::Mcp(server) => Cow::Owned(format!("mcp.{server}")),
             Self::FailClosed => Cow::Borrowed("fail_closed"),
+            Self::Matcher(tool) => Cow::Owned(format!("matcher.{tool}")),
         }
     }
 }
@@ -97,6 +101,9 @@ pub enum SettingKind {
     /// adapter can carry a grant from any declared server.
     Mcp,
     FailClosed,
+    /// Declaring `Matcher` says the provider carries tool matchers.
+    /// `Adapter::matcher_tool_names` says for which tools.
+    Matcher,
 }
 
 /// The settings a frontmatter struct is carrying, as populated.
@@ -138,6 +145,22 @@ mod tests {
         assert_eq!(
             SettingKey::Param("optimize_for".to_owned()).label(),
             "params.optimize_for"
+        );
+    }
+
+    #[test]
+    fn test_matcher_kind_erases_payload() {
+        assert_eq!(
+            SettingKey::Matcher("question".to_owned()).kind(),
+            SettingKind::Matcher
+        );
+    }
+
+    #[test]
+    fn test_matcher_label_is_namespaced() {
+        assert_eq!(
+            SettingKey::Matcher("question".to_owned()).label(),
+            "matcher.question"
         );
     }
 }

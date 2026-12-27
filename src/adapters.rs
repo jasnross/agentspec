@@ -25,7 +25,7 @@ use crate::plan::{FileKind, ForwardPatch, ReversePatch, expand_tilde};
 use crate::presets::ProviderPresetsMap;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, Spec, ToolFrontmatter};
+use crate::spec::{HookEvent, HookSpec, Spec, ToolFrontmatter};
 
 /// Library-side mirror of the binary's `SyncMode`.
 ///
@@ -50,6 +50,19 @@ pub enum SyncDestinationMode {
     /// to produce canonical provider-config-dir-agnostic output under
     /// `generated/<provider>/`. Not reachable from TOML.
     Compile,
+}
+
+/// Whether `adapter`'s provider gets an entry for `hook` on `event`. It gets
+/// none when every tool the hook's `matcher` names is one whose calls reach no
+/// hook there.
+///
+/// Reads the matcher alone. Whether the hook's `providers` list admits the
+/// provider is [`HookSpec::admits`].
+pub fn matcher_keeps_entry(adapter: &dyn Adapter, hook: &HookSpec, event: HookEvent) -> bool {
+    hook.frontmatter
+        .matcher
+        .as_deref()
+        .is_none_or(|m| hook_compile::translate_matcher(adapter, event, m).is_some())
 }
 
 pub(crate) fn resolve_config_dir(
@@ -391,7 +404,7 @@ impl Degradation {
 /// catches such a reorder.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DegradationKind {
-    /// At least one hook spec targets a provider whose hook host runtime only
+    /// The adapter emitted a hook for a provider whose hook host runtime only
     /// partially implements the canonical output schema's UI-facing fields.
     /// Pushed by the adapter whose `fully_implements_canonical_output()` is
     /// `false`.
@@ -430,7 +443,9 @@ impl DegradationKind {
 /// [`Presentation::Warning`] is what every [`DegradationKind`] renders as.
 /// [`Presentation::CountedSubjects`] has one writer, the loss renderer, which
 /// selects it from `Loss::is_categorical` — a property of the loss set rather
-/// than a declaration anyone writes, which is why no adapter states it.
+/// than a declaration anyone writes, which is why no adapter states it. A lost
+/// `SettingKey::Matcher` is the exception: it renders as
+/// [`Presentation::Warning`] even when categorical, so each line names its hook.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Presentation {
     /// One `agentspec warning: {message}` line per group. Subjects are not
@@ -545,20 +560,27 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// adapter decides which block is its own.
     fn mcp_tool_names<'a>(&self, server: &'a McpServer) -> Option<&'a McpToolNames>;
 
-    /// Resolve a canonical tool to the name this provider expects in hook
-    /// matcher values for tool-execute events (`PreToolUse`, `PostToolUse`,
-    /// `PostToolUseFailure`).
+    /// Every name under which this provider passes the tool's calls to hooks on
+    /// tool-execute events (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`).
     ///
-    /// Returns `Some(name)` for tools the provider supports, `None` for
-    /// tools with no provider equivalent. `None` causes the canonical
-    /// token to pass through unchanged in the translated matcher string.
+    /// Empty when none of the tool's calls reach hooks. The tool is then left out
+    /// of the compiled matcher, and a hook with nothing left to match gets no
+    /// entry for that event.
     ///
-    /// Defaults to `Some(body_tool_name)`, which is correct for providers
-    /// where body references and matcher identifiers coincide (Claude).
-    /// Providers where they differ (Cursor: display labels vs.
-    /// function-call identifiers, plus absent tools) must override.
-    fn matcher_tool_name(&self, tool: &ToolFrontmatter) -> Option<&'static str> {
-        Some(self.body_tool_name(tool))
+    /// Two tools may share a name, in which case a matcher on either one runs the
+    /// hook for both.
+    fn matcher_tool_names(&self, tool: &ToolFrontmatter) -> Vec<&'static str> {
+        vec![self.body_tool_name(tool)]
+    }
+
+    /// `name` written as a hook matcher that matches that tool name and no other.
+    ///
+    /// Defaults to the name itself, for a provider that compares a matcher made
+    /// only of plain names exactly. Such a provider may read the whole matcher as
+    /// a pattern once any alternative in it is one, and the name then matches part
+    /// of a longer name too.
+    fn exact_tool_matcher(&self, name: &str) -> String {
+        name.to_owned()
     }
 
     /// Resolve a canonical subagent-type name to the string this provider
@@ -630,9 +652,9 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// canonical output schema's UI-facing / agent-facing / context-injection
     /// fields. Defaults to `true`; providers with documented partial
     /// implementations override to `false` and push a
-    /// [`DegradationKind::PartialOutputImpl`] from their own compile walk when
-    /// they are handed a hook spec they won't fully honour for
-    /// `user_facing_message` / `decision_reason` / `additional_context`.
+    /// [`DegradationKind::PartialOutputImpl`] from their own `compile` when
+    /// they emit a hook they won't fully honour for `user_facing_message` /
+    /// `decision_reason` / `additional_context`.
     ///
     /// Capability accessor — the adapter reads its own claim at the point it
     /// drops the value, so no `match provider { ... }` is needed in
@@ -872,7 +894,7 @@ mod tests {
                     id: "guard".to_owned(),
                     events: vec![HookEvent::PreToolUse],
                     script: PathBuf::from("scripts/guard.sh"),
-                    matcher: None,
+                    matcher: Some("shell".to_owned()),
                     timeout: None,
                     fail_closed: true,
                     description: None,

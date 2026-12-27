@@ -2212,10 +2212,10 @@ fn test_compile_cursor_hooks_json_uses_camel_case_and_version() {
         "Cursor should map pre_tool_use to preToolUse, got:\n{cursor_json}"
     );
     // Cursor places matcher per-entry (not on a wrapping group).
-    // Canonical "shell" → Cursor's "Shell" (function-call identifier).
+    // Canonical "shell" → an exact match on Cursor's "Shell".
     assert!(
-        cursor_json.contains("\"matcher\": \"Shell\""),
-        "Cursor should translate canonical 'shell' to 'Shell', got:\n{cursor_json}"
+        cursor_json.contains("\"matcher\": \"^Shell$\""),
+        "Cursor should translate canonical 'shell' to '^Shell$', got:\n{cursor_json}"
     );
     // Canonical subagent-type "general" → Cursor's "generalPurpose".
     assert!(
@@ -4935,7 +4935,7 @@ fn test_compile_diagnostic_block_order_and_cardinality() {
         "skill/scripted-skill",
         "cursor: 1 spec lost `tools`",
         "skill/agent-invocable-skill",
-        "opencode: 1 spec lost `content` — opencode emits no hook",
+        "opencode: 1 spec lost `content` — opencode emitted no hook",
         "hook/startup",
         "opencode: 2 specs lost `model`",
         "skill/agent-invocable-skill",
@@ -8090,4 +8090,154 @@ fn test_compile_rejects_emitted_with_unknown_id() {
     assert!(!output.status.success(), "compile should fail:\n{stderr}");
     assert!(stderr.contains("no-such-spec"), "{stderr}");
     assert!(stderr.contains("no agent, skill, or rule id"), "{stderr}");
+}
+
+/// Install one `pre_tool_use` hook per `(id, matcher)`, all running one script.
+fn install_matcher_hooks(dir: &Path, hooks: &[(&str, &str)]) {
+    use std::fmt::Write as _;
+    let mut toml = String::new();
+    for (id, matcher) in hooks {
+        // Writes to a `String` are infallible.
+        let _ = writeln!(
+            toml,
+            "[hooks.{id}]\nevents = [\"pre_tool_use\"]\nmatcher = \"{matcher}\"\nscript = \"scripts/noop.sh\"\n"
+        );
+    }
+    write_hooks_toml(dir, &toml);
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    let r = std::fs::create_dir_all(&scripts_dir);
+    assert!(r.is_ok(), "create scripts dir: {r:?}");
+    let r = std::fs::write(scripts_dir.join("noop.sh"), "#!/bin/sh\nexit 0\n");
+    assert!(r.is_ok(), "write noop.sh: {r:?}");
+    set_script_permissions(&scripts_dir);
+}
+
+/// One hook whose tool has a Cursor name, one whose tool has none, and one
+/// naming both kinds.
+const MATCHER_HOOKS: [(&str, &str); 3] = [
+    ("fmt", "edit"),
+    ("ask", "question"),
+    ("mix", "shell|question"),
+];
+
+#[test]
+fn test_cursor_matcher_reports_and_drops_tools_without_a_name() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_matcher_hooks(&dir, &MATCHER_HOOKS);
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect", "--provider", "cursor"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    let lost: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.contains("lost `matcher."))
+        .collect();
+    assert_eq!(
+        lost,
+        [
+            "  cursor: hook/ask lost `matcher.question` — no cursor tool reaches hooks as `question`",
+            "  cursor: hook/mix lost `matcher.question` — no cursor tool reaches hooks as `question`",
+        ],
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("cursor: hook/ask lost `content` — cursor registers no entry for hook/ask"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("hook/fmt"), "{stdout}");
+
+    let (ok, _, stderr) = run_in(&dir, &["compile", "--provider", "cursor"]);
+    assert!(ok, "compile failed:\n{stderr}");
+    let json = read_jsonc_normalized(&dir.join("generated/cursor/hooks/hooks.json"));
+    let matchers: Vec<(&str, &str)> = json["hooks"]["preToolUse"]
+        .as_array()
+        .expect("preToolUse entries")
+        .iter()
+        .map(|e| {
+            (
+                e["_agentspec_id"].as_str().expect("id"),
+                e["matcher"].as_str().expect("matcher"),
+            )
+        })
+        .collect();
+    assert_eq!(matchers, [("fmt", "^Write$"), ("mix", "^Shell$")]);
+}
+
+/// A tool Cursor can't fire for is a matter for `inspect`. The specs are safe
+/// to compile, so `validate` stays silent about it.
+#[test]
+fn test_validate_says_nothing_about_a_matcher_that_cannot_fire() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_matcher_hooks(&dir, &MATCHER_HOOKS);
+
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(!stdout.contains("matcher"), "{stdout}");
+    assert!(!stderr.contains("matcher"), "{stderr}");
+}
+
+/// The hook emits nothing for Cursor once its matcher names only `question`,
+/// so the entry an earlier sync wrote has to go rather than keep running.
+#[test]
+fn test_sync_removes_the_entry_of_a_hook_whose_matcher_no_longer_fires() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_sync_config(&dir, &[SyncEntry::new("cursor", "user")]);
+    let home = dir.join("home");
+    let hooks_json = home.join(".cursor/hooks.json");
+    std::fs::create_dir_all(hooks_json.parent().expect("parent")).expect("mkdir");
+    std::fs::write(
+        &hooks_json,
+        r#"{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [{ "type": "command", "command": "user-pretool.sh" }]
+  }
+}
+"#,
+    )
+    .expect("seed user hooks.json");
+
+    let sync = |matcher: &str| -> serde_json::Value {
+        install_matcher_hooks(&dir, &[("guard", matcher)]);
+        let output =
+            run_agentspec(&["sync", "--provider", "cursor"], &dir, &home).expect("agentspec spawn");
+        assert!(
+            output.status.success(),
+            "sync failed:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        read_jsonc_normalized(&hooks_json)["hooks"]["preToolUse"].clone()
+    };
+
+    let user_entry = serde_json::json!({ "type": "command", "command": "user-pretool.sh" });
+    let before = sync("shell");
+    assert_eq!(before[0], user_entry, "{before}");
+    assert_eq!(before[1]["_agentspec_id"], "guard", "{before}");
+
+    assert_eq!(sync("question"), serde_json::json!([user_entry]));
+}
+
+#[test]
+fn test_hook_test_says_when_the_matcher_leaves_no_entry() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_matcher_hooks(&dir, &MATCHER_HOOKS);
+    let registration = |id: &str, provider: &str| -> String {
+        let (ok, _, stderr) = run_in(&dir, &["hook", "test", id, "--provider", provider]);
+        assert!(ok, "the script still runs:\n{stderr}");
+        stderr
+    };
+
+    let note = "(none: this hook's `matcher` names only tools that run no cursor hook)";
+    assert!(registration("ask", "cursor").contains(note));
+    for (id, provider) in [("ask", "claude"), ("mix", "cursor")] {
+        let stderr = registration(id, provider);
+        assert!(!stderr.contains("(none:"), "{id} on {provider}:\n{stderr}");
+        assert!(
+            stderr.contains("_wrappers/pre_tool_use.sh"),
+            "{id} on {provider}:\n{stderr}"
+        );
+    }
 }

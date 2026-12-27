@@ -10,7 +10,7 @@ use crate::plan::{FileKind, ForwardPatch};
 use crate::presets::ProviderPresetsMap;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, McpGrant, McpTools, Spec};
+use crate::spec::{HookEvent, McpGrant, McpTools, Spec, ToolFrontmatter};
 use crate::specs::ValidatedSpecs;
 use crate::templating::{SpecAdmission, TemplateContext, Templating, resolve_fragments};
 
@@ -98,6 +98,9 @@ impl HookEmitMode {
 pub struct EmittedHookEntry {
     pub event: HookEvent,
     pub matcher: Option<String>,
+    /// The canonical tools `matcher` carries. A `Matcher` delivery is recorded
+    /// from each.
+    pub matched_tools: Vec<ToolFrontmatter>,
     pub command: String,
     pub timeout: Option<u32>,
     /// True only when the spec sets `fail_closed` and this provider's
@@ -297,8 +300,8 @@ pub struct Loss {
     /// loss.
     ///
     /// A non-`Body` intent is raised per kind the adapter actually emitted, or
-    /// against `Hooks` for a hook's `fail_closed`, so every such loss names
-    /// one. A `Body` loss means the adapter emitted
+    /// against `Hooks` for a hook's `fail_closed` and each tool its `matcher`
+    /// names, so every such loss names one. A `Body` loss means the adapter emitted
     /// nothing for this spec, so there is no kind to name — the renderer reads
     /// `spec_type` instead.
     kind: Option<FileKind>,
@@ -307,7 +310,8 @@ pub struct Loss {
     spec_type: &'static str,
     spec_id: String,
     /// True when every spec holding this intent lost it, so the renderer
-    /// collapses the group to one counted line.
+    /// collapses the group to one counted line. A `Matcher` group is never
+    /// collapsed, since a counted line would not say which hook does nothing.
     ///
     /// The population is every spec holding the same `(provider, setting,
     /// kind)` intent — except for `Body`, which every spec holds and whose
@@ -603,8 +607,9 @@ type Intent = (String, SettingKey, Option<FileKind>);
 /// Reporting a lost `model` beside "no file at all" is noise, and a per-kind
 /// rule over an empty set would make the total drop unreportable.
 ///
-/// A hook's `fail_closed` is the exception to both: a hook owns no file, so
-/// its intent is raised against `Hooks` on any provider that emits hooks.
+/// A hook's `fail_closed`, and each canonical tool its `matcher` names, are the
+/// exceptions to both: a hook owns no file, so these intents are raised against
+/// `Hooks` on any provider that emits hooks.
 ///
 /// An MCP grant raises one `mcp.<server>` intent per emitted kind. On a kind
 /// whose `carriable` table carries MCP grants, each named tool the provider's
@@ -636,14 +641,23 @@ fn intents(
             }
         }
 
-        // A hook owns no file, so `emitted` is always empty for one and this
-        // intent has to be raised ahead of the check below. A provider that
+        // A hook owns no file, so `emitted` is always empty for one and these
+        // intents have to be raised ahead of the check below. A provider that
         // emits no hooks reports only the lost `Body`.
         if let Spec::Hook(hook) = spec
-            && hook.frontmatter.fail_closed
             && !adapter.carriable(FileKind::Hooks).is_empty()
         {
-            out.push((id.to_owned(), SettingKey::FailClosed, Some(FileKind::Hooks)));
+            if hook.frontmatter.fail_closed {
+                out.push((id.to_owned(), SettingKey::FailClosed, Some(FileKind::Hooks)));
+            }
+            for tool in hook.frontmatter.matched_tools() {
+                let name = <&'static str>::from(&tool).to_owned();
+                out.push((
+                    id.to_owned(),
+                    SettingKey::Matcher(name),
+                    Some(FileKind::Hooks),
+                ));
+            }
         }
 
         if emitted.is_empty() {
@@ -808,8 +822,12 @@ fn derive_losses(
             // spec alone, and holds because every hook spec reaches
             // `build_emitted_hook_entries`: loading rejects empty `events`, and
             // `intents` raises nothing for a hook its `providers` list keeps
-            // from this provider, so nothing drops one on a hook-emitting
-            // provider that raised its intent.
+            // from this provider. That function drops an entry only when its
+            // matcher keeps no tool, and the provider that declares
+            // `FailClosed` names every canonical tool, so none of its entries
+            // is dropped. `Matcher` is the one declared setting that may still
+            // be lost: a provider that carries matchers may have no name for a
+            // tool, which `unnamed_tool` allows for.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -818,8 +836,16 @@ fn derive_losses(
             // signal.
             //
             // A `Body` loss carries `kind: None` and is exempt by construction.
+            let declared = kind.is_some_and(|k| adapter.carriable(k).contains(&setting.kind()));
+            let unnamed_tool = matches!(
+                setting,
+                SettingKey::Matcher(tool)
+                    if tool
+                        .parse::<ToolFrontmatter>()
+                        .is_ok_and(|tool| adapter.matcher_tool_names(&tool).is_empty())
+            );
             debug_assert!(
-                kind.is_none_or(|k| !adapter.carriable(k).contains(&setting.kind())),
+                !declared || unnamed_tool,
                 "{provider} lost {setting:?} on a {kind:?} file its own carriable table \
                  declares — test_carriable_agrees_with_carried should have excluded this"
             );
@@ -1519,19 +1545,23 @@ mod loss_tests {
         assert!(model[0].is_categorical(), "{model:#?}");
     }
 
-    /// What one provider loses of a `fail_closed` hook, through its real
-    /// adapter: whether the setting is lost depends on what the adapter
-    /// records, so hand-written deliveries would prove nothing here.
-    fn fail_closed_losses(provider: Provider) -> Vec<(SettingKey, Option<FileKind>)> {
+    /// What one provider loses of a hook, through its real adapter: whether a
+    /// setting is lost depends on what the adapter records, so hand-written
+    /// deliveries would prove nothing here.
+    fn hook_losses(
+        provider: Provider,
+        matcher: Option<&str>,
+        fail_closed: bool,
+    ) -> Vec<(SettingKey, Option<FileKind>)> {
         let specs = [Spec::Hook(HookSpec {
             path: "/tmp/hooks.toml".into(),
             frontmatter: HookFrontmatter {
                 id: "guard".to_owned(),
                 events: vec![HookEvent::PreToolUse],
                 script: "scripts/guard.sh".into(),
-                matcher: None,
+                matcher: matcher.map(str::to_owned),
                 timeout: None,
-                fail_closed: true,
+                fail_closed,
                 description: None,
                 tags: None,
                 providers: None,
@@ -1568,6 +1598,14 @@ mod loss_tests {
             .collect()
     }
 
+    fn fail_closed_losses(provider: Provider) -> Vec<(SettingKey, Option<FileKind>)> {
+        hook_losses(provider, None, true)
+    }
+
+    fn matcher_losses(provider: Provider, matcher: &str) -> Vec<(SettingKey, Option<FileKind>)> {
+        hook_losses(provider, Some(matcher), false)
+    }
+
     #[test]
     fn test_fail_closed_is_delivered_on_claude() {
         assert_eq!(fail_closed_losses(Provider::Claude), []);
@@ -1587,6 +1625,45 @@ mod loss_tests {
     fn test_fail_closed_on_a_provider_with_no_hooks_loses_only_body() {
         assert_eq!(
             fail_closed_losses(Provider::OpenCode),
+            [(SettingKey::Body, None)]
+        );
+    }
+
+    #[test]
+    fn test_matched_tool_is_delivered_on_claude() {
+        assert_eq!(matcher_losses(Provider::Claude, "question"), []);
+    }
+
+    #[test]
+    fn test_only_matched_tool_without_a_name_loses_the_hook_and_the_tool() {
+        assert_eq!(
+            matcher_losses(Provider::Cursor, "question"),
+            [
+                (SettingKey::Body, None),
+                (
+                    SettingKey::Matcher("question".to_owned()),
+                    Some(FileKind::Hooks)
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_matched_tool_without_a_name_is_lost_beside_a_named_one() {
+        assert_eq!(
+            matcher_losses(Provider::Cursor, "shell|question"),
+            [(
+                SettingKey::Matcher("question".to_owned()),
+                Some(FileKind::Hooks)
+            )]
+        );
+    }
+
+    /// As with `fail_closed`, a provider with no hooks loses only the hook.
+    #[test]
+    fn test_matched_tool_on_a_provider_with_no_hooks_loses_only_body() {
+        assert_eq!(
+            matcher_losses(Provider::OpenCode, "question"),
             [(SettingKey::Body, None)]
         );
     }

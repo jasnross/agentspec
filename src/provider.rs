@@ -100,20 +100,20 @@ mod tests {
     }
 
     #[test]
-    fn test_matcher_tool_name_accessible_via_adapter() {
+    fn test_matcher_tool_names_accessible_via_adapter() {
         use crate::spec::ToolFrontmatter;
         let shell = ToolFrontmatter::Shell;
         assert_eq!(
-            Provider::Claude.adapter().matcher_tool_name(&shell),
-            Some("Bash")
+            Provider::Claude.adapter().matcher_tool_names(&shell),
+            ["Bash"]
         );
         assert_eq!(
-            Provider::Cursor.adapter().matcher_tool_name(&shell),
-            Some("Shell")
+            Provider::Cursor.adapter().matcher_tool_names(&shell),
+            ["Shell"]
         );
         assert_eq!(
-            Provider::OpenCode.adapter().matcher_tool_name(&shell),
-            Some("bash")
+            Provider::OpenCode.adapter().matcher_tool_names(&shell),
+            ["bash"]
         );
     }
 }
