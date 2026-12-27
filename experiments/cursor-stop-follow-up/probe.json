@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "On Cursor's `stop`, does `followup_message` start another turn after a completed run, and what `status` and `loop_count` does each stop report?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "first": {
+        "loop_counts": [0, 1, 2],
+        "follow_ups": 2
+      },
+      "second": {
+        "loop_counts": [0, 1, 2],
+        "follow_ups": 2
+      },
+      "stopped": {
+        "statuses": ["aborted"],
+        "commands_after": 0
+      }
+    }
+  }
+}

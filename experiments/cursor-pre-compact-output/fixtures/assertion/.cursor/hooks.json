@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "preCompact": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ]
+  }
+}

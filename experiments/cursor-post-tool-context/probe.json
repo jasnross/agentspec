@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Does `additional_context` from a `postToolUse` hook and a `postToolUseFailure` hook reach the agent on Cursor?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "failure_fired": true,
+      "heard": {
+        "post_tool_use": true,
+        "post_tool_use_failure": true
+      }
+    }
+  }
+}

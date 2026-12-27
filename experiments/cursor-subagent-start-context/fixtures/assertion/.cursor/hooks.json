@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ]
+  }
+}

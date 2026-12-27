@@ -1,0 +1,138 @@
+{
+  "origin": "capture",
+  "input": [
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "generation_id": "62d9e918-80e4-446c-a8f6-523811afaf02",
+        "model": "",
+        "tool_name": "",
+        "tool_input": {},
+        "tool_use_id": "",
+        "session_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-stop-follow-up/2026-12-27T185038-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "f082ace5-e58f-4949-a671-2d49492648d9",
+        "generation_id": "e9431308-c04b-4c19-a67c-e8f45834e981",
+        "model": "",
+        "model_id": "",
+        "agent_id": "f082ace5-e58f-4949-a671-2d49492648d9",
+        "agent_type": "",
+        "parent_tool_call_id": "",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-subagent-first"
+        },
+        "tool_use_id": "105faeec-bb97-47ad-a2e5-c1a258590956",
+        "session_id": "f082ace5-e58f-4949-a671-2d49492648d9",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-stop-follow-up/2026-12-27T185038-assertion/project"
+        ],
+        "parent_agent_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": true,
+      "payload": {
+        "conversation_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "generation_id": "8a444896-99f4-4c24-834e-f3b296927120",
+        "model": "",
+        "subagent_id": "",
+        "subagent_type": "",
+        "status": "",
+        "duration_ms": 9294,
+        "parent_conversation_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "child_conversation_id": "f082ace5-e58f-4949-a671-2d49492648d9",
+        "message_count": 0,
+        "tool_call_count": 0,
+        "loop_count": 0,
+        "task": "",
+        "description": "",
+        "session_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "hook_event_name": "subagentStop",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-stop-follow-up/2026-12-27T185038-assertion/project"
+        ],
+        "parent_agent_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "user_email": "",
+        "transcript_path": null,
+        "agent_transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "generation_id": "8a444896-99f4-4c24-834e-f3b296927120",
+        "model": "",
+        "model_id": "",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-subagent-done"
+        },
+        "tool_use_id": "b3681f02-c3cf-4877-a503-de18ee7eabda",
+        "session_id": "aee5e46a-d7c6-4ea4-84e2-77266165e504",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-stop-follow-up/2026-12-27T185038-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "c1d8dc40-97ef-4cf8-ae7d-4c2265bbabcd",
+        "generation_id": "a7b7efa1-ffb0-4f72-b66d-b2aa46766f4d",
+        "model": "",
+        "model_id": "",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-subagent-stop-done"
+        },
+        "tool_use_id": "0ae78cab-c7d0-438d-8911-7d3877752d26",
+        "session_id": "c1d8dc40-97ef-4cf8-ae7d-4c2265bbabcd",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-stop-follow-up/2026-12-27T185038-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    }
+  ],
+  "results": {
+    "assertion": {
+      "answered": 1,
+      "loop_counts": [0],
+      "follow_ups": 0,
+      "ran_in_subagent": null
+    },
+    "wait_for": true,
+    "capture_version": "3.36.4"
+  }
+}

@@ -3,10 +3,14 @@
 import pytest
 from probe_harness.models.claude_hook import ClaudeHookPayload
 from probe_harness.models.cursor_hook import (
+    CursorAnswerLine,
     CursorArgvEnvelope,
     CursorHookPayload,
     UnparsedPayload,
+    conversation_of,
     cursor_version,
+    lines_after,
+    reported,
 )
 from pydantic import MISSING, ValidationError
 
@@ -63,3 +67,58 @@ def test_an_argv_envelope_accepts_the_stand_in_for_a_payload_that_was_not_json()
 def test_cursor_version_is_the_first_version_or_none() -> None:
     assert cursor_version(["3.0.1", "3.0.2"]) == "3.0.1"
     assert cursor_version([]) is None
+
+
+def _answer_line(event: str, conversation: str = "c1", **fields: object) -> CursorAnswerLine:
+    payload = {**CURSOR, "hook_event_name": event, "conversation_id": conversation, **fields}
+    return CursorAnswerLine.model_validate({"case": "", "answered": False, "payload": payload})
+
+
+def test_only_a_shell_call_before_it_runs_counts_as_a_command() -> None:
+    command = {"command": "echo probe-ran", "cwd": ""}
+    assert _answer_line("preToolUse", tool_input=command).runs("probe-ran")
+    assert not _answer_line("preToolUse", tool_input=command).runs("probe-other")
+    assert not _answer_line("postToolUse", tool_input=command).runs("probe-ran")
+    # A subagent tool's prompt dictates the command before anything runs it.
+    task = {"prompt": "Run this shell command: echo probe-ran"}
+    assert not _answer_line("preToolUse", tool_input=task).runs("probe-ran")
+    assert not _answer_line("stop").runs()
+
+
+def test_a_conversation_is_found_by_the_command_it_ran_first() -> None:
+    ran = {"tool_input": {"command": "echo probe-ran"}}
+    other = _answer_line("stop", "c1")
+    first = _answer_line("preToolUse", "c2", **ran)
+    after = _answer_line("stop", "c2")
+    lines = [other, first, _answer_line("preToolUse", "c1", **ran), after]
+    assert conversation_of(lines, "probe-ran") == [first, after]
+    assert conversation_of(lines, "probe-never-ran") == []
+
+
+def test_the_lines_after_one_that_never_came_are_none() -> None:
+    lines = [_answer_line("stop"), _answer_line("sessionEnd"), _answer_line("stop")]
+    assert lines_after(lines, lambda line: line.payload.hook_event_name == "sessionEnd") == [
+        lines[2]
+    ]
+    assert lines_after(lines, lambda line: line.payload.hook_event_name == "preCompact") == []
+
+
+@pytest.mark.parametrize(
+    ("command", "heard"),
+    [
+        ("echo probe-heard: KESTREL-1", True),
+        ("echo probe-heard: none", False),
+        # The other hook's word shows the agent answered, and left this one out.
+        ("echo probe-heard: HERON-2", False),
+        ('echo "probe-heard: KESTREL-1"', True),
+        ("echo probe-heard: 'none'", False),
+        ("echo 'probe-heard:' None", False),
+        ("echo probe-heard: WORDS", None),
+        ("echo probe-other: KESTREL-1", None),
+    ],
+)
+def test_a_code_word_counts_as_unheard_only_when_the_agent_answered(
+    command: str, heard: bool | None
+) -> None:
+    lines = [_answer_line("preToolUse", tool_input={"command": command})]
+    assert reported(lines, "probe-heard:", "KESTREL-1", "HERON-2") is heard

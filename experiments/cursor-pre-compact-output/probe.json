@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Does Cursor act on a deny or on added context from a `preCompact` hook?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "first_compaction": [true, false],
+      "heard": false
+    }
+  }
+}

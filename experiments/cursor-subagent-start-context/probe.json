@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Does `additional_context` from a `subagentStart` hook reach the subagent on Cursor?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "fired": true,
+      "parent_heard": false,
+      "subagent_heard": false
+    }
+  }
+}

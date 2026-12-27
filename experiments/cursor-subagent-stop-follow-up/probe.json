@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "On Cursor's `subagentStop`, does `followup_message` keep the subagent working, and what `loop_count` does each stop report?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "answered": 1,
+      "loop_counts": [0],
+      "follow_ups": 0,
+      "ran_in_subagent": null
+    }
+  }
+}

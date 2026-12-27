@@ -67,6 +67,8 @@ FAMILY_TOOLS = ("jq",)
 # The directory under `fixtures/` holding the capture apparatus every variant shares.
 CAPTURE_DIR = "capture"
 
+STUBS_DIR = Path(__file__).resolve().parents[2] / "stubs"
+
 # The one key of `dump-hook.sh`'s fallback line for a payload that was not JSON.
 UNPARSED_KEY = "unparsed"
 
@@ -325,6 +327,8 @@ def _materialize(package: Path, ws: Path, variant: str) -> None:
         capture_script,
         JQ=shutil.which("jq") or "jq",
         PAYLOADS=str(ws / "capture" / "payloads.jsonl"),
+        # What a hook that must answer sources; see its header.
+        HOOK_LIB=str(STUBS_DIR / "cursor-answer-hook.sh"),
     )
     _make_executable(capture_script)
 

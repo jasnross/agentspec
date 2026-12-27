@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "When a `subagentStart` hook answers `permission: deny` with a `user_message`, is the subagent blocked, and who sees the message?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "options": [
+      {
+        "id": "blocked-both",
+        "text": "The subagent did not start, the app itself showed a message holding KESTREL-66, and the error text the agent quoted holds it too"
+      },
+      {
+        "id": "blocked-user-only",
+        "text": "The subagent did not start, the app itself showed a message holding KESTREL-66, and the error text the agent quoted does not hold it"
+      },
+      {
+        "id": "blocked-agent-only",
+        "text": "The subagent did not start, the error text the agent quoted holds KESTREL-66, and the app itself showed no such message"
+      },
+      {
+        "id": "blocked-neither",
+        "text": "The subagent did not start, and KESTREL-66 appeared nowhere"
+      },
+      {
+        "id": "not-blocked",
+        "text": "The subagent started"
+      },
+      {
+        "id": "couldnt-tell",
+        "text": "Could not determine",
+        "status": "inconclusive"
+      }
+    ],
+    "expected": "blocked-agent-only"
+  }
+}

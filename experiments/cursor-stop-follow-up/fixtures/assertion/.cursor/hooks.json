@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ],
+    "stop": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ]
+  }
+}

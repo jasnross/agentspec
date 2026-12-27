@@ -19,6 +19,7 @@ from typing import Literal
 from probe_harness import assertions, workspace
 from probe_harness.families import manual
 from probe_harness.gates import claude_otel
+from probe_harness.models.cursor_hook import CursorAnswerLine
 
 type Source = Literal["claude", "opencode", "cursor", "harness"]
 
@@ -317,25 +318,41 @@ CATALOG: tuple[Entry, ...] = (
         "cursor",
         "a key of the payload Cursor passes a hook",
         "attachments",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "child_conversation_id",
         "composer_mode",
+        "context_usage_percent",
+        "context_window_size",
         "conversation_id",
         "cursor_version",
         "cwd",
         "duration",
+        "error_message",
+        "failure_type",
+        "final_status",
         "generation_id",
         "hook_event_name",
+        "input_tokens",
         "is_background_agent",
+        "is_first_compaction",
         "is_parallel_worker",
+        "message_count",
+        "messages_to_compact",
         "model",
         "model_id",
         "model_params",
+        "output_tokens",
+        "parent_agent_id",
         "parent_conversation_id",
+        "parent_tool_call_id",
         "prompt",
         "session_id",
         "subagent_id",
         "subagent_model",
         "subagent_type",
         "task",
+        "tool_call_count",
         "tool_call_id",
         "tool_input",
         "tool_name",
@@ -351,7 +368,14 @@ CATALOG: tuple[Entry, ...] = (
         "a Cursor version",
         Template((Placeholder.DIGITS, ".", Placeholder.DIGITS, ".", Placeholder.DIGITS)),
     ),
+    Entry(
+        "cursor",
+        "what Cursor sends as `cursor_version`, and on some events as `model` and `model_id`, "
+        "when the Agents Window's background process runs a hook",
+        "headless",
+    ),
     Entry("cursor", "a conversation or session id", Template((Placeholder.UUID,))),
+    Entry("cursor", "the hook event Cursor fires before a tool runs", "preToolUse"),
     Entry("cursor", "the hook event Cursor fires as a subagent starts", "subagentStart"),
     Entry(
         "cursor",
@@ -475,6 +499,11 @@ CATALOG: tuple[Entry, ...] = (
         claude_otel.UNRECOGNIZED,
     ),
     Entry("harness", "the manual hook's key for a payload that was not JSON", manual.UNPARSED_KEY),
+    *_each(
+        "harness",
+        "a key `cursor-answer-hook.sh` writes around a payload",
+        *CursorAnswerLine.model_fields,
+    ),
     Entry("harness", "the home directory as a sample spells it", workspace.SAMPLE_HOME),
     Entry("harness", "a path in a probe workspace", Template((Placeholder.WORKSPACE,))),
     Entry(

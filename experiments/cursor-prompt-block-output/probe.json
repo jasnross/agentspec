@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "When a `beforeSubmitPrompt` hook answers `continue: false` with a `user_message`, is the prompt blocked, and is the message shown?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "options": [
+      {
+        "id": "blocked-shown",
+        "text": "The agent did not answer the first prompt, and the app showed a message holding KESTREL-41"
+      },
+      {
+        "id": "blocked-hidden",
+        "text": "The agent did not answer the first prompt, and the app showed no message holding KESTREL-41"
+      },
+      {
+        "id": "not-blocked",
+        "text": "The agent answered the first prompt, whatever the app showed"
+      },
+      {
+        "id": "couldnt-tell",
+        "text": "Could not determine",
+        "status": "inconclusive"
+      }
+    ],
+    "expected": "blocked-shown"
+  }
+}

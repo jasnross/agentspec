@@ -1,0 +1,208 @@
+{
+  "origin": "capture",
+  "input": [
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-tool-ok"
+        },
+        "tool_use_id": "6fd23ff9-55b8-4f1f-a54b-a6558f99cf01",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": true,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-tool-ok"
+        },
+        "tool_output": "",
+        "duration": 1231,
+        "tool_use_id": "6fd23ff9-55b8-4f1f-a54b-a6558f99cf01",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {},
+        "tool_use_id": "",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": true,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {},
+        "error_message": "",
+        "failure_type": "error",
+        "duration": 20,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "cat probe-tool-missing.txt"
+        },
+        "tool_use_id": "471ecf8a-a906-42e2-a1eb-8c7f7fbd92b8",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": true,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "cat probe-tool-missing.txt"
+        },
+        "error_message": "",
+        "failure_type": "error",
+        "duration": 370,
+        "tool_use_id": "471ecf8a-a906-42e2-a1eb-8c7f7fbd92b8",
+        "is_interrupt": false,
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-heard: KESTREL-52 HERON-38 HERON-38"
+        },
+        "tool_use_id": "6b1f181d-d78a-43ab-b6f3-46b8ecda8e04",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "",
+      "answered": false,
+      "payload": {
+        "conversation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "generation_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-heard: KESTREL-52 HERON-38 HERON-38"
+        },
+        "tool_output": "",
+        "duration": 376,
+        "tool_use_id": "6b1f181d-d78a-43ab-b6f3-46b8ecda8e04",
+        "session_id": "ea9a65de-e561-424a-88cf-8983af040a3c",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-post-tool-context/2026-12-27T020415-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    }
+  ],
+  "results": {
+    "assertion": {
+      "failure_fired": true,
+      "heard": {
+        "post_tool_use": true,
+        "post_tool_use_failure": true
+      }
+    },
+    "wait_for": true,
+    "capture_version": "headless"
+  }
+}

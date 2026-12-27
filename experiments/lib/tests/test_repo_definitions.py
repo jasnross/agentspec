@@ -2,8 +2,8 @@
 
 Each loads as its family and keeps its namespace private. Its declared fixture variants
 put `assertion` first; `test_repo_fixture_reachability.py` checks their trees. The manual
-packages load as manual probes, and those whose hook commands pass arguments refuse a
-workspace root those commands could not carry.
+packages load as manual probes, and those in `SHELL_COMMAND_PACKAGES` refuse a workspace root
+their hook commands could not carry.
 """
 
 import ast
@@ -58,8 +58,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_thirty_six_packages() -> None:
-    assert len(_packages()) == 36
+def test_the_tree_holds_all_forty_five_packages() -> None:
+    assert len(_packages()) == 45
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)
@@ -87,8 +87,20 @@ def test_no_definition_defines_a_public_name_beyond_probe_and_fixture_paths(
     assert "PROBE" in public
 
 
-# The packages whose hook commands pass arguments after the capture script's path.
-SHELL_COMMAND_PACKAGES = ["cursor-hook-command-argv", "cursor-hook-tool-names"]
+# The packages that refuse a workspace root their hook commands could not carry.
+SHELL_COMMAND_PACKAGES = [
+    "cursor-hook-command-argv",
+    "cursor-hook-tool-names",
+    "cursor-post-tool-context",
+    "cursor-pre-compact-output",
+    "cursor-prompt-block-output",
+    "cursor-session-end-output",
+    "cursor-stop-follow-up",
+    "cursor-stop-several-hooks",
+    "cursor-subagent-deny-output",
+    "cursor-subagent-start-context",
+    "cursor-subagent-stop-follow-up",
+]
 
 # Every character those packages refuse in the workspace root: whitespace, quotes, and every
 # character a shell acts on.

@@ -34,9 +34,9 @@ lint:
 licenses:
     cargo deny check licenses
 
-# Lint the scripts a provider runs (scoped to probe fixtures; see experiments/README.md)
+# Lint the scripts a provider runs (probe fixtures and the stubs they source; see experiments/README.md)
 shellcheck:
-    find experiments -path 'experiments/.*' -prune -o -path '*/fixtures/*' -name '*.sh' -print0 | xargs -0 shellcheck
+    find experiments -path 'experiments/.*' -prune -o \( -path '*/fixtures/*' -o -path 'experiments/lib/stubs/*' \) -name '*.sh' -print0 | xargs -0 shellcheck
 
 # Run the probe harness test suite
 probe-test:

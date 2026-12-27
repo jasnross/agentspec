@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Does Cursor act on a deny or on added context from a `sessionEnd` hook?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "reasons": ["user_close"],
+      "lines_after": 0,
+      "heard": false
+    }
+  }
+}

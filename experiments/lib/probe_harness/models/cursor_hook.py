@@ -4,7 +4,7 @@ Field names are the JSON keys. Each model declares only what a probe reads; the 
 payload stays searchable through `raw`.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Annotated, Any
 
 from pydantic import MISSING, Discriminator, Field
@@ -70,6 +70,51 @@ class CursorMatcherEnvelope(ProviderModel):
     payload: CursorToolPayload
 
 
+class CursorAnswerPayload(ProviderModel):
+    """A payload of any event the answering probes register."""
+
+    hook_event_name: str
+    conversation_id: str
+    cursor_version: str
+    # Only `beforeSubmitPrompt` carries the prompt.
+    prompt: str | MISSING = MISSING
+    # Only tool events carry the tool's input.
+    tool_input: RawJson | MISSING = MISSING
+    # Only `stop` and `subagentStop` carry these two.
+    status: str | MISSING = MISSING
+    loop_count: int | MISSING = MISSING
+    # Only `preCompact` carries this one.
+    is_first_compaction: bool | MISSING = MISSING
+    # Only `sessionEnd` carries this one.
+    reason: str | MISSING = MISSING
+
+
+class CursorAnswerLine(ProviderModel):
+    """What `cursor-answer-hook.sh` writes per invocation."""
+
+    case: str
+    answered: bool
+    payload: CursorAnswerPayload
+
+    def answers(self, event: str) -> bool:
+        """Whether this is an <event> hook that answered."""
+        return self.answered and self.payload.hook_event_name == event
+
+    def runs(self, text: str = "") -> bool:
+        """Whether this is a shell command about to run, holding <text>.
+
+        Only the shell tool's input has a `command`, which tells the command itself from a
+        subagent's prompt that dictates it.
+        """
+        payload = self.payload
+        return (
+            payload.hook_event_name == "preToolUse"
+            and payload.tool_input is not MISSING
+            and "command" in payload.tool_input.keys()  # noqa: SIM118
+            and any(text in value for value in payload.tool_input.strings())
+        )
+
+
 def cursor_version(versions: Iterable[str]) -> str | None:
     """The first Cursor version a capture's payloads carry; None for a capture with none."""
     return next(iter(versions), None)
@@ -84,3 +129,57 @@ def subagent_starts(lines: Iterable[object], subagent_type: str) -> list[CursorH
         and line.hook_event_name == "subagentStart"
         and line.subagent_type == subagent_type
     ]
+
+
+def answer_lines(lines: Iterable[object]) -> list[CursorAnswerLine]:
+    """The lines among <lines> an answering hook wrote for a payload, in capture order."""
+    return [line for line in lines if isinstance(line, CursorAnswerLine)]
+
+
+def lines_after(
+    lines: Sequence[CursorAnswerLine], test: Callable[[CursorAnswerLine], bool]
+) -> list[CursorAnswerLine]:
+    """The lines after the first one <test> holds for; none when it holds for none."""
+    for index, line in enumerate(lines):
+        if test(line):
+            return list(lines[index + 1 :])
+    return []
+
+
+def conversation_of(lines: Iterable[CursorAnswerLine], command: str) -> list[CursorAnswerLine]:
+    """The lines of the conversation that first runs a command holding <command>, that command
+    included; none when no conversation does."""
+    lines = list(lines)
+    ran = next((line.payload.conversation_id for line in lines if line.runs(command)), None)
+    return [line for line in lines if line.payload.conversation_id == ran]
+
+
+def reported(
+    lines: Iterable[CursorAnswerLine], report: str, word: str, *others: str
+) -> bool | None:
+    """Whether a command holding <report> names the code word <word>, whatever its quoting and
+    case.
+
+    False only when such a command answers `none`, or one of <others>, the probe's other code
+    words, instead. None otherwise, as when no such command ran or the agent filled in neither,
+    since that shows nothing about what the agent was given.
+    """
+    commands = [
+        _unquoted(text)
+        for line in lines
+        if line.runs(report) and line.payload.tool_input is not MISSING
+        for text in line.payload.tool_input.strings()
+    ]
+    if any(_unquoted(word) in command for command in commands):
+        return True
+    answers = [_unquoted(answer) for answer in (f"{report} none", *others)]
+    return False if any(a in command for command in commands for a in answers) else None
+
+
+def _unquoted(text: str) -> str:
+    return text.replace('"', "").replace("'", "").casefold()
+
+
+def answer_version(lines: Iterable[object]) -> str | None:
+    """The first Cursor version an answering hook's lines carry; None for a capture with none."""
+    return cursor_version(line.payload.cursor_version for line in answer_lines(lines))
