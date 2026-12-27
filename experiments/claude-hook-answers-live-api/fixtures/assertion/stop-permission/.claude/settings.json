@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "tee -a \"$CLAUDE_PROJECT_DIR/../hooks.jsonl\" | grep '\"stop_hook_active\":true' >/dev/null || cat \"$CLAUDE_PROJECT_DIR/../answer.json\""
+          }
+        ]
+      }
+    ]
+  }
+}

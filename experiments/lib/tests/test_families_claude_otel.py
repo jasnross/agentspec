@@ -182,6 +182,36 @@ def test_an_arm_without_a_stamp_refuses(cli: Cli, package: Path, tmp_path: Path)
     assert "probe run: arm b: the fx server never answered tools/list" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("model", "refusal"),
+    [
+        ("other-model", "a request ran on a model other than claude-test-model"),
+        (MODEL, "no hook left its input in a, b"),
+    ],
+    ids=["model", "hook-ran"],
+)
+def test_a_marker_in_the_messages_reaches_the_model_gate_and_then_the_hook_gate(
+    cli: Cli, package: Path, tmp_path: Path, model: str, refusal: str
+) -> None:
+    definition = DEFINITION.replace("McpConfig, Model", "HookRan, MarkerField, McpConfig, Model")
+    definition = definition.replace(
+        "gates=(Model(),),", "gates=(Model(), HookRan()), marker_field=MarkerField.MESSAGES,"
+    )
+    (package / "probe.py").write_text(definition, encoding="utf-8")
+    source = _source(tmp_path)
+    body = claude_request(
+        messages=[{"role": "user", "content": MARKER}],
+        model=model,
+        output_config={"effort": "low"},
+    )
+    for arm in ("a", "b"):
+        path = source / arm / "sink" / "0000.request.json"
+        path.write_text(json.dumps(body), encoding="utf-8")
+    result = cli("run", "claude-family", env=_env(source, tmp_path / "env.jsonl"))
+    assert result.returncode == 1
+    assert refusal in result.stderr
+
+
 def test_the_environment_reaching_claude_is_isolated_and_pointed_at_the_sink(
     cli: Cli, package: Path, tmp_path: Path
 ) -> None:

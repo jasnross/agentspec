@@ -3,10 +3,11 @@
 A fixture tree no code path reaches is evidence nobody can reproduce, and a discriminator
 tree a run could record would commit a false `refuted`. So each entry directly under a
 package's `fixtures/`, directory or file, must be a declared variant, or `capture` for a
-manual probe. Inside a Claude probe's variant tree, which both Claude families read piecemeal
-rather than copying whole, each entry must be an arm tree, an MCP config template, a plugin
-source, a user-scope config template, or a name the definition lists in its module-level
-`FIXTURE_PATHS`; every such name must exist in every variant tree.
+manual probe. Inside the variant tree of a billed Claude or Claude init probe, which those
+families read piecemeal rather than copying whole, each entry must be an arm tree, an MCP
+config template, a plugin source, a user-scope config template, or a name the definition lists
+in its module-level `FIXTURE_PATHS`; every such name must exist in every variant tree. The
+Claude fake-provider family reads one file of a variant tree, the project's settings.
 """
 
 import shutil
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from probe_harness.families import DEFINITION_TYPES, ProbeDefinition
+from probe_harness.families.claude_fake import SETTINGS, ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitArm, ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, McpConfig, PluginDir
 from probe_harness.families.manual import CAPTURE_DIR, ManualProbe
@@ -63,6 +65,13 @@ def _unreachable(package: Path) -> set[str]:
             if tree.is_dir():
                 entries = {p.name for p in tree.iterdir()}
                 unreachable |= {f"{variant}/{name}" for name in entries - roots}
+    if isinstance(definition, ClaudeFakeProbe):
+        for variant in definition.variants:
+            tree = fixtures / variant
+            read = {tree / SETTINGS, *(tree / parent for parent in SETTINGS.parents)}
+            unreachable |= {
+                p.relative_to(fixtures).as_posix() for p in tree.rglob("*") if p not in read
+            }
     return unreachable
 
 
@@ -86,6 +95,20 @@ def test_the_check_catches_an_orphan_inside_a_claude_variant_tree(tmp_path: Path
     (package / "fixtures" / "orphan").mkdir()
     (package / "fixtures" / "assertion" / "orphan").mkdir()
     assert _unreachable(package) == {"orphan", "assertion/orphan"}
+
+
+def test_the_check_catches_an_orphan_inside_a_claude_fake_variant_tree(tmp_path: Path) -> None:
+    package = tmp_path / "orphaned_claude_fake"
+    shutil.copytree(EXPERIMENTS_DIR / "claude-stop-hook-active", package)
+    variant = package / "fixtures" / "assertion"
+    (variant / "tree").mkdir()
+    (variant / "project" / "CLAUDE.md").write_text("", encoding="utf-8")
+    (variant / "project" / ".claude" / "settings.local.json").write_text("{}", encoding="utf-8")
+    assert _unreachable(package) == {
+        "assertion/tree",
+        "assertion/project/CLAUDE.md",
+        "assertion/project/.claude/settings.local.json",
+    }
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)

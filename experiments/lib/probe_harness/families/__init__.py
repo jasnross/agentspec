@@ -19,7 +19,14 @@ from probe_harness.contract import (
     Manifest,
     OptionsAssertion,
 )
-from probe_harness.families import claude_init, claude_otel, manual, opencode_debug, opencode_fake
+from probe_harness.families import (
+    claude_fake,
+    claude_init,
+    claude_otel,
+    manual,
+    opencode_debug,
+    opencode_fake,
+)
 from probe_harness.families.base import (
     CustomCheck,
     CustomProbe,
@@ -35,6 +42,7 @@ from probe_harness.families.base import (
     refused,
     source_changed,
 )
+from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitArm, ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, McpConfig, PluginDir
 from probe_harness.families.manual import ManualProbe
@@ -65,6 +73,7 @@ type ProbeDefinition = (
     | OpenCodeFakeProbe
     | ClaudeOtelProbe
     | ClaudeInitProbe
+    | ClaudeFakeProbe
     | CustomProbe[Any]
 )
 
@@ -74,6 +83,7 @@ DEFINITION_TYPES: tuple[type, ...] = (
     OpenCodeFakeProbe,
     ClaudeOtelProbe,
     ClaudeInitProbe,
+    ClaudeFakeProbe,
     CustomProbe,
 )
 
@@ -111,6 +121,8 @@ def run_package(name: str, experiments_dir: Path) -> int:
                 return claude_otel.run(manifest, name, options, definition)
             case ClaudeInitProbe():
                 return claude_init.run(manifest, name, options, definition)
+            case ClaudeFakeProbe():
+                return claude_fake.run(manifest, name, options, definition)
             case CustomProbe():
                 return _run_custom(manifest, name, options, definition)
             case _:
@@ -207,6 +219,8 @@ def record_package(
                 result = claude_otel.judge(ws, definition)
             case ClaudeInitProbe():
                 result = claude_init.judge(ws, definition)
+            case ClaudeFakeProbe():
+                result = claude_fake.judge(ws, definition)
             case CustomProbe():
                 result = _judge_custom(ws, definition)
             case _:
@@ -285,6 +299,8 @@ def parse_workspace(definition: ProbeDefinition, ws: Path, lines: int | None = N
             return claude_otel.parse(ws, definition)
         case ClaudeInitProbe():
             return claude_init.parse(ws, definition)
+        case ClaudeFakeProbe():
+            return claude_fake.parse(ws, definition)
         case CustomProbe():
             raise UsageError(f"{ws}: a CustomProbe has no sample format")
         case _:
@@ -305,6 +321,8 @@ def parse_sample(definition: ProbeDefinition, document: JsonValue, label: str) -
             return claude_otel.parse_sample(document, label, definition)
         case ClaudeInitProbe():
             return claude_init.parse_sample(document, label, definition)
+        case ClaudeFakeProbe():
+            return claude_fake.parse_sample(document, label, definition)
         case CustomProbe():
             raise UsageError(f"{label}: a CustomProbe has no sample format")
         case _:
@@ -343,7 +361,13 @@ def expressions(definition: ProbeDefinition) -> Expressions:
                 wait_for=definition.wait_for,
                 wrong_versions=definition.wrong_versions,
             )
-        case OpenCodeDebugProbe() | OpenCodeFakeProbe() | ClaudeOtelProbe() | ClaudeInitProbe():
+        case (
+            OpenCodeDebugProbe()
+            | OpenCodeFakeProbe()
+            | ClaudeOtelProbe()
+            | ClaudeInitProbe()
+            | ClaudeFakeProbe()
+        ):
             return Expressions(
                 definition.assertion,
                 definition.custom_checks,
@@ -370,7 +394,7 @@ def _definition_refusal(name: str, definition: ProbeDefinition, manifest: Manife
             return _capture_is_not_a_variant(name, definition) or _variant_trees(
                 name, definition, package
             )
-        case OpenCodeFakeProbe():
+        case OpenCodeFakeProbe() | ClaudeFakeProbe():
             return (
                 _variant_trees(name, definition, package)
                 or _unique_arms(name, [arm.name for arm in definition.arms])
@@ -568,6 +592,8 @@ def _family_tools(definition: ProbeDefinition) -> tuple[str, ...]:
             return claude_otel.FAMILY_TOOLS
         case ClaudeInitProbe():
             return claude_init.FAMILY_TOOLS
+        case ClaudeFakeProbe():
+            return claude_fake.FAMILY_TOOLS
         case CustomProbe():
             return definition.required_tools
         case _:

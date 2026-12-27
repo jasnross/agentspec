@@ -1,0 +1,141 @@
+{
+  "schema_version": 2,
+  "provider": "claude",
+  "driver": "unattended",
+  "depth": null,
+  "question": "On each hook event, what do a hook's two deny forms, `permissionDecision: deny` and `decision: block`, do on Claude Code?",
+  "version_source": {
+    "kind": "command",
+    "command": "claude --version"
+  },
+  "assertion": {
+    "expected": {
+      "pre_tool_use-permission": {
+        "blocked": true,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "pre_tool_use-block": {
+        "blocked": true,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "post_tool_use-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "post_tool_use-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "post_tool_use_failure-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "post_tool_use_failure-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "user_prompt_submit-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "user_prompt_submit-block": {
+        "blocked": true,
+        "context": false,
+        "failed": false,
+        "reason": false
+      },
+      "stop-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "stop-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "subagent_stop-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "subagent_stop-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": true
+      },
+      "subagent_start-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "subagent_start-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "session_start-permission": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "session_start-block": {
+        "blocked": false,
+        "context": true,
+        "failed": false,
+        "reason": false
+      },
+      "session_end-permission": {
+        "blocked": false,
+        "context": false,
+        "failed": true,
+        "reason": false
+      },
+      "session_end-block": {
+        "blocked": false,
+        "context": false,
+        "failed": false,
+        "reason": false
+      },
+      "pre_compact-permission": {
+        "blocked": false,
+        "context": false,
+        "failed": true,
+        "reason": false
+      },
+      "pre_compact-block": {
+        "blocked": true,
+        "context": false,
+        "failed": false,
+        "reason": false
+      },
+      "pre_compact-block-with-context": {
+        "blocked": false,
+        "context": false,
+        "failed": true,
+        "reason": false
+      }
+    }
+  }
+}

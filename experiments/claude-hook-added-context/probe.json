@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "provider": "claude",
+  "driver": "unattended",
+  "depth": null,
+  "question": "On which hook events does `hookSpecificOutput.additionalContext` reach the model on Claude Code?",
+  "version_source": {
+    "kind": "command",
+    "command": "claude --version"
+  },
+  "assertion": {
+    "expected": {
+      "pre_tool_use": {
+        "context": true,
+        "failed": false
+      },
+      "post_tool_use": {
+        "context": true,
+        "failed": false
+      },
+      "post_tool_use_failure": {
+        "context": true,
+        "failed": false
+      },
+      "user_prompt_submit": {
+        "context": true,
+        "failed": false
+      },
+      "stop": {
+        "context": true,
+        "failed": false
+      },
+      "subagent_stop": {
+        "context": true,
+        "failed": false
+      },
+      "subagent_start": {
+        "context": true,
+        "failed": false
+      },
+      "session_start": {
+        "context": true,
+        "failed": false
+      },
+      "session_end": {
+        "context": false,
+        "failed": true
+      },
+      "pre_compact": {
+        "context": false,
+        "failed": true
+      }
+    }
+  }
+}

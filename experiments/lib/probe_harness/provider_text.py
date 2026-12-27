@@ -74,7 +74,7 @@ def _each(provider: Source, what: str, *texts: str) -> tuple[Entry, ...]:
     return tuple(Entry(provider, what, text) for text in texts)
 
 
-_CLAUDE_BILLING_HEADER = (
+_CLAUDE_BILLING_VERSION = (
     "x-anthropic-billing-header: cc_version=",
     Placeholder.DIGITS,
     ".",
@@ -83,6 +83,10 @@ _CLAUDE_BILLING_HEADER = (
     Placeholder.DIGITS,
     ".",
     Placeholder.FINGERPRINT,
+)
+
+_CLAUDE_BILLING_HEADER = (
+    *_CLAUDE_BILLING_VERSION,
     "; cc_entrypoint=sdk-cli; cch=00000; cc_is_subagent=true;",
 )
 
@@ -111,6 +115,7 @@ CATALOG: tuple[Entry, ...] = (
         "container",
         "content",
         "context_management",
+        "data_flow",
         "defer_loading",
         "description",
         "diagnostics",
@@ -127,6 +132,7 @@ CATALOG: tuple[Entry, ...] = (
         "model",
         "name",
         "output_config",
+        "previous_message_id",
         "role",
         "signature",
         "stop_details",
@@ -162,22 +168,36 @@ CATALOG: tuple[Entry, ...] = (
     *_each(
         "claude",
         "a key of the payload Claude Code passes a command hook",
+        "agent_id",
+        "agent_transcript_path",
+        "agent_type",
+        "background_tasks",
         "context_tokens",
+        "context_window",
+        "custom_instructions",
         "cwd",
+        "error",
         "estimated_cache_write_usd",
         "hook_event_name",
+        "is_interrupt",
+        "last_assistant_message",
         "model",
         "permission_mode",
         "prompt",
         "prompt_cache_likely_expired",
         "prompt_id",
+        "reason",
         "scratchpad_dir",
         "seconds_since_last_response",
+        "session_crons",
         "session_id",
         "source",
+        "stop_hook_active",
         "tool",
         "tool_name",
+        "tool_response",
         "transcript_path",
+        "trigger",
     ),
     *_each(
         "claude",
@@ -267,6 +287,12 @@ CATALOG: tuple[Entry, ...] = (
         "claude",
         "the billing header a subagent request's first system block carries",
         Template(_CLAUDE_BILLING_HEADER),
+    ),
+    Entry(
+        "claude",
+        "the billing header a subagent request's first system block carries when "
+        "`ANTHROPIC_BASE_URL` names another server, which leaves out `cch`",
+        Template((*_CLAUDE_BILLING_VERSION, "; cc_entrypoint=sdk-cli; cc_is_subagent=true;")),
     ),
     Entry(
         "claude",

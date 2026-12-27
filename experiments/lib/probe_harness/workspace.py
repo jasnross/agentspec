@@ -23,6 +23,9 @@ POLL_INTERVAL_SECONDS = 2
 
 PROGRESS_INTERVAL_SECONDS = 10
 
+PORT_POLL_SECONDS = 0.1
+PORT_POLLS = 50
+
 # Where a committed sample spells the operator's home directory and the workspace root,
 # wherever they are on the machine that took the capture.
 SAMPLE_HOME = "/home/probe"
@@ -151,6 +154,19 @@ def wait_for_capture(ws: Path, matches: Callable[[], bool], timeout: int) -> boo
     # One final check past the deadline: a capture that landed during the last sleep is a
     # match, not a timeout.
     return matches()
+
+
+def wait_for_port(port_file: Path) -> str:
+    """The port a stub server printed on the first line of <port_file>, its redirected stdout.
+
+    Polls `PORT_POLLS` times, `PORT_POLL_SECONDS` apart; empty when none was printed by then.
+    """
+    for _ in range(PORT_POLLS):
+        lines = port_file.read_text(encoding="utf-8").splitlines()
+        if lines and lines[0]:
+            return lines[0]
+        time.sleep(PORT_POLL_SECONDS)
+    return ""
 
 
 def prompt_selection(options: Sequence[Option], question: str) -> str:

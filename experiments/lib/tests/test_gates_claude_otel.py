@@ -531,6 +531,60 @@ def test_gate_model_ignores_an_ungoverned_request_on_a_different_model(tmp_path:
     claude_otel.model(arms, MARKER, "pinned-model")
 
 
+def test_gate_model_with_a_marker_in_messages_reads_a_follow_up_without_the_marker() -> None:
+    follow_up = {**ungoverned("low"), "model": "other-model"}
+    arms = arms_from_view(
+        {"a": [governed_in_messages("low")], "b": [governed_in_messages("low"), follow_up]}
+    )
+
+    with pytest.raises(GateFailure) as exc:
+        claude_otel.model(arms, MARKER, "pinned-model", MarkerField.MESSAGES)
+    assert "arm b: other-model" in failure_output(exc)
+    assert "arm a" not in failure_output(exc)
+
+
+def test_gate_model_with_a_marker_in_messages_skips_a_title_sidecar_repeating_it() -> None:
+    sidecar = claude_request(
+        model="sidecar-model", messages=[{"role": "user", "content": MARKER}], output_config={}
+    )
+    arms = arms_from_view({"a": [governed_in_messages("low"), sidecar]})
+
+    claude_otel.model(arms, MARKER, "pinned-model", MarkerField.MESSAGES)
+
+
+def test_gate_model_with_a_marker_in_messages_refuses_an_arm_it_cannot_read() -> None:
+    no_effort = claude_request(messages=[{"role": "user", "content": MARKER}])
+    arms = arms_from_view({"a": [governed_in_messages("low")], "b": [no_effort]})
+
+    with pytest.raises(GateFailure) as exc:
+        claude_otel.model(arms, MARKER, "pinned-model", MarkerField.MESSAGES)
+    assert "no request in b declares an effort" in failure_output(exc)
+
+
+def test_gate_hook_ran_passes_when_every_arm_s_hook_left_its_input(tmp_path: Path) -> None:
+    arms = arms_from_view({"a": [ungoverned("low")], "b": [ungoverned("low")]})
+    for arm in arms:
+        (tmp_path / arm).mkdir()
+        (tmp_path / arm / "hooks.jsonl").write_text('{"hook_event_name":"Stop"}', encoding="utf-8")
+
+    claude_otel.hook_ran(arms, tmp_path)
+
+
+@pytest.mark.parametrize("left", [None, "", "\n"], ids=["no-file", "empty", "blank"])
+def test_gate_hook_ran_fails_naming_each_arm_whose_hook_left_nothing(
+    tmp_path: Path, left: str | None
+) -> None:
+    arms = arms_from_view({"a": [ungoverned("low")], "b": [ungoverned("low")]})
+    for arm, text in (("a", "{}"), ("b", left)):
+        (tmp_path / arm).mkdir()
+        if text is not None:
+            (tmp_path / arm / "hooks.jsonl").write_text(text, encoding="utf-8")
+
+    with pytest.raises(GateFailure) as exc:
+        claude_otel.hook_ran(arms, tmp_path)
+    assert "no hook left its input in b, so" in failure_output(exc)
+
+
 def test_gate_mcp_connected_passes_when_every_arm_s_main_thread_lists_the_tools_deferred_or_direct(
     tmp_path: Path,
 ) -> None:

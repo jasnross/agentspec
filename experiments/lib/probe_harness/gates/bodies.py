@@ -52,8 +52,8 @@ def claude_arms(
     """Each arm's sink values as models, refusing the run on a body that does not fit."""
     return {
         name: ArmCapture(
-            requests=_validated(ClaudeRequest, _labelled(values.requests), name),
-            responses=_validated(ClaudeResponse, _labelled(values.responses), name),
+            requests=validated(ClaudeRequest, _labelled(values.requests), name),
+            responses=validated(ClaudeResponse, _labelled(values.responses), name),
         )
         for name, values in sinks.items()
     }
@@ -63,7 +63,7 @@ def opencode_arms(sinks: Mapping[str, SinkValues]) -> dict[str, ArmCapture[OpenC
     """Each arm's sink values as models, refusing the run on a body that does not fit."""
     return {
         name: ArmCapture(
-            requests=_validated(OpenCodeRequest, _labelled(values.requests), name), responses=()
+            requests=validated(OpenCodeRequest, _labelled(values.requests), name), responses=()
         )
         for name, values in sinks.items()
     }
@@ -83,8 +83,8 @@ def claude_sample_arms(
     arms = _sample_arms(document, label, arm_names, ("requests", "responses"))
     return {
         name: ArmCapture(
-            requests=_validated(ClaudeRequest, _elements(label, name, "requests", arm), name),
-            responses=_validated(ClaudeResponse, _elements(label, name, "responses", arm), name),
+            requests=validated(ClaudeRequest, _elements(label, name, "requests", arm), name),
+            responses=validated(ClaudeResponse, _elements(label, name, "responses", arm), name),
         )
         for name, arm in arms.items()
     }
@@ -97,11 +97,31 @@ def opencode_sample_arms(
     arms = _sample_arms(document, label, arm_names, ("requests",))
     return {
         name: ArmCapture(
-            requests=_validated(OpenCodeRequest, _elements(label, name, "requests", arm), name),
+            requests=validated(OpenCodeRequest, _elements(label, name, "requests", arm), name),
             responses=(),
         )
         for name, arm in arms.items()
     }
+
+
+def validated[M: BaseModel](
+    model: type[M], entries: Sequence[tuple[str, JsonValue]], arm: str
+) -> tuple[M, ...]:
+    """Each labelled value as <model>, refusing at the first body that does not fit."""
+    found: list[M] = []
+    for label, value in entries:
+        try:
+            found.append(model.model_validate(value))
+        except ValidationError as e:
+            error = e.errors()[0]
+            where = field_path(error["loc"])
+            # An empty path is the body itself, which is not an object.
+            problem = f"{where}: {error['msg']}" if where else "the body is not a JSON object"
+            raise GateFailure(
+                f"arm {arm}: {label}: {problem}",
+                "the gates cannot read this body, so the run describes nothing. No record written.",
+            ) from None
+    return tuple(found)
 
 
 def governed(request: ClaudeRequest, field: MarkerField, marker: str) -> bool:
@@ -215,23 +235,3 @@ def _elements(
     if not isinstance(values, list):
         raise GateFailure(f"{label}: {arm}.{key} must be a list")
     return [(f"{label} {arm}.{key}[{i}]", value) for i, value in enumerate(values)]
-
-
-def _validated[M: BaseModel](
-    model: type[M], entries: Sequence[tuple[str, JsonValue]], arm: str
-) -> tuple[M, ...]:
-    """Each labelled value as <model>, refusing at the first body that does not fit."""
-    validated: list[M] = []
-    for label, value in entries:
-        try:
-            validated.append(model.model_validate(value))
-        except ValidationError as e:
-            error = e.errors()[0]
-            where = field_path(error["loc"])
-            # An empty path is the body itself, which is not an object.
-            problem = f"{where}: {error['msg']}" if where else "the body is not a JSON object"
-            raise GateFailure(
-                f"arm {arm}: {label}: {problem}",
-                "the gates cannot read this body, so the run describes nothing. No record written.",
-            ) from None
-    return tuple(validated)

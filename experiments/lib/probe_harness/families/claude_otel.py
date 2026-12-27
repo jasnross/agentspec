@@ -19,7 +19,8 @@ arm whose canary is missing, whose requests carry its token, or whose requests n
 server the arm did not arrange.
 
 Workspace layout, per arm: `<ws>/<arm>/{CLAUDE.md, project, sink, stdout, stderr,
-mcp.json | fxp/, fx.stamp}`, plus `<ws>/view.json`.
+mcp.json | fxp/, fx.stamp}`, plus `<ws>/view.json`, and `<ws>/<arm>/hooks.jsonl`, which the
+fixture's own hook writes, for a definition with the `HookRan` gate.
 
 Judging is `parse`, which reads every arm's sink into models, then the gates, the custom
 checks and the definition's judge function, then the outcome. The expressions see the arms
@@ -103,7 +104,8 @@ class Control:
 
 @dataclass(frozen=True)
 class Model:
-    """Gate 5: every governed request ran on the definition's model."""
+    """Gate 5: every governed request ran on the definition's model; with the marker in
+    `messages[]`, every request declaring an effort."""
 
 
 @dataclass(frozen=True)
@@ -144,6 +146,11 @@ class ToolAnswered:
     tool: str
 
 
+@dataclass(frozen=True)
+class HookRan:
+    """Gate 11: every arm's fixture hook left its input in `<arm>/hooks.jsonl`."""
+
+
 type ClaudeGate = (
     Control
     | Model
@@ -152,6 +159,7 @@ type ClaudeGate = (
     | DelegationBackground
     | DelegationFork
     | ToolAnswered
+    | HookRan
 )
 
 # (the variant's fixture directory, arm directory, arm), run after the arm's server is set up.
@@ -299,7 +307,7 @@ def _check(gate: ClaudeGate, arms: ClaudeArms, ws: Path, probe: ClaudeOtelProbe)
         case Control():
             gates.control(arms, probe.marker, probe.marker_field)
         case Model():
-            gates.model(arms, probe.marker, probe.model)
+            gates.model(arms, probe.marker, probe.model, probe.marker_field)
         case DeferredMcp(arm=arm, tools=tools):
             gates.deferred_mcp(arms, probe.marker, arm, tools)
         case McpConnected(tools=tools):
@@ -310,6 +318,8 @@ def _check(gate: ClaudeGate, arms: ClaudeArms, ws: Path, probe: ClaudeOtelProbe)
             gates.delegation_fork(arms, ws, arm)
         case ToolAnswered(arm=arm, tool=tool):
             gates.tool_answered(arms, ws, arm, tool)
+        case HookRan():
+            gates.hook_ran(arms, ws)
         case _:
             assert_never(gate)
 

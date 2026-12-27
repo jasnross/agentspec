@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "provider": "claude",
+  "driver": "billed",
+  "depth": null,
+  "question": "Against the real API, does Claude Code treat hook answers as it does against the probe harness's stand-in?",
+  "version_source": {
+    "kind": "command",
+    "command": "claude --version"
+  },
+  "assertion": {
+    "expected": {
+      "user_prompt_submit-permission": {
+        "context": true,
+        "reason": false
+      },
+      "stop-permission": {
+        "context": true,
+        "reason": false
+      },
+      "post_tool_use-permission": {
+        "context": true,
+        "reason": false
+      },
+      "stop-block": {
+        "context": true,
+        "reason": true
+      },
+      "post_tool_use-block": {
+        "context": true,
+        "reason": true
+      }
+    }
+  }
+}

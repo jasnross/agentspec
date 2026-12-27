@@ -1,0 +1,1454 @@
+{
+  "origin": "capture",
+  "input": {
+    "plain": {
+      "hooks": [
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "hook_event_name": "",
+          "source": "startup"
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "e2ef4e9a-b4b6-4007-aad4-2b8854075e24",
+          "permission_mode": "",
+          "hook_event_name": "",
+          "prompt": ""
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "e2ef4e9a-b4b6-4007-aad4-2b8854075e24",
+          "permission_mode": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "e2ef4e9a-b4b6-4007-aad4-2b8854075e24",
+          "hook_event_name": "",
+          "reason": ""
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "hook_event_name": "",
+          "source": "",
+          "seconds_since_last_response": 1,
+          "context_tokens": 2,
+          "prompt_cache_likely_expired": false,
+          "estimated_cache_write_usd": 0
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "b5f893b2-cc76-4099-bccd-be7a248095e9",
+          "hook_event_name": "PreCompact",
+          "trigger": "",
+          "custom_instructions": null
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "b5f893b2-cc76-4099-bccd-be7a248095e9",
+          "permission_mode": "",
+          "agent_id": "",
+          "agent_type": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "agent_transcript_path": "",
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "b5f893b2-cc76-4099-bccd-be7a248095e9",
+          "hook_event_name": "",
+          "source": "",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "session_id": "b2ea049a-782a-4a12-a27d-5cc765028d87",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/plain/home/project",
+          "prompt_id": "b5f893b2-cc76-4099-bccd-be7a248095e9",
+          "hook_event_name": "",
+          "reason": ""
+        }
+      ],
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n",
+              "output_config": {
+                "effort": "medium"
+              }
+            },
+            {
+              "role": "",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "cache_control": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nAdditional Instructions:\nPROBE-CONTEXT\n"
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "output_config": {
+            "effort": "medium"
+          },
+          "stream": true
+        }
+      ],
+      "failed": []
+    },
+    "empty-object": {
+      "hooks": [
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "hook_event_name": "",
+          "source": "startup"
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "07e80c09-994e-467c-b465-b52765becf77",
+          "permission_mode": "",
+          "hook_event_name": "",
+          "prompt": ""
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "07e80c09-994e-467c-b465-b52765becf77",
+          "permission_mode": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "07e80c09-994e-467c-b465-b52765becf77",
+          "hook_event_name": "",
+          "reason": ""
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "hook_event_name": "",
+          "source": "",
+          "seconds_since_last_response": 1,
+          "context_tokens": 2,
+          "prompt_cache_likely_expired": false,
+          "estimated_cache_write_usd": 0
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "5dfa323d-a164-4577-8f9a-de77057a362b",
+          "hook_event_name": "PreCompact",
+          "trigger": "",
+          "custom_instructions": null
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "5dfa323d-a164-4577-8f9a-de77057a362b",
+          "permission_mode": "",
+          "agent_id": "",
+          "agent_type": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "agent_transcript_path": "",
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "5dfa323d-a164-4577-8f9a-de77057a362b",
+          "hook_event_name": "",
+          "source": "",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "session_id": "87fe3304-da03-4411-aec5-d6fdf9437366",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/empty-object/home/project",
+          "prompt_id": "5dfa323d-a164-4577-8f9a-de77057a362b",
+          "hook_event_name": "",
+          "reason": ""
+        }
+      ],
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n",
+              "output_config": {
+                "effort": "medium"
+              }
+            },
+            {
+              "role": "",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "cache_control": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nAdditional Instructions:\n{}\n"
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "output_config": {
+            "effort": "medium"
+          },
+          "stream": true
+        }
+      ],
+      "failed": []
+    },
+    "braced": {
+      "hooks": [
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "hook_event_name": "",
+          "source": "startup"
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "6bfa752f-26cc-40b4-9d74-b48523259bde",
+          "permission_mode": "",
+          "hook_event_name": "",
+          "prompt": ""
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "6bfa752f-26cc-40b4-9d74-b48523259bde",
+          "permission_mode": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "6bfa752f-26cc-40b4-9d74-b48523259bde",
+          "hook_event_name": "",
+          "reason": ""
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "hook_event_name": "",
+          "source": "",
+          "seconds_since_last_response": 1,
+          "context_tokens": 2,
+          "prompt_cache_likely_expired": false,
+          "estimated_cache_write_usd": 0
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "ccccecb3-17b2-47bf-9ce7-3d98a1f4e2b3",
+          "hook_event_name": "PreCompact",
+          "trigger": "",
+          "custom_instructions": null
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "ccccecb3-17b2-47bf-9ce7-3d98a1f4e2b3",
+          "permission_mode": "",
+          "agent_id": "",
+          "agent_type": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "agent_transcript_path": "",
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "ccccecb3-17b2-47bf-9ce7-3d98a1f4e2b3",
+          "hook_event_name": "",
+          "source": "",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "session_id": "89741db6-0f8f-4ac5-96c6-afb98cc56c3a",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced/home/project",
+          "prompt_id": "ccccecb3-17b2-47bf-9ce7-3d98a1f4e2b3",
+          "hook_event_name": "",
+          "reason": ""
+        }
+      ],
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n",
+              "output_config": {
+                "effort": "medium"
+              }
+            },
+            {
+              "role": "",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "cache_control": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "output_config": {
+            "effort": "medium"
+          },
+          "stream": true
+        }
+      ],
+      "failed": ["PreCompact"]
+    },
+    "braced-after-line": {
+      "hooks": [
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "hook_event_name": "",
+          "source": "startup"
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "28085ed4-ad56-4164-9539-7a63c1269267",
+          "permission_mode": "",
+          "hook_event_name": "",
+          "prompt": ""
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "28085ed4-ad56-4164-9539-7a63c1269267",
+          "permission_mode": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "28085ed4-ad56-4164-9539-7a63c1269267",
+          "hook_event_name": "",
+          "reason": ""
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "hook_event_name": "",
+          "source": "",
+          "seconds_since_last_response": 1,
+          "context_tokens": 2,
+          "prompt_cache_likely_expired": false,
+          "estimated_cache_write_usd": 0
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "3c5edb84-d902-4aa9-86c5-64af1def95a7",
+          "hook_event_name": "PreCompact",
+          "trigger": "",
+          "custom_instructions": null
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "3c5edb84-d902-4aa9-86c5-64af1def95a7",
+          "permission_mode": "",
+          "agent_id": "",
+          "agent_type": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "agent_transcript_path": "",
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "3c5edb84-d902-4aa9-86c5-64af1def95a7",
+          "hook_event_name": "",
+          "source": "",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "session_id": "738f61bc-1785-42d5-87b5-d48ff25c72df",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/braced-after-line/home/project",
+          "prompt_id": "3c5edb84-d902-4aa9-86c5-64af1def95a7",
+          "hook_event_name": "",
+          "reason": ""
+        }
+      ],
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n",
+              "output_config": {
+                "effort": "medium"
+              }
+            },
+            {
+              "role": "",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "cache_control": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nAdditional Instructions:\nContext from a hook:\n{ PROBE-CONTEXT }\n"
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "output_config": {
+            "effort": "medium"
+          },
+          "stream": true
+        }
+      ],
+      "failed": []
+    },
+    "silent": {
+      "hooks": [
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "hook_event_name": "",
+          "source": "startup"
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "7688f4af-4166-4a26-a815-10a44cdfebc5",
+          "permission_mode": "",
+          "hook_event_name": "",
+          "prompt": ""
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "7688f4af-4166-4a26-a815-10a44cdfebc5",
+          "permission_mode": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "7688f4af-4166-4a26-a815-10a44cdfebc5",
+          "hook_event_name": "",
+          "reason": ""
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "hook_event_name": "",
+          "source": "",
+          "seconds_since_last_response": 1,
+          "context_tokens": 2,
+          "prompt_cache_likely_expired": false,
+          "estimated_cache_write_usd": 0
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "341cbc20-6b2a-4621-97d9-d13f85fcd383",
+          "hook_event_name": "PreCompact",
+          "trigger": "",
+          "custom_instructions": null
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "341cbc20-6b2a-4621-97d9-d13f85fcd383",
+          "permission_mode": "",
+          "agent_id": "",
+          "agent_type": "",
+          "effort": {},
+          "model": "claude-sonnet-5-5",
+          "context_window": {},
+          "hook_event_name": "",
+          "stop_hook_active": false,
+          "agent_transcript_path": "",
+          "last_assistant_message": "",
+          "background_tasks": [],
+          "session_crons": []
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "341cbc20-6b2a-4621-97d9-d13f85fcd383",
+          "hook_event_name": "",
+          "source": "",
+          "model": "claude-sonnet-5-5"
+        },
+        {
+          "session_id": "53da8719-df43-4e8f-bd8e-783f5ac2a42d",
+          "transcript_path": "",
+          "cwd": "/home/probe/.local/state/agentspec/probe-workspaces/claude-pre-compact-text/2026-12-26T224118-assertion/silent/home/project",
+          "prompt_id": "341cbc20-6b2a-4621-97d9-d13f85fcd383",
+          "hook_event_name": "",
+          "reason": ""
+        }
+      ],
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n",
+              "output_config": {
+                "effort": "medium"
+              }
+            },
+            {
+              "role": "",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "",
+                  "cache_control": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": ""
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              }
+            }
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "output_config": {
+            "effort": "medium"
+          },
+          "stream": true
+        }
+      ],
+      "failed": []
+    }
+  },
+  "results": {
+    "assertion": {
+      "plain": "PROBE-CONTEXT",
+      "empty-object": "{}",
+      "braced": null,
+      "braced-after-line": "Context from a hook:\n{ PROBE-CONTEXT }",
+      "silent": null
+    }
+  }
+}

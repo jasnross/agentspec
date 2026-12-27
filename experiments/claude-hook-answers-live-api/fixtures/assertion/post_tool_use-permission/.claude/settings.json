@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat >>\"$CLAUDE_PROJECT_DIR/../hooks.jsonl\" && cat \"$CLAUDE_PROJECT_DIR/../answer.json\""
+          }
+        ]
+      }
+    ]
+  }
+}

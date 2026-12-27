@@ -1,0 +1,104 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

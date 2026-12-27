@@ -17,6 +17,7 @@ import probe_harness.models
 from probe_harness.arms import ArmCapture
 from probe_harness.contract import parse_sample_file
 from probe_harness.families import load_package, parse_sample
+from probe_harness.families.claude_fake import FakeCapture
 from probe_harness.families.claude_init import InitCapture
 from probe_harness.models.raw import ExpectedAbsent, ProviderModel
 from probe_harness.samples import sample_paths
@@ -90,6 +91,9 @@ def _walk(value: object) -> Iterator[ProviderModel]:
         case InitCapture():
             yield from _walk(value.init)
             yield from _walk(value.result)
+        case FakeCapture():
+            yield from _walk(value.hooks)
+            yield from _walk(value.requests)
         case tuple() | list():
             for item in value:
                 yield from _walk(item)

@@ -1,10 +1,11 @@
-"""The ten gates of the billed Claude probes, over each arm's typed bodies.
+"""The eleven gates of the billed Claude probes, over each arm's typed bodies.
 
 A gate reads each arm's `ArmCapture`, validated once per arm by the family's parse step, so a
 body that does not fit its model has already refused the run before any gate runs. Gates 1
 (request files) and 2 (`marker`) and the isolation gate, gate 7 (`isolated`), run on every
 probe; a definition opts into the rest: 3 `control`, 4 `deferred_mcp`, 5 `model`, 6
-`mcp_connected`, 8 `delegation_background`, 9 `tool_answered` and 10 `delegation_fork`.
+`mcp_connected`, 8 `delegation_background`, 9 `tool_answered`, 10 `delegation_fork` and
+11 `hook_ran`.
 
 No gate names an effort level: the effort packages' assertion is relational, comparing
 each arm against the run's ungoverned main-thread requests.
@@ -166,24 +167,32 @@ def deferred_mcp(arms: Arms, marker: str, arm: str, tools: Sequence[str]) -> Non
     raise GateFailure(*lines)
 
 
-def model(arms: Arms, marker: str, model: str) -> None:
-    """Gate 5: every governed request, in every arm, ran on the pinned model.
+def model(arms: Arms, marker: str, model: str, field: MarkerField = MarkerField.SYSTEM) -> None:
+    """Gate 5: the requests that measure the fixture, in every arm, ran on the pinned model.
 
     The subagent's model decides whether tool search is on, and a main thread passing a
     `model` parameter would move the subagent off the pinned one.
+
+    Pass the same field as to gate 2. Under `SYSTEM` the gate reads the governed requests, and
+    under `MESSAGES` every request declaring an effort: a follow-up turn there carries what the
+    fixture did but not the marker. The title-generation sidecar, which runs on another model by
+    design, may repeat the marked prompt but declares no effort. An arm left with nothing to read
+    is refused under `MESSAGES`, so the gate cannot pass unread.
     """
-    wrong = [
-        (name, r.model)
-        for name in arms
-        for r in governed_requests(_requests(arms, name), marker)
-        if r.model != model
-    ]
+    read = {name: _model_requests(_requests(arms, name), marker, field) for name in arms}
+    unread = [name for name, requests in read.items() if not requests]
+    if field is MarkerField.MESSAGES and unread:
+        raise GateFailure(
+            f"no request in {', '.join(unread)} declares an effort, so the model it ran on "
+            "cannot be read. No record written."
+        )
+    wrong = [(name, r.model) for name in read for r in read[name] if r.model != model]
     if not wrong:
         return
     raise GateFailure(
-        f"a governed request ran on a model other than {model}:",
+        f"a request ran on a model other than {model}:",
         *(f"  arm {name}: {to_text(found)}" for name, found in wrong),
-        "tool search depends on the subagent's model, so this run cannot be read. "
+        "what Claude Code does can depend on the model, so this run cannot be read. "
         "No record written.",
     )
 
@@ -341,6 +350,20 @@ def delegation_fork(arms: Arms, ws: Path, arm: str) -> None:
     )
 
 
+def hook_ran(arms: Arms, ws: Path) -> None:
+    """Gate 11: every arm's hook left its input in `<arm>/hooks.jsonl`.
+
+    The arm's fixture hook writes the file itself. Without this, a hook that never ran reads
+    as an answer Claude Code ignored.
+    """
+    silent = [name for name in arms if not _holds_text(ws / name / "hooks.jsonl")]
+    if silent:
+        raise GateFailure(
+            f"no hook left its input in {', '.join(silent)}, so nothing shows that one ran.",
+            APPARATUS_FAILURE,
+        )
+
+
 def call_outcome(arm: _Capture, tool: str, reply: str) -> JsonValue:
     """How the arm's calls to <tool> ended, from the results answering them.
 
@@ -434,9 +457,27 @@ def _json_file(path: Path) -> JsonValue:
         return None
 
 
+def _holds_text(path: Path) -> bool:
+    try:
+        return bool(path.read_text(encoding="utf-8").strip())
+    except OSError:
+        return False
+
+
 def _requests(arms: Arms, arm: str) -> tuple[ClaudeRequest, ...]:
     bodies = arms.get(arm)
     return bodies.requests if bodies is not None else ()
+
+
+def _model_requests(
+    requests: Sequence[ClaudeRequest], marker: str, field: MarkerField
+) -> list[ClaudeRequest]:
+    """The requests gate 5 reads; see `model`."""
+    match field:
+        case MarkerField.SYSTEM:
+            return governed_requests(requests, marker)
+        case MarkerField.MESSAGES:
+            return [r for r in requests if r.output_config.effort is not MISSING]
 
 
 def _main_thread(arm: _Capture, marker: str) -> list[ClaudeRequest]:

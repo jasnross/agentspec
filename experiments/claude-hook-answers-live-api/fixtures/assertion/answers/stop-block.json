@@ -1,0 +1,8 @@
+{
+  "decision": "block",
+  "reason": "Blocked by the probe.\nPROBE-REASON\nEnd of reason.",
+  "hookSpecificOutput": {
+    "hookEventName": "Stop",
+    "additionalContext": "Context from the probe.\nPROBE-CONTEXT\nEnd of context."
+  }
+}

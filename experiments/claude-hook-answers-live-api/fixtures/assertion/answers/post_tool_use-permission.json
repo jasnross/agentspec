@@ -1,0 +1,8 @@
+{
+  "hookSpecificOutput": {
+    "hookEventName": "PostToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Blocked by the probe.\nPROBE-REASON\nEnd of reason.",
+    "additionalContext": "Context from the probe.\nPROBE-CONTEXT\nEnd of context."
+  }
+}

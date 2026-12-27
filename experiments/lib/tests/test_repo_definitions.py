@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from probe_harness.families import DEFINITION_TYPES
+from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe
 from probe_harness.families.manual import ManualProbe
@@ -32,6 +33,13 @@ DEBUG_PACKAGES = {
     "opencode-skill-frontmatter-discard",
 }
 
+CLAUDE_FAKE_PACKAGES = {
+    "claude-hook-added-context",
+    "claude-hook-deny-forms",
+    "claude-pre-compact-text",
+    "claude-stop-hook-active",
+}
+
 
 def _packages() -> list[Path]:
     return sorted(manifest.parent for manifest in EXPERIMENTS_DIR.glob("*/probe.json"))
@@ -46,12 +54,12 @@ def _expected_family(package: Path) -> type:
     if driver == "billed":
         return ClaudeOtelProbe
     if manifest["provider"] == "claude":
-        return ClaudeInitProbe
+        return ClaudeFakeProbe if package.name in CLAUDE_FAKE_PACKAGES else ClaudeInitProbe
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_thirty_one_packages() -> None:
-    assert len(_packages()) == 31
+def test_the_tree_holds_all_thirty_six_packages() -> None:
+    assert len(_packages()) == 36
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)

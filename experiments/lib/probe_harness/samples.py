@@ -48,6 +48,7 @@ from probe_harness.families.base import (
     observe,
     run_wait_for,
 )
+from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, expression_input
 from probe_harness.families.manual import ManualProbe, Unparsed, Unrecognized, recognized
@@ -359,6 +360,15 @@ def document(
                 arm: {"init": transform(capture.init), "result": transform(capture.result)}
                 for arm, capture in value.items()
             }
+        case ClaudeFakeProbe():
+            return {
+                arm: {
+                    "hooks": [transform(h) for h in capture.hooks],
+                    "requests": [transform(r) for r in capture.requests],
+                    "failed": list(capture.failed),
+                }
+                for arm, capture in value.items()
+            }
         case OpenCodeDebugProbe():
             return transform(value)
         case ManualProbe():
@@ -567,7 +577,13 @@ def _expression_input(definition: ProbeDefinition, value: Any) -> Any:
             return expression_input(value, definition)
         case ManualProbe():
             return recognized(value)
-        case OpenCodeFakeProbe() | OpenCodeDebugProbe() | ClaudeInitProbe() | CustomProbe():
+        case (
+            OpenCodeFakeProbe()
+            | OpenCodeDebugProbe()
+            | ClaudeInitProbe()
+            | ClaudeFakeProbe()
+            | CustomProbe()
+        ):
             return value
         case _:
             assert_never(definition)
@@ -1142,6 +1158,10 @@ def _format_keys(definition: ProbeDefinition) -> tuple[frozenset[str], frozenset
             return frozenset(a.name for a in definition.arms), frozenset({"requests", "responses"})
         case ClaudeInitProbe():
             return frozenset(a.name for a in definition.arms), frozenset({"init", "result"})
+        case ClaudeFakeProbe():
+            return frozenset(a.name for a in definition.arms), frozenset(
+                {"hooks", "requests", "failed"}
+            )
         case OpenCodeFakeProbe():
             return frozenset(a.name for a in definition.arms), frozenset({"requests"})
         case OpenCodeDebugProbe() | ManualProbe() | CustomProbe():

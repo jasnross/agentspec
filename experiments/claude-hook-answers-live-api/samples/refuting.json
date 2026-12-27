@@ -1,0 +1,1612 @@
+{
+  "origin": "edited",
+  "note": "confirming.json with a PROBE-REASON line added to the stop-permission arm's request, as if Claude Code acted on permissionDecision: deny on Stop.",
+  "authored": ["PROBE-REASON"],
+  "input": {
+    "user_prompt_submit-permission": {
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n\n\nPROBE-CONTEXT\n",
+                  "cache_control": {}
+                }
+              ],
+              "output_config": {
+                "effort": "low"
+              }
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "type": "",
+              "name": "advisor",
+              "model": "",
+              "defer_loading": true
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "thread": {},
+          "diagnostics": {},
+          "stream": true
+        }
+      ],
+      "responses": [
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        }
+      ]
+    },
+    "stop-permission": {
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "PROBE-CONTEXT\nPROBE-REASON",
+                  "cache_control": {}
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "diagnostics": {},
+          "previous_message_id": "",
+          "stream": true
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n\n",
+                  "cache_control": {}
+                }
+              ],
+              "output_config": {
+                "effort": "low"
+              }
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "type": "",
+              "name": "advisor",
+              "model": "",
+              "defer_loading": true
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "thread": {},
+          "diagnostics": {},
+          "stream": true
+        }
+      ],
+      "responses": [
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": {},
+          "context_management": null
+        }
+      ]
+    },
+    "post_tool_use-permission": {
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "tool_use_id": "toolu_018p47xR66s29VfXbEptvHw7",
+                  "type": "tool_result",
+                  "content": "",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "PROBE-CONTEXT\n",
+                  "cache_control": {}
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "diagnostics": {},
+          "previous_message_id": "",
+          "stream": true
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n\n",
+                  "cache_control": {}
+                }
+              ],
+              "output_config": {
+                "effort": "low"
+              }
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "type": "",
+              "name": "advisor",
+              "model": "",
+              "defer_loading": true
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "thread": {},
+          "diagnostics": {},
+          "stream": true
+        }
+      ],
+      "responses": [
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_018p47xR66s29VfXbEptvHw7",
+              "name": "Bash",
+              "input": {},
+              "caller": {}
+            }
+          ],
+          "container": null,
+          "stop_reason": "tool_use",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        }
+      ]
+    },
+    "stop-block": {
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": "PROBE-REASON"
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "PROBE-REASON\n\nPROBE-CONTEXT",
+                  "cache_control": {}
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "diagnostics": {},
+          "previous_message_id": "",
+          "stream": true
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n\n",
+                  "cache_control": {}
+                }
+              ],
+              "output_config": {
+                "effort": "low"
+              }
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "type": "",
+              "name": "advisor",
+              "model": "",
+              "defer_loading": true
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "thread": {},
+          "diagnostics": {},
+          "stream": true
+        }
+      ],
+      "responses": [
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "",
+              "signature": ""
+            },
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": {},
+          "context_management": null
+        }
+      ]
+    },
+    "post_tool_use-block": {
+      "requests": [
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "tool_use_id": "toolu_01XcgGWMrzJhLoorABY6GZBQ",
+                  "type": "tool_result",
+                  "content": "",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "PROBE-REASON\n\nPROBE-CONTEXT\n",
+                  "cache_control": {}
+                }
+              ]
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "diagnostics": {},
+          "previous_message_id": "",
+          "stream": true
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                },
+                {
+                  "type": "text",
+                  "text": ""
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calling them:\n\n\n\n\n\n",
+                  "cache_control": {}
+                }
+              ],
+              "output_config": {
+                "effort": "low"
+              }
+            }
+          ],
+          "system": [
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            },
+            {
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "name": "Agent",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["description", "prompt"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Bash",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["command"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Edit",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "", ""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "Skill",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "ToolSearch",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": [""],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "",
+              "description": "\n\n\n\n  }\n\n",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "name": "DeferredToolPlaceholder",
+              "description": "",
+              "input_schema": {
+                "type": "",
+                "properties": {}
+              },
+              "defer_loading": true
+            },
+            {
+              "name": "Write",
+              "description": "",
+              "input_schema": {
+                "$schema": "",
+                "type": "",
+                "properties": {},
+                "required": ["", "content"],
+                "additionalProperties": false
+              },
+              "eager_input_streaming": true
+            },
+            {
+              "type": "",
+              "name": "advisor",
+              "model": "",
+              "defer_loading": true
+            }
+          ],
+          "betas": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "metadata": {},
+          "max_tokens": 128000,
+          "thinking": {},
+          "context_management": {},
+          "data_flow": {},
+          "output_config": {
+            "effort": "low"
+          },
+          "thread": {},
+          "diagnostics": {},
+          "stream": true
+        }
+      ],
+      "responses": [
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01XcgGWMrzJhLoorABY6GZBQ",
+              "name": "Bash",
+              "input": {},
+              "caller": {}
+            }
+          ],
+          "container": null,
+          "stop_reason": "tool_use",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        },
+        {
+          "model": "claude-sonnet-5-5",
+          "id": "",
+          "type": "",
+          "role": "",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            }
+          ],
+          "container": null,
+          "stop_reason": "",
+          "stop_sequence": null,
+          "stop_details": null,
+          "usage": {},
+          "input_transformations": [],
+          "diagnostics": null,
+          "context_management": null
+        }
+      ]
+    }
+  },
+  "results": {
+    "assertion": {
+      "user_prompt_submit-permission": {
+        "context": true,
+        "reason": false
+      },
+      "stop-permission": {
+        "context": true,
+        "reason": true
+      },
+      "post_tool_use-permission": {
+        "context": true,
+        "reason": false
+      },
+      "stop-block": {
+        "context": true,
+        "reason": true
+      },
+      "post_tool_use-block": {
+        "context": true,
+        "reason": true
+      }
+    }
+  }
+}

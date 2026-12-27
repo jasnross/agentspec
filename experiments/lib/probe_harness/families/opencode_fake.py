@@ -12,7 +12,6 @@ fake.stderr, stdout, stderr, <key>.stamp}`, plus `<ws>/view.json`.
 import shutil
 import subprocess
 import sys
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,16 +41,18 @@ from probe_harness.gates.bodies import OpenCodeArms as OpenCodeArms
 from probe_harness.json_values import JsonValue
 from probe_harness.models.raw import sample_source
 from probe_harness.source import write_source
-from probe_harness.workspace import create_workspace, template_file, workspace_root
+from probe_harness.workspace import (
+    create_workspace,
+    template_file,
+    wait_for_port,
+    workspace_root,
+)
 
 FAMILY_TOOLS = ("opencode",)
 
 STUBS_DIR = Path(__file__).resolve().parents[2] / "stubs"
 FAKE_PROVIDER = STUBS_DIR / "fake_provider.py"
 FX_SERVER = STUBS_DIR / "fx_server.py"
-
-PORT_POLL_SECONDS = 0.1
-PORT_POLLS = 50
 
 
 @dataclass(frozen=True)
@@ -174,7 +175,7 @@ def _run_arm(fixtures: Path, ws: Path, arm: OpenCodeArm, probe: OpenCodeFakeProb
     # The stub is stopped whatever happens to the arm, so an aborted run never leaves a
     # server bound to loopback.
     try:
-        port = _wait_for_port(port_file)
+        port = wait_for_port(port_file)
         if not port:
             raise GateFailure(
                 f"arm {arm.name}: the fake provider printed no port within 5 s; its "
@@ -209,12 +210,3 @@ def _run_arm(fixtures: Path, ws: Path, arm: OpenCodeArm, probe: OpenCodeFakeProb
     finally:
         fake.terminate()
         fake.wait()
-
-
-def _wait_for_port(port_file: Path) -> str:
-    for _ in range(PORT_POLLS):
-        lines = port_file.read_text(encoding="utf-8").splitlines()
-        if lines and lines[0]:
-            return lines[0]
-        time.sleep(PORT_POLL_SECONDS)
-    return ""
