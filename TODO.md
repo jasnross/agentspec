@@ -1,4 +1,4 @@
-<!-- next: 75 -->
+<!-- next: 76 -->
 
 - #1 Consider deriving id from path instead of requiring in frontmatter
    - Currently `id` is a required `String` in all frontmatter structs; missing it causes a parse error at load time
@@ -248,3 +248,9 @@
 - #73 **Probe how Claude Code reports a hook as failed when the hook prints braced text that is not valid JSON.** Low priority.
   - `experiments/claude-pre-compact-text/` shows that a `PreCompact` hook's text is dropped when it starts and ends with a brace and is not valid JSON. On Claude Code 2.1.356 the debug log also says that the hook failed to run (`<event>:manual [<command>] failed to run: Hook output looks like a JSON object but is not valid JSON`), and the package's `confirming.json` sample holds that under `failed`. No assertion checks it, so a version that dropped the text without reporting a failure would still confirm.
   - Decide what the probe should cover: only `PreCompact`, or every event, and whether the user sees the failure or only the debug log does.
+- #75 **Make project-mode stop hooks run in Cursor's Agents Window.** On Cursor 3.36.4, with a folder open only in the Agents Window, the app runs a command from the project's `.cursor/hooks.json` only once the user has approved that exact command, and it can ask only while the agent is working. A command first seen on `stop`, after the agent has finished, is skipped with nothing but a line in the app's log.
+  - agentspec gives each event its own shim, so in project mode a `stop` hook's command appears on no earlier event and is never asked about. This is inferred from `experiments/cursor-stop-several-hooks/` and not yet seen with agentspec's own output. Hooks in the user's own `~/.cursor/hooks.json` need no approval, by the app's code.
+  - Approval is per exact command, so sharing one shim across events is not enough: `hook_command_anchor` (`src/adapters/hook_compile.rs`) also puts the user script, the hook id, and the args in the command.
+  - Likely shape: in project mode, also register each `stop` hook's exact command on `preToolUse`, and have the `stop` shim print `{}` and run no script when the payload's event is another one. The user is then asked while the agent works, even when the project's only hook is on `stop`. The cost is one more process per tool call, and a chat with no tool call before its first stop is still never asked.
+  - Cursor's hooks reference says that project hooks in the Agents Window "Run without a separate trust step", so the approval may be new or about to change. Measure again before building on it.
+  - An editor window with the same folder open runs the hooks itself, so measure with the folder open only in the Agents Window. There `cursor_version` reads `headless`.
