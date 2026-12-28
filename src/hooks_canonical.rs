@@ -57,7 +57,7 @@ pub(crate) const BRACED_CONTEXT_HEADING: &str = "Context from a hook:";
 pub(crate) const CURSOR_FOLLOW_UP_LIMIT: u32 = 5;
 
 /// Version of the canonical hook payload schema emitted by this build.
-pub const SCHEMA_VERSION: &str = "1.2.0";
+pub const SCHEMA_VERSION: &str = "1.3.0";
 
 fn default_schema_version() -> String {
     SCHEMA_VERSION.to_string()
@@ -196,12 +196,12 @@ pub struct CanonicalInput {
     /// The conversation the hook belongs to. For a subagent, that is the
     /// conversation that started it on Cursor, and the main session at any
     /// depth on Claude Code. On Cursor, payloads from shims compiled before
-    /// schema 1.2.0 name the subagent itself on a tool call inside it.
+    /// schema 1.3.0 name the subagent itself on a tool call inside it.
     pub session_id: String,
     /// The subagent the hook runs for, or `None` in the main conversation.
     /// On Cursor, the ID at `subagent_start` differs from the one on the same
     /// subagent's later events, and payloads from shims compiled before schema
-    /// 1.2.0 name the conversation that started the subagent at its start and
+    /// 1.3.0 name the conversation that started the subagent at its start and
     /// stop, and name none on a tool call inside it.
     pub agent_id: Option<String>,
     pub cwd: PathBuf,
@@ -1305,7 +1305,7 @@ mod tests {
     #[test]
     fn canonical_output_skip_serializing_none() {
         // With every Option None, the wire form should be just
-        // `{"schema_version": "1.2.0"}` exactly — proving
+        // `{"schema_version": "1.3.0"}` exactly — proving
         // `serde_with::skip_serializing_none` is honored on every
         // Option field.
         let out = CanonicalOutput {
@@ -1317,7 +1317,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = serde_json::to_string(&out).expect("serialize");
-        assert_eq!(json_str, r#"{"schema_version":"1.2.0"}"#);
+        assert_eq!(json_str, r#"{"schema_version":"1.3.0"}"#);
     }
 
     #[test]

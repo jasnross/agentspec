@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # agentspec-generated shim: cursor pre_compact
-# schema_version: 1.2.0
+# schema_version: 1.3.0
 # DO NOT EDIT — regenerate via `agentspec compile`.
 
 HOOK_ID="${2:-}"
@@ -44,7 +44,7 @@ _alog "$RAW"
 if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
     _detected=cursor
     INPUT_JQ='{
-  schema_version: "1.2.0",
+  schema_version: "1.3.0",
   provider: "cursor",
   event: "pre_compact",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -63,7 +63,7 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
 else
     _detected=claude
     INPUT_JQ='{
-  schema_version: "1.2.0",
+  schema_version: "1.3.0",
   provider: "claude",
   event: "pre_compact",
   hook_id: (if $hook_id == "" then null else $hook_id end),

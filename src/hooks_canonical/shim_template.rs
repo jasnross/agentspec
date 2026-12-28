@@ -741,7 +741,7 @@ mod tests {
     fn shim_banner_names_provider_and_event() {
         let s = shim_script(ProviderName::Claude, HookEvent::PreToolUse);
         assert!(s.contains("agentspec-generated shim: claude pre_tool_use"));
-        assert!(s.contains("schema_version: 1.2.0"));
+        assert!(s.contains("schema_version: 1.3.0"));
     }
 
     #[test]
@@ -1845,7 +1845,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             "user.sh",
             r#"#!/usr/bin/env sh
 cat > /dev/null
-printf '%s' '{"schema_version":"1.2.0","permission_decision":"deny"}'
+printf '%s' '{"schema_version":"1.3.0","permission_decision":"deny"}'
 "#,
         );
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;

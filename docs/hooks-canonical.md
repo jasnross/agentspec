@@ -56,7 +56,7 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 
 | Field | Type | Optional | Source: Claude | Source: Cursor |
 | --- | --- | --- | --- | --- |
-| `schema_version` | `string` | no | literal `"1.2.0"` | literal `"1.2.0"` |
+| `schema_version` | `string` | no | literal `"1.3.0"` | literal `"1.3.0"` |
 | `provider` | `"claude"`/`"cursor"` | no | literal `"claude"` | literal `"cursor"` |
 | `event` | snake_case enum | no | derived from event | derived from event |
 | `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (shim argv[2]) | the invoking `hooks.toml` entry's id (shim argv[2]) |
@@ -436,7 +436,7 @@ v1 supports macOS and Linux only. Windows support is a follow-up (requires a Pow
 
 ## Schema versioning policy
 
-The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.2.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`, and corrected `session_id` and `agent_id` for Cursor subagents. Before it, both named the parent at a subagent's start and stop, while a tool call inside a subagent had the subagent's ID as `session_id` and no `agent_id`.
+The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.3.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`. 1.3.0 corrected `session_id` and `agent_id` for Cursor subagents. Before it, both named the parent at a subagent's start and stop, while a tool call inside a subagent had the subagent's ID as `session_id` and no `agent_id`.
 
 agentspec is pre-1.0, so this schema can still change, whatever its own version number says. We try to keep existing scripts working, but a release can break them when a change needs it. We may also drop support for an older schema version rather than keep the code that supports it.
 
