@@ -1,5 +1,6 @@
 [tools]
 "cargo:cargo-sort-derives" = "latest"
+cargo-deny = "latest"
 jq = "1.8.2"
 just = "latest"
 prettier = "latest"
