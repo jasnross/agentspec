@@ -1,0 +1,704 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "status": "confirmed",
+  "depth": null,
+  "date": "2026-12-28",
+  "tool_version": "3.36.4",
+  "source": {
+    "experiments/cursor-hook-mcp-calls/fixtures/assertion/.cursor/hooks.json": "67974557fa4c1f487156cc393164343cadff5e75",
+    "experiments/cursor-hook-mcp-calls/fixtures/assertion/.cursor/mcp.json": "ee790908ce5a79bab5cce497c9cdcc2ef51e3664",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/dump-hook.sh": "30cfb2769bf627693cb00d200fcfc6f43e4d4149",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home-setup.sh": "aed4e1a54dda86ebafc4f3202e6fd2f6c5018a1e",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/mcp.json": "b053605e10eba3e07f1b672f147ab91a08617b60",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/plugin/.cursor-plugin/plugin.json": "4f1f1f6e16445d97f849d532519f15f185451d02",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/plugin/mcp.json": "cce74b5c111c9c6e1437e623970dabc31af20e50",
+    "experiments/cursor-hook-mcp-calls/probe.json": "7a1c929aa947cdb12be3a592c3ff35832c9d8607",
+    "experiments/cursor-hook-mcp-calls/probe.py": "55b49febc64b3b5d53217baa8e20fabcbfc63e10",
+    "experiments/lib/probe_harness/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "experiments/lib/probe_harness/arms.py": "5d62b5260e67fef7afe826efe950e993f945d08d",
+    "experiments/lib/probe_harness/assertions.py": "4df857efa9296ff86fd3178cf7b47b59ee2b8a46",
+    "experiments/lib/probe_harness/cli.py": "0b4f719700c010b5ca6ecc532aef01582724d54a",
+    "experiments/lib/probe_harness/console.py": "292cfc0d722af6144c6c53e4c806836c26754e28",
+    "experiments/lib/probe_harness/contract.py": "6960f094ca54793fb6459a45a1ddc05793d06ef9",
+    "experiments/lib/probe_harness/families/__init__.py": "6867019e646f000a2a7fe8d6e954e313d659fa54",
+    "experiments/lib/probe_harness/families/base.py": "c9dffeb0ea186b06b8dccfcfa713741788289b8a",
+    "experiments/lib/probe_harness/families/claude_fake.py": "5d52d1ddca30e87c930f6b1c12c0f436bbc99cd0",
+    "experiments/lib/probe_harness/families/claude_init.py": "5022055ccc23c03aa8bbeb76e036adb18079a7e7",
+    "experiments/lib/probe_harness/families/claude_otel.py": "faf92592d24a6ef705b8be0703359d706430e9c5",
+    "experiments/lib/probe_harness/families/manual.py": "c61f280a235165ab735ef3322e862f7208f48803",
+    "experiments/lib/probe_harness/families/opencode_debug.py": "97ce547078a2cdfd8d97c51680fff0e11e18c8a4",
+    "experiments/lib/probe_harness/families/opencode_env.py": "994c0d375cef31c8ab95177f03eaf24a2fad1ad8",
+    "experiments/lib/probe_harness/families/opencode_fake.py": "9faff9cf5d89a797aef7564bb9279cfe8a5e25db",
+    "experiments/lib/probe_harness/gates/__init__.py": "c06d370d6b00190fbc9b6f01038b474ce8f15f3e",
+    "experiments/lib/probe_harness/gates/bodies.py": "deb70f16cc12589925104e6ee74e14b31004bffe",
+    "experiments/lib/probe_harness/gates/claude_otel.py": "aa98931b62a667bf5c963542fa810e28ad25343c",
+    "experiments/lib/probe_harness/gates/opencode.py": "b99a335efb47e3c6f9e4c67d130f637a321e2959",
+    "experiments/lib/probe_harness/json_values.py": "ae333f52edc95cafbe1a494b7d253c99432af26c",
+    "experiments/lib/probe_harness/loader.py": "ff7e35b1bc828dc7e6f0e7f5da5d3031eac40948",
+    "experiments/lib/probe_harness/models/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "experiments/lib/probe_harness/models/claude_hook.py": "d48dfa9ddc3653fccf4701c0fe62803f89248a97",
+    "experiments/lib/probe_harness/models/claude_request.py": "8ea4d912407e457999d15da95bb07ee715ce1b5d",
+    "experiments/lib/probe_harness/models/claude_response.py": "a2e0b1bedb2ed7fab4d14664cab33a5abda84fa8",
+    "experiments/lib/probe_harness/models/claude_stream.py": "96139b10567d845a81d7565d8871fde977455379",
+    "experiments/lib/probe_harness/models/cursor_hook.py": "0107ef87d5482f4ee891e4a096e467d411528145",
+    "experiments/lib/probe_harness/models/opencode_debug.py": "c2faa86325c97d27256e3d68ae6bf40bdcc162d3",
+    "experiments/lib/probe_harness/models/opencode_request.py": "a4220b5dc2cbf847e00f145fd7202aec27351bcc",
+    "experiments/lib/probe_harness/models/raw.py": "c4602cf23a5df7a082f62ff39315241e9bbad027",
+    "experiments/lib/probe_harness/preflight.py": "0e7ad3568fcec11e3afcd27c09386b2c5048aec0",
+    "experiments/lib/probe_harness/provider_text.py": "95a0681191926b167e158a35710f699dc3f6ca2d",
+    "experiments/lib/probe_harness/record.py": "3ef17a53047bcb25bad8b8ccafb13ee80aa6c662",
+    "experiments/lib/probe_harness/run_all.py": "a7f5b30040e7cb95bbd50abd2679f887136bc49f",
+    "experiments/lib/probe_harness/samples.py": "d2f03a1762bad4446d8382e8240eaebd4f54e5e2",
+    "experiments/lib/probe_harness/source.py": "cb4413d5f50cbf82cda3ae18c92c4e54e4ef40a7",
+    "experiments/lib/probe_harness/state.py": "dfbcfbf19251f7394c2700ada92f578abf6b10c8",
+    "experiments/lib/probe_harness/status.py": "afec743b5d8d85299efdd3b257faaf36477abe6d",
+    "experiments/lib/probe_harness/views.py": "90ab779e094ee57871d217b7b26c877433f52008",
+    "experiments/lib/probe_harness/workspace.py": "8fe930fefd4cb722ec4ab97fb61659b6b53ceec8",
+    "experiments/lib/stubs/claude_answer_hook.py": "4f8b87cb495ef980f1f9960aea39debe2b3976a7",
+    "experiments/lib/stubs/cursor-answer-hook.sh": "4cad390c99a157c241416dad6f60f7520df99a99",
+    "experiments/lib/stubs/fake_anthropic.py": "f0e7a5c8e2b21bde785ef717855f290f201e0cc3",
+    "experiments/lib/stubs/fake_provider.py": "16e7fd4defe1722c6573e6111309fa0a9692b897",
+    "experiments/lib/stubs/fx_server.py": "f75a0754a9cbcc9dd6ab2e8c4caa2e287a814703",
+    "experiments/probe": "4ed69ba47b04301b7704c09ec604cb24b22fd6d2",
+    "experiments/pyproject.toml": "fc518382858322fc209a3800d6c91f7be7040ac0",
+    "experiments/uv.lock": "fdb0f62207b726b404c1b577926eac4ea04cc9e8"
+  },
+  "arranged": {
+    "experiments/cursor-hook-mcp-calls/fixtures/assertion/.cursor/hooks.json": "67974557fa4c1f487156cc393164343cadff5e75",
+    "experiments/cursor-hook-mcp-calls/fixtures/assertion/.cursor/mcp.json": "ee790908ce5a79bab5cce497c9cdcc2ef51e3664",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/dump-hook.sh": "30cfb2769bf627693cb00d200fcfc6f43e4d4149",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home-setup.sh": "aed4e1a54dda86ebafc4f3202e6fd2f6c5018a1e",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/mcp.json": "b053605e10eba3e07f1b672f147ab91a08617b60",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/plugin/.cursor-plugin/plugin.json": "4f1f1f6e16445d97f849d532519f15f185451d02",
+    "experiments/cursor-hook-mcp-calls/fixtures/capture/home/plugin/mcp.json": "cce74b5c111c9c6e1437e623970dabc31af20e50",
+    "experiments/cursor-hook-mcp-calls/probe.json": "dcab1a0dbc0885f1f1a8418c3c5d1d784db08415",
+    "experiments/cursor-hook-mcp-calls/probe.py": "12e0aa84910cc89884bd2c8a686af3d83ce97850",
+    "experiments/lib/probe_harness/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "experiments/lib/probe_harness/arms.py": "5d62b5260e67fef7afe826efe950e993f945d08d",
+    "experiments/lib/probe_harness/assertions.py": "4df857efa9296ff86fd3178cf7b47b59ee2b8a46",
+    "experiments/lib/probe_harness/cli.py": "0b4f719700c010b5ca6ecc532aef01582724d54a",
+    "experiments/lib/probe_harness/console.py": "292cfc0d722af6144c6c53e4c806836c26754e28",
+    "experiments/lib/probe_harness/contract.py": "6960f094ca54793fb6459a45a1ddc05793d06ef9",
+    "experiments/lib/probe_harness/families/__init__.py": "4e34de4f03a52dd424cbc58f569afd6519819b39",
+    "experiments/lib/probe_harness/families/base.py": "c9dffeb0ea186b06b8dccfcfa713741788289b8a",
+    "experiments/lib/probe_harness/families/claude_init.py": "5022055ccc23c03aa8bbeb76e036adb18079a7e7",
+    "experiments/lib/probe_harness/families/claude_otel.py": "075d46aaa2c8c98151a55541dd4d3f0f367de52e",
+    "experiments/lib/probe_harness/families/manual.py": "86e7f57bd8f1f9a1262de1961571301bfc4ed9ab",
+    "experiments/lib/probe_harness/families/opencode_debug.py": "97ce547078a2cdfd8d97c51680fff0e11e18c8a4",
+    "experiments/lib/probe_harness/families/opencode_env.py": "994c0d375cef31c8ab95177f03eaf24a2fad1ad8",
+    "experiments/lib/probe_harness/families/opencode_fake.py": "9f0bdb5a00a4c2ceece22031f0b9970cfaef6098",
+    "experiments/lib/probe_harness/gates/__init__.py": "c06d370d6b00190fbc9b6f01038b474ce8f15f3e",
+    "experiments/lib/probe_harness/gates/bodies.py": "f67b5def23e30b1cb19b3170e1d92f1f43dd4d66",
+    "experiments/lib/probe_harness/gates/claude_otel.py": "748901800f117be0ab2804ad0693804e00e7cb89",
+    "experiments/lib/probe_harness/gates/opencode.py": "b99a335efb47e3c6f9e4c67d130f637a321e2959",
+    "experiments/lib/probe_harness/json_values.py": "ae333f52edc95cafbe1a494b7d253c99432af26c",
+    "experiments/lib/probe_harness/loader.py": "ff7e35b1bc828dc7e6f0e7f5da5d3031eac40948",
+    "experiments/lib/probe_harness/models/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "experiments/lib/probe_harness/models/claude_hook.py": "84c08bffc89cb51d7edfc347a3c72adb1fef13fc",
+    "experiments/lib/probe_harness/models/claude_request.py": "8ea4d912407e457999d15da95bb07ee715ce1b5d",
+    "experiments/lib/probe_harness/models/claude_response.py": "a2e0b1bedb2ed7fab4d14664cab33a5abda84fa8",
+    "experiments/lib/probe_harness/models/claude_stream.py": "96139b10567d845a81d7565d8871fde977455379",
+    "experiments/lib/probe_harness/models/cursor_hook.py": "fc5948b36a11b5b705218d23386c128d824d9144",
+    "experiments/lib/probe_harness/models/opencode_debug.py": "c2faa86325c97d27256e3d68ae6bf40bdcc162d3",
+    "experiments/lib/probe_harness/models/opencode_request.py": "a4220b5dc2cbf847e00f145fd7202aec27351bcc",
+    "experiments/lib/probe_harness/models/raw.py": "c4602cf23a5df7a082f62ff39315241e9bbad027",
+    "experiments/lib/probe_harness/preflight.py": "0e7ad3568fcec11e3afcd27c09386b2c5048aec0",
+    "experiments/lib/probe_harness/provider_text.py": "724ead78e4e0fdcd06b8395666e99d132afc4162",
+    "experiments/lib/probe_harness/record.py": "3ef17a53047bcb25bad8b8ccafb13ee80aa6c662",
+    "experiments/lib/probe_harness/run_all.py": "a7f5b30040e7cb95bbd50abd2679f887136bc49f",
+    "experiments/lib/probe_harness/samples.py": "69c10064389d2c28901b9513440ff899bba79a72",
+    "experiments/lib/probe_harness/source.py": "cb4413d5f50cbf82cda3ae18c92c4e54e4ef40a7",
+    "experiments/lib/probe_harness/state.py": "dfbcfbf19251f7394c2700ada92f578abf6b10c8",
+    "experiments/lib/probe_harness/status.py": "afec743b5d8d85299efdd3b257faaf36477abe6d",
+    "experiments/lib/probe_harness/views.py": "90ab779e094ee57871d217b7b26c877433f52008",
+    "experiments/lib/probe_harness/workspace.py": "7b53e31ecccbae2007aaaa9e74ec938e210ae7fc",
+    "experiments/lib/stubs/fake_provider.py": "16e7fd4defe1722c6573e6111309fa0a9692b897",
+    "experiments/lib/stubs/fx_server.py": "f75a0754a9cbcc9dd6ab2e8c4caa2e287a814703",
+    "experiments/probe": "4ed69ba47b04301b7704c09ec604cb24b22fd6d2",
+    "experiments/pyproject.toml": "fc518382858322fc209a3800d6c91f7be7040ac0",
+    "experiments/uv.lock": "fdb0f62207b726b404c1b577926eac4ea04cc9e8"
+  },
+  "assertion": {
+    "expected": {
+      "agents_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUseFailure": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-home": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-more": {
+            "tool": [
+              "MCP:alpha_more"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "server"
+              ]
+            }
+          },
+          "probe-note-one": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-space": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-two": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      },
+      "editor_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUseFailure": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-home": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-more": {
+            "tool": [
+              "MCP:alpha_more"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "server"
+              ]
+            }
+          },
+          "probe-note-one": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-space": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-two": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      }
+    },
+    "observed": {
+      "agents_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUseFailure": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-home": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-more": {
+            "tool": [
+              "MCP:alpha_more"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "server"
+              ]
+            }
+          },
+          "probe-note-one": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-space": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-two": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      },
+      "editor_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUseFailure": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-home": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-more": {
+            "tool": [
+              "MCP:alpha_more"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "server"
+              ]
+            }
+          },
+          "probe-note-one": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-space": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          },
+          "probe-note-two": {
+            "tool": [
+              "MCP:alpha"
+            ],
+            "server": [
+              null
+            ],
+            "fired": {
+              "postToolUse": [
+                "any",
+                "exact",
+                "server"
+              ],
+              "preToolUse": [
+                "any",
+                "exact",
+                "server"
+              ]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      }
+    }
+  }
+}
