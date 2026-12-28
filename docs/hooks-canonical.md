@@ -159,6 +159,13 @@ A script prints the same fields on every event, and the shim writes the form tha
 
 An ignored answer is left out of the provider's output, and the action goes ahead.
 
+`agentspec inspect` reports an ignored answer under `provider limitations`, in one line per event. It looks at each hook that got an entry on the provider, and names the provider in two cases:
+
+- The provider ignores both a deny and added context on that event.
+- The provider ignores one of the two, and another provider the same hook reaches acts on it.
+
+The line says what the provider ignores, not that your script prints it, because agentspec cannot tell what a script intends. `inspect` reports neither an ignored `ask` nor an ignored deny on `session_start`, which no provider acts on. `agentspec validate` reports none of this.
+
 **Print a deny rather than exit with code 2.** The shim passes exit codes through, and Cursor ignores exit code 2 on `stop`, by the app's code. agentspec has not measured this.
 
 **`allow` and `updated_input` have an effect only on `pre_tool_use`,** except that Cursor also gets an `allow` on `subagent_start`. Elsewhere, `allow` means "no objection", and nothing is written for it.
@@ -296,15 +303,17 @@ Cursor has a partial implementation of three canonical output fields. Each row s
 
 | Field | Status | Last measured |
 | --- | --- | --- |
-| **`user_message`** | Does not surface in the Cursor UI. A denial shows a generic message. | Cursor 3.16.17, 2026-08-16 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
-| **`agent_message`** | **Does reach the agent context.** The agent can quote it back and identifies it as the hook's message to it. | Cursor 3.16.17, 2026-08-16 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
-| **`additional_context`** | Required for context injection: plain stdout is not injected, so the JSON envelope is not optional. | Cursor 3.16.17, 2026-08-16 — [`cursor-gate-21-plain-stdout`](../experiments/cursor-gate-21-plain-stdout/) |
+| **`user_message`** on `pre_tool_use` | Does not surface in the Cursor UI. A denial shows a generic message. | Cursor 3.24.12, 2026-10-12 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
+| **`user_message`** on `subagent_start` | Does not surface in the Cursor UI, which shows the subagent as "Stopped with error". The agent gets the message. | Cursor 3.36.4, 2026-12-27 — [`cursor-subagent-deny-output`](../experiments/cursor-subagent-deny-output/) |
+| **`user_message`** on `user_prompt_submit` | **Does surface.** The app shows it when a deny blocks the prompt. | Cursor 3.36.4, 2026-12-27 — [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/) |
+| **`agent_message`** | **Does reach the agent context.** The agent can quote it back and identifies it as the hook's message to it. | Cursor 3.24.12, 2026-10-12 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
+| **`additional_context`** | Required for context injection: plain stdout is not injected, so the JSON envelope is not optional. | Cursor 3.19.19, 2026-10-11 — [`cursor-gate-21-plain-stdout`](../experiments/cursor-gate-21-plain-stdout/) |
 
 The `agent_message` row previously read "does not surface in the agent context," asserted against Cursor 3.2.21. That is **refuted** on 3.16.17: with the probe's capture apparatus placed outside the workspace and the agent's only tool call blocked by the hook under test, the agent still quoted both markers back — so the content reached its context rather than being read off disk. Whether the behavior changed between versions or the original observation was mistaken is not determinable from the records.
 
-`Adapter::fully_implements_canonical_output` remains `false` for Cursor, but now on one ground rather than two: `user_message` still does not render.
+`Adapter::events_hiding_user_message` lists the events where a probe showed that the user does not see `user_message`. For Cursor these are `pre_tool_use` and `subagent_start`.
 
-`agentspec inspect` reports this under `provider limitations` whenever a provider with partial canonical-output routing (today: Cursor) is in the active provider list AND emits at least one hook; `compile --verbose` and `sync --verbose` print it inline. It does not appear on a default `compile` or `sync` run, because it is a standing property of the provider rather than news about a particular run. The line is generic on Cursor version — version-specific status is tracked here.
+`agentspec inspect` reports this under `provider limitations` when Cursor's compiled hooks hold an entry on one of those events. A hook that got no entry there, such as one whose every tool Cursor has no name for, draws no line. `compile --verbose` and `sync --verbose` print it inline. It does not appear on a default `compile` or `sync` run, because it is a standing property of the provider rather than news about a particular run. The line is generic on Cursor version — version-specific status is tracked here.
 
 When Cursor fixes the routing gap in a future release, no agentspec change is required at the user level: hook scripts emitting `user_facing_message` / `decision_reason` / `additional_context` will start surfacing automatically once agentspec updates its capability record for Cursor.
 

@@ -327,7 +327,12 @@ pub(crate) fn matcher_alternatives(matcher: &str) -> Vec<&str> {
 /// Variants map to provider-specific event names inside each adapter
 /// (`ClaudeAdapter::event_name` / `CursorAdapter::event_name`); the enum
 /// itself only expresses semantic identity, not naming.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, clap::ValueEnum)]
+///
+/// Declaration order is the sort key, and so is user-visible: `agentspec
+/// inspect` lists the events whose answers a provider ignores in this order.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, clap::ValueEnum,
+)]
 #[clap(rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum HookEvent {

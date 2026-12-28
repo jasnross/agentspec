@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use agentspec::adapters::Presentation;
-use agentspec::compile::{CompileDiagnostics, ConfigDrop, Loss, SpecLimit};
+use agentspec::compile::{CompileDiagnostics, ConfigDrop, IgnoredAnswers, Loss, SpecLimit};
 use agentspec::setting::SettingKey;
 
 /// Render the compile-stage diagnostics as stderr-ready lines.
@@ -305,8 +305,9 @@ fn format_spec_limits(limits: &[SpecLimit], verbose: bool) -> Vec<String> {
     lines
 }
 
-/// Provider limitations, one line each: the adapter-pushed degradations
-/// followed by the cross-provider parity warnings.
+/// Provider limitations, one line each: the adapter-pushed degradations, then
+/// the hook answers a provider ignores, then the cross-provider parity
+/// warnings.
 fn format_limitations(diagnostics: &CompileDiagnostics) -> Vec<String> {
     let mut lines = Vec::new();
     let groups = diagnostics
@@ -331,20 +332,34 @@ fn format_limitations(diagnostics: &CompileDiagnostics) -> Vec<String> {
             }
         }
     }
+    lines.extend(format_ignored_answers(diagnostics.ignored_answers()));
     for warning in diagnostics.parity() {
         lines.push(format!("  {}", warning.message()));
     }
     lines
 }
 
+/// One line per event. `verbose` changes nothing here, because a line speaks
+/// for the event rather than for the hooks on it.
+fn format_ignored_answers(ignored: &[IgnoredAnswers]) -> Vec<String> {
+    ignored
+        .iter()
+        .map(|answers| format!("  {}", answers.message()))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use agentspec::compile::CompileDiagnostics;
+    use agentspec::compile::{CompileDiagnostics, IgnoredAnswers, IgnoredBy};
     use agentspec::plan::FileKind;
     use agentspec::provider::Provider;
     use agentspec::setting::SettingKey;
+    use agentspec::spec::HookEvent;
 
-    use super::{format_compile_report, format_config_drops, format_losses, format_spec_limits};
+    use super::{
+        format_compile_report, format_config_drops, format_ignored_answers, format_losses,
+        format_spec_limits,
+    };
 
     /// `Loss` has no public constructor by design, so the renderer's own tests
     /// build the shape they render through the library's test-only builder.
@@ -609,6 +624,30 @@ mod tests {
                 .collect();
             assert_eq!(counted.len(), 2, "{lines:#?}");
         }
+    }
+
+    #[test]
+    fn test_ignored_answers_render_one_line_per_event() {
+        let on = |event| {
+            IgnoredAnswers::for_test(
+                event,
+                vec![IgnoredBy {
+                    provider: Provider::Cursor,
+                    deny: true,
+                    context: true,
+                }],
+            )
+        };
+        let lines = format_ignored_answers(&[on(HookEvent::Stop), on(HookEvent::PreCompact)]);
+        assert_eq!(lines.len(), 2, "{lines:#?}");
+        assert!(
+            lines[0].starts_with("  Cursor ignores a `stop` hook's"),
+            "{lines:#?}"
+        );
+        assert!(
+            lines[1].starts_with("  Cursor ignores a `pre_compact` hook's"),
+            "{lines:#?}"
+        );
     }
 
     #[test]

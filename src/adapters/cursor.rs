@@ -148,13 +148,14 @@ impl Adapter for CursorAdapter {
         files.extend(hook_files);
         deliveries.extend(hook_deliveries);
 
-        // Pushed here rather than from a post-loop orchestrator scan: this is
-        // the code that already knows whether Cursor emitted any hook, and the
-        // accessor below is Cursor's own claim about its runtime. A hook spec
-        // alone is not enough, since one whose every matched tool has no Cursor
-        // name emits nothing.
+        // Read from the emitted entries rather than the specs, because each
+        // claim is about hooks Cursor runs, and a spec whose every matched tool
+        // has no Cursor name produces none.
         let mut degradations = Vec::new();
-        if !owned_entries.is_empty() && !self.fully_implements_canonical_output() {
+        if owned_entries
+            .iter()
+            .any(|entry| self.events_hiding_user_message().contains(&entry.event))
+        {
             degradations.push(Degradation::provider_wide(
                 Provider::Cursor,
                 DegradationKind::PartialOutputImpl,
@@ -505,15 +506,15 @@ impl Adapter for CursorAdapter {
         )
     }
 
-    fn fully_implements_canonical_output(&self) -> bool {
-        // `user_message` does not render in the Cursor UI — a denial shows a
-        // generic message instead. That alone is why this is `false`.
+    fn events_hiding_user_message(&self) -> &'static [HookEvent] {
+        // `user_message` does not render in the Cursor UI on these events — a
+        // denial shows a generic message instead.
         //
         // `agent_message` *does* reach the agent context, measured against
         // Cursor 3.16.17 by `experiments/cursor-gate-19-output-json`. An
         // earlier note here claimed otherwise; that claim was refuted.
         // Documented at `docs/hooks-canonical.md#cursor-known-limitations`.
-        false
+        &[HookEvent::PreToolUse, HookEvent::SubagentStart]
     }
 
     fn session_start_fires_on_resume(&self) -> bool {
@@ -1512,6 +1513,39 @@ mod tests {
             },
             body: String::new(),
             supporting_files: IndexMap::new(),
+        }
+    }
+
+    #[test]
+    fn test_partial_output_is_claimed_only_for_events_hiding_the_message() {
+        let presets = HashMap::new();
+        let mcp_servers = McpServers::new();
+        let ctx = CompileCtx {
+            mode: SyncDestinationMode::Compile,
+            home: Path::new("/tmp/home"),
+            cwd: Path::new("/tmp/cwd"),
+            target_dir: None,
+            presets: &presets,
+            mcp_servers: &mcp_servers,
+            adapter_config: None,
+            overwrite: false,
+        };
+        for (event, claimed) in [
+            (HookEvent::SessionStart, false),
+            (HookEvent::UserPromptSubmit, false),
+            (HookEvent::PreToolUse, true),
+            (HookEvent::SubagentStart, true),
+        ] {
+            let specs = [Spec::Hook(make_hook_spec("guard", event, None))];
+            let output = CursorAdapter.compile(&specs, &ctx).expect("compile");
+            let kinds: Vec<DegradationKind> =
+                output.degradations.iter().map(Degradation::kind).collect();
+            let expected: &[DegradationKind] = if claimed {
+                &[DegradationKind::PartialOutputImpl]
+            } else {
+                &[]
+            };
+            assert_eq!(kinds, expected, "{event:?}");
         }
     }
 

@@ -276,8 +276,8 @@ impl Adapter for ClaudeAdapter {
             patches,
             dest_root,
             // Claude makes no claim about its runtime failing to honor bytes
-            // agentspec delivered: `fully_implements_canonical_output()` takes
-            // the permissive default.
+            // agentspec delivered: `events_hiding_user_message()` takes the
+            // empty default.
             degradations: Vec::new(),
             deliveries,
         })

@@ -1,10 +1,11 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
 use crate::adapters::{Adapter, CompileCtx, Degradation, Delivery, SyncDestinationMode};
 use crate::declarations::Declarations;
+use crate::hooks_canonical::answer_route::{AnswerRoute, ContextForm, DenyForm};
 use crate::mcp::{McpServers, resolve_named_tools};
 use crate::plan::{FileKind, ForwardPatch};
 use crate::presets::ProviderPresetsMap;
@@ -505,9 +506,103 @@ impl SpecLimit {
     }
 }
 
+/// What one provider ignores of a hook's answers on one event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IgnoredBy {
+    pub provider: Provider,
+    pub deny: bool,
+    pub context: bool,
+}
+
+/// An event where a provider ignores a hook's answers in a way the author is
+/// likely to want to know about.
+///
+/// `compile_specs` derives it from the adapters' routes
+/// ([`Adapter::answer_route`]) and nothing else constructs one. It is not a
+/// [`Loss`]: the hook reached the provider, whose runtime then does nothing
+/// with the answer. It does not say that the script gives such an answer,
+/// because agentspec cannot tell what a script intends.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IgnoredAnswers {
+    event: HookEvent,
+    /// Ordered by provider. Never empty, and each entry ignores something.
+    ignored: Vec<IgnoredBy>,
+}
+
+impl IgnoredAnswers {
+    /// Build one directly, for tests that exercise a renderer rather than the
+    /// derivation that produces one.
+    ///
+    /// Test support, not part of the supported surface — `ignored_answers` is
+    /// the only producer in the pipeline. It cannot be `#[cfg(test)]` for the
+    /// reason [`Loss::for_test`] gives, and as there, nothing reaches
+    /// [`CompileDiagnostics`] from here.
+    #[doc(hidden)]
+    pub fn for_test(event: HookEvent, ignored: Vec<IgnoredBy>) -> Self {
+        Self { event, ignored }
+    }
+
+    pub fn event(&self) -> HookEvent {
+        self.event
+    }
+
+    pub fn ignored(&self) -> &[IgnoredBy] {
+        &self.ignored
+    }
+
+    /// Human-readable diagnostic text. Providers that ignore the same answers
+    /// share one clause.
+    pub fn message(&self) -> String {
+        let mut groups: Vec<(&IgnoredBy, Vec<&'static str>)> = Vec::new();
+        for by in &self.ignored {
+            let name = by.provider.display_name();
+            match groups
+                .iter_mut()
+                .find(|(head, _)| (head.deny, head.context) == (by.deny, by.context))
+            {
+                Some((_, names)) => names.push(name),
+                None => groups.push((by, vec![name])),
+            }
+        }
+
+        let clauses: Vec<String> = groups
+            .iter()
+            .enumerate()
+            .map(|(index, (head, names))| {
+                let verb = if names.len() == 1 {
+                    "ignores"
+                } else {
+                    "ignore"
+                };
+                let owner = if index == 0 {
+                    format!("a `{}` hook's", self.event.snake_case())
+                } else {
+                    String::from("its")
+                };
+                let answers: Vec<&str> = [
+                    head.deny.then_some("deny"),
+                    head.context.then_some("added context"),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                format!(
+                    "{} {verb} {owner} {}",
+                    names.join(" and "),
+                    answers.join(" and ")
+                )
+            })
+            .collect();
+        format!(
+            "{}. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+            clauses.join(", and ")
+        )
+    }
+}
+
 /// Diagnostics surfaced from the compile stage.
 ///
-/// Five channels, split by who originates them. `losses` records values an
+/// Six channels, split by who originates them. `losses` records values an
 /// author configured that reached no generated file; each is derived here by
 /// subtracting what the adapters recorded delivering from what the author
 /// configured, so no adapter constructs one. `config_drops` records granted
@@ -516,12 +611,13 @@ impl SpecLimit {
 /// list keeps from a provider, which the subtraction never sees either.
 /// `degradations` records provider limitations — facts about a provider
 /// runtime acting on bytes agentspec delivered successfully — each
-/// constructed by the adapter making the claim and drained here. `parity`
-/// records disagreements across the active provider set, which no single
-/// adapter can compute.
+/// constructed by the adapter making the claim and drained here.
+/// `ignored_answers` records hook answers a provider ignores, derived here from
+/// the adapters' routes. `parity` records disagreements across the active
+/// provider set. No single adapter can compute either of these two.
 ///
-/// Every field is private, and none of `Loss`, `ConfigDrop`, `SpecLimit`, and
-/// `Degradation` has a pipeline constructor reachable from outside its own
+/// Every field is private, and none of `Loss`, `ConfigDrop`, `SpecLimit`,
+/// `IgnoredAnswers`, and `Degradation` has a pipeline constructor reachable from outside its own
 /// module, so no code path can append to the wrong channel.
 #[derive(Debug, Default)]
 pub struct CompileDiagnostics {
@@ -529,6 +625,7 @@ pub struct CompileDiagnostics {
     config_drops: Vec<ConfigDrop>,
     spec_limits: Vec<SpecLimit>,
     degradations: Vec<Degradation>,
+    ignored_answers: Vec<IgnoredAnswers>,
     parity: Vec<ParityWarning>,
 }
 
@@ -559,6 +656,11 @@ impl CompileDiagnostics {
     /// renderable group.
     pub fn degradations(&self) -> &[Degradation] {
         &self.degradations
+    }
+
+    /// At most one per event, in the order `HookEvent` declares its variants.
+    pub fn ignored_answers(&self) -> &[IgnoredAnswers] {
+        &self.ignored_answers
     }
 
     pub fn parity(&self) -> &[ParityWarning] {
@@ -878,6 +980,75 @@ fn derive_losses(
     (losses, config_drops, spec_limits)
 }
 
+/// The hook answers that some provider ignores, at most one entry per event.
+///
+/// Judged per hook, over the providers it has an entry on. A provider is named
+/// when it ignores both a deny and added context, since neither then does
+/// anything on it. It is also named when it ignores one of the two that another
+/// of those providers acts on, since the same script then behaves differently
+/// on each. An answer that every one of them ignores while acting on the other
+/// is left to the docs.
+fn ignored_answers(
+    specs: &[Spec],
+    providers: &[Provider],
+    deliveries: &HashMap<Provider, Vec<Delivery>>,
+) -> Vec<IgnoredAnswers> {
+    let mut by_event: BTreeMap<HookEvent, BTreeMap<Provider, IgnoredBy>> = BTreeMap::new();
+    for spec in specs {
+        let Spec::Hook(hook) = spec else { continue };
+        // The delivery rather than `Spec::admits`, because an adapter may emit
+        // no entry for a hook whose `providers` list names it.
+        let registered: Vec<Provider> = providers
+            .iter()
+            .copied()
+            .filter(|provider| {
+                deliveries.get(provider).is_some_and(|recorded| {
+                    recorded.iter().any(|d| {
+                        d.spec_id() == spec.id()
+                            && *d.setting() == SettingKey::Body
+                            && d.kind() == FileKind::Hooks
+                    })
+                })
+            })
+            .collect();
+
+        for &event in &hook.frontmatter.events {
+            let routes: Vec<(Provider, AnswerRoute)> = registered
+                .iter()
+                .filter_map(|&provider| {
+                    let route = provider.adapter().answer_route(event)?;
+                    Some((provider, route))
+                })
+                .collect();
+            let deny_acts = routes.iter().any(|(_, r)| r.deny != DenyForm::Ignored);
+            let context_acts = routes
+                .iter()
+                .any(|(_, r)| r.context != ContextForm::Ignored);
+
+            for (provider, route) in routes {
+                let deny = route.deny == DenyForm::Ignored;
+                let context = route.context == ContextForm::Ignored;
+                let both = deny && context;
+                let ignored = IgnoredBy {
+                    provider,
+                    deny: deny && (both || deny_acts),
+                    context: context && (both || context_acts),
+                };
+                if ignored.deny || ignored.context {
+                    by_event.entry(event).or_default().insert(provider, ignored);
+                }
+            }
+        }
+    }
+    by_event
+        .into_iter()
+        .map(|(event, ignored)| IgnoredAnswers {
+            event,
+            ignored: ignored.into_values().collect(),
+        })
+        .collect()
+}
+
 /// Compile validated specs into provider-specific generated files.
 ///
 /// Template resolution is performed internally: the `MiniJinja` environment is
@@ -893,8 +1064,9 @@ fn derive_losses(
 /// Returns the generated files alongside a [`CompileDiagnostics`] carrying the
 /// losses derived by subtraction, the config drops `tool-names` asked for, the
 /// spec limits `providers` lists asked for, the `Degradation` values each
-/// adapter reported for inputs it could not honor, and the cross-provider
-/// `ParityWarning` gates that only the full active provider set can evaluate.
+/// adapter reported for inputs it could not honor, and the two diagnostics that
+/// only the full active provider set can evaluate: the hook answers a provider
+/// ignores, and the cross-provider `ParityWarning` gates.
 ///
 /// Declarations come from `validated`, not a parameter, so the ones compiled
 /// against are the ones [`Specs::validate`](crate::specs::Specs::validate)
@@ -1041,16 +1213,17 @@ pub(crate) fn compile_specs(
         &deliveries,
     );
 
-    // Cross-provider parity warning. Evaluated after the per-provider compile
-    // loop so the active provider set is fully known — this is the one
-    // diagnostic no single adapter can compute, because it compares adapters
-    // against each other rather than describing any one of them.
+    // Ignored answers and the parity warning are evaluated after the
+    // per-provider compile loop so the active provider set is fully known. No
+    // single adapter can compute either, because both compare adapters against
+    // each other rather than describing any one of them.
     //
-    // The other two channels arrive differently: a `Degradation` is pushed by
-    // the adapter making the claim, and a `Loss` is derived by subtraction
-    // above. `compile_specs` has no reachable constructor for a `Degradation`,
-    // so it cannot rediscover one by re-scanning specs here.
-    //
+    // The other channels arrive differently: a `Degradation` is pushed by the
+    // adapter making the claim, and a `Loss` is derived by subtraction above.
+    // `compile_specs` has no reachable constructor for a `Degradation`, so it
+    // cannot rediscover one by re-scanning specs here.
+    let ignored_answers = ignored_answers(specs, &sorted_providers, &deliveries);
+
     // `SessionStart` fires once globally when some hook reaches adapters that
     // disagree on resume-firing. Judged per hook, because hooks limited to one
     // provider each have no second runtime to disagree with, even when together
@@ -1092,11 +1265,13 @@ pub(crate) fn compile_specs(
             // `(provider, setting, kind, spec_type, spec_id)` for losses,
             // `(provider, server, tool, kind, spec_type, spec_id)` for config
             // drops, `(provider, spec_type, spec_id)` for spec limits, and
-            // `(provider, kind, subject)` for degradations.
+            // `(provider, kind, subject)` for degradations. A `BTreeMap` does
+            // the same for ignored answers, by `(event, provider)`.
             losses: losses.into_iter().collect(),
             config_drops: config_drops.into_iter().collect(),
             spec_limits: spec_limits.into_iter().collect(),
             degradations: degradations.into_iter().collect(),
+            ignored_answers,
             parity,
         },
     ))
@@ -1665,6 +1840,282 @@ mod loss_tests {
         assert_eq!(
             matcher_losses(Provider::OpenCode, "question"),
             [(SettingKey::Body, None)]
+        );
+    }
+}
+
+#[cfg(test)]
+mod ignored_answers_tests {
+    use std::collections::HashMap;
+
+    use indexmap::IndexMap;
+
+    use super::{IgnoredAnswers, IgnoredBy, ignored_answers};
+    use crate::adapters::Delivery;
+    use crate::plan::FileKind;
+    use crate::provider::Provider;
+    use crate::setting::SettingKey;
+    use crate::spec::{HookEvent, HookFrontmatter, HookSpec, Spec};
+
+    const BOTH: &[Provider] = &[Provider::Claude, Provider::Cursor];
+    const CLAUDE: &[Provider] = &[Provider::Claude];
+    const CURSOR: &[Provider] = &[Provider::Cursor];
+
+    fn hook(id: &str, events: &[HookEvent], providers: &[Provider]) -> Spec {
+        Spec::Hook(HookSpec {
+            path: "/tmp/hooks.toml".into(),
+            frontmatter: HookFrontmatter {
+                id: id.to_owned(),
+                events: events.to_vec(),
+                script: "scripts/noop.sh".into(),
+                matcher: None,
+                timeout: None,
+                fail_closed: false,
+                description: None,
+                tags: None,
+                providers: Some(providers.to_vec()),
+                args: None,
+            },
+            body: String::new(),
+            supporting_files: IndexMap::new(),
+        })
+    }
+
+    /// What is reported for `hooks`, each given as its event, its `providers`
+    /// list, and the providers it has an entry on.
+    fn report(hooks: &[(HookEvent, &[Provider], &[Provider])]) -> Vec<IgnoredAnswers> {
+        let mut specs = Vec::new();
+        let mut deliveries: HashMap<Provider, Vec<Delivery>> = HashMap::new();
+        for (index, (event, listed, registered)) in hooks.iter().enumerate() {
+            let id = format!("hook-{index}");
+            specs.push(hook(&id, &[*event], listed));
+            for provider in *registered {
+                deliveries
+                    .entry(*provider)
+                    .or_default()
+                    .push(Delivery::for_test(&id, SettingKey::Body, FileKind::Hooks));
+            }
+        }
+        let targets = [Provider::Claude, Provider::Cursor, Provider::OpenCode];
+        ignored_answers(&specs, &targets, &deliveries)
+    }
+
+    /// The same for one hook with an entry on every provider it lists.
+    fn report_one(event: HookEvent, providers: &[Provider]) -> Vec<IgnoredAnswers> {
+        report(&[(event, providers, providers)])
+    }
+
+    fn both_ignored(provider: Provider) -> IgnoredBy {
+        IgnoredBy {
+            provider,
+            deny: true,
+            context: true,
+        }
+    }
+
+    #[test]
+    fn test_session_end_names_every_provider_the_hook_reaches() {
+        for providers in [CLAUDE, CURSOR, BOTH] {
+            assert_eq!(
+                report_one(HookEvent::SessionEnd, providers),
+                [IgnoredAnswers::for_test(
+                    HookEvent::SessionEnd,
+                    providers.iter().copied().map(both_ignored).collect(),
+                )],
+                "{providers:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_events_only_cursor_ignores_name_cursor_alone() {
+        for event in [HookEvent::PreCompact, HookEvent::SubagentStop] {
+            for providers in [CURSOR, BOTH] {
+                assert_eq!(
+                    report_one(event, providers),
+                    [IgnoredAnswers::for_test(
+                        event,
+                        vec![both_ignored(Provider::Cursor)]
+                    )],
+                    "{event:?} to {providers:?}"
+                );
+            }
+            assert_eq!(report_one(event, CLAUDE), [], "{event:?}");
+        }
+    }
+
+    /// Each provider acts on the answer the other ignores, so the difference
+    /// matters only to a hook that reaches both.
+    #[test]
+    fn test_subagent_start_is_reported_only_when_the_hook_reaches_both() {
+        assert_eq!(
+            report_one(HookEvent::SubagentStart, BOTH),
+            [IgnoredAnswers::for_test(
+                HookEvent::SubagentStart,
+                vec![
+                    IgnoredBy {
+                        provider: Provider::Claude,
+                        deny: true,
+                        context: false,
+                    },
+                    IgnoredBy {
+                        provider: Provider::Cursor,
+                        deny: false,
+                        context: true,
+                    },
+                ],
+            )]
+        );
+        assert_eq!(report_one(HookEvent::SubagentStart, CLAUDE), []);
+        assert_eq!(report_one(HookEvent::SubagentStart, CURSOR), []);
+    }
+
+    #[test]
+    fn test_events_with_no_likely_problem_are_not_reported() {
+        for event in [
+            HookEvent::Stop,
+            HookEvent::SessionStart,
+            HookEvent::PreToolUse,
+            HookEvent::UserPromptSubmit,
+        ] {
+            assert_eq!(report_one(event, BOTH), [], "{event:?}");
+        }
+    }
+
+    #[test]
+    fn test_hooks_on_one_event_share_an_entry() {
+        assert_eq!(
+            report(&[
+                (HookEvent::SessionEnd, CURSOR, CURSOR),
+                (HookEvent::SessionEnd, CLAUDE, CLAUDE),
+            ]),
+            [IgnoredAnswers::for_test(
+                HookEvent::SessionEnd,
+                BOTH.iter().copied().map(both_ignored).collect(),
+            )]
+        );
+    }
+
+    /// Two hooks that each reach one provider have no difference to report,
+    /// even when together they reach both.
+    #[test]
+    fn test_hooks_are_compared_one_at_a_time() {
+        assert_eq!(
+            report(&[
+                (HookEvent::SubagentStart, CLAUDE, CLAUDE),
+                (HookEvent::SubagentStart, CURSOR, CURSOR),
+            ]),
+            []
+        );
+    }
+
+    #[test]
+    fn test_every_event_of_a_hook_is_judged() {
+        let specs = [hook(
+            "h",
+            &[
+                HookEvent::Stop,
+                HookEvent::PreCompact,
+                HookEvent::SessionEnd,
+            ],
+            CURSOR,
+        )];
+        let deliveries = HashMap::from([(
+            Provider::Cursor,
+            vec![Delivery::for_test("h", SettingKey::Body, FileKind::Hooks)],
+        )]);
+        let events: Vec<HookEvent> = ignored_answers(&specs, CURSOR, &deliveries)
+            .iter()
+            .map(IgnoredAnswers::event)
+            .collect();
+        assert_eq!(events, [HookEvent::SessionEnd, HookEvent::PreCompact]);
+    }
+
+    #[test]
+    fn test_entries_follow_event_order_rather_than_hook_order() {
+        let events: Vec<HookEvent> = report(&[
+            (HookEvent::SubagentStop, BOTH, BOTH),
+            (HookEvent::PreCompact, BOTH, BOTH),
+            (HookEvent::SessionEnd, BOTH, BOTH),
+        ])
+        .iter()
+        .map(IgnoredAnswers::event)
+        .collect();
+        assert_eq!(
+            events,
+            [
+                HookEvent::SessionEnd,
+                HookEvent::PreCompact,
+                HookEvent::SubagentStop,
+            ]
+        );
+    }
+
+    #[test]
+    fn test_a_listed_provider_with_no_entry_is_left_out() {
+        assert_eq!(report(&[(HookEvent::SubagentStart, BOTH, CLAUDE)]), []);
+        assert_eq!(
+            report(&[(HookEvent::SessionEnd, BOTH, CLAUDE)]),
+            [IgnoredAnswers::for_test(
+                HookEvent::SessionEnd,
+                vec![both_ignored(Provider::Claude)],
+            )]
+        );
+    }
+
+    #[test]
+    fn test_a_provider_with_no_hooks_adds_nothing() {
+        let everywhere = &[Provider::Claude, Provider::Cursor, Provider::OpenCode];
+        for event in [HookEvent::SessionEnd, HookEvent::SubagentStart] {
+            assert_eq!(
+                report(&[(event, everywhere, everywhere)]),
+                report_one(event, BOTH),
+                "{event:?}"
+            );
+        }
+        assert_eq!(report_one(HookEvent::SessionEnd, &[Provider::OpenCode]), []);
+    }
+
+    #[test]
+    fn test_message_puts_providers_that_ignore_the_same_answers_in_one_clause() {
+        let ignores = |provider, deny| IgnoredBy {
+            provider,
+            deny,
+            context: !deny,
+        };
+        let answers = IgnoredAnswers::for_test(
+            HookEvent::Stop,
+            vec![
+                ignores(Provider::Claude, true),
+                ignores(Provider::Cursor, false),
+                ignores(Provider::OpenCode, true),
+            ],
+        );
+        assert_eq!(
+            answers.message(),
+            "Claude and OpenCode ignore a `stop` hook's deny, and Cursor ignores its added context. See docs/hooks-canonical.md#what-each-answer-does-by-event."
+        );
+    }
+
+    #[test]
+    fn test_messages() {
+        let lines: Vec<String> = report(&[
+            (HookEvent::SessionEnd, BOTH, BOTH),
+            (HookEvent::PreCompact, BOTH, BOTH),
+            (HookEvent::SubagentStart, BOTH, BOTH),
+            (HookEvent::SubagentStop, BOTH, BOTH),
+        ])
+        .iter()
+        .map(IgnoredAnswers::message)
+        .collect();
+        assert_eq!(
+            lines,
+            [
+                "Claude and Cursor ignore a `session_end` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "Cursor ignores a `pre_compact` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "Claude ignores a `subagent_start` hook's deny, and Cursor ignores its added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "Cursor ignores a `subagent_stop` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+            ]
         );
     }
 }

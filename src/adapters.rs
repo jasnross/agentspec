@@ -364,16 +364,23 @@ impl Degradation {
             // URL anchors at the parent `## Documented limitations` section
             // rather than templating a per-provider subsection name — the
             // per-provider subsections may not exist for every adapter that
-            // ever returns `fully_implements_canonical_output() == false`.
+            // ever lists an event in `events_hiding_user_message()`.
             //
-            // Names `user_facing_message` alone. `docs/hooks-canonical.md`
-            // records the `agent_message` route, where `decision_reason`
-            // lands, as refuted on Cursor 3.16.17 — the content does reach the
-            // agent context — and narrows the accessor's `false` to the single
-            // ground that `user_message` does not render.
-            DegradationKind::PartialOutputImpl => format!(
-                "{name} does not surface a hook's canonical `user_facing_message`; a denial shows a generic message in the {name} UI instead. See docs/hooks-canonical.md#documented-limitations."
-            ),
+            // Names `user_facing_message` alone, because `decision_reason`
+            // does reach the agent. `docs/hooks-canonical.md` records both.
+            DegradationKind::PartialOutputImpl => {
+                let events: Vec<String> = self
+                    .provider
+                    .adapter()
+                    .events_hiding_user_message()
+                    .iter()
+                    .map(|event| format!("`{}`", event.snake_case()))
+                    .collect();
+                format!(
+                    "{name} does not surface a hook's canonical `user_facing_message` on {}; a denial shows a generic message in the {name} UI instead. See docs/hooks-canonical.md#documented-limitations.",
+                    events.join(" and ")
+                )
+            }
             DegradationKind::EditWriteCoupled => format!(
                 "{name} grants `edit` and `write` together through one `edit` permission, so an agent declaring only one of them in `capabilities.tools` receives both. See README.md#tools-reference."
             ),
@@ -407,14 +414,12 @@ impl Degradation {
 ///
 /// Declaration order is the secondary sort key, and so is user-visible:
 /// reordering these variants reorders the stderr lines within a provider's
-/// group. `test_compile_diagnostic_block_order_and_cardinality` is what
-/// catches such a reorder.
+/// group.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DegradationKind {
-    /// The adapter emitted a hook for a provider whose hook host runtime only
-    /// partially implements the canonical output schema's UI-facing fields.
-    /// Pushed by the adapter whose `fully_implements_canonical_output()` is
-    /// `false`.
+    /// At least one emitted hook entry is on an event where the provider does
+    /// not show the user a hook's `user_facing_message`. Pushed by the adapter
+    /// whose `events_hiding_user_message()` lists that event.
     PartialOutputImpl,
     /// At least one agent spec declares exactly one of `edit` and `write` for a
     /// provider that grants both through one permission. Pushed by the adapter
@@ -510,16 +515,18 @@ pub struct RemovalOutput {
 /// subtracting the first from what the author configured; no adapter
 /// constructs a loss and no adapter narrates its own omissions.
 ///
-/// The surviving capability accessors —
-/// [`Adapter::fully_implements_canonical_output`] and
+/// The surviving capability accessors — [`Adapter::answer_route`],
+/// [`Adapter::events_hiding_user_message`], and
 /// [`Adapter::session_start_fires_on_resume`] — are claims about a provider's
 /// *runtime* rather than about agentspec's output, which is why no comparison
-/// of intent against deliveries can produce them and why both are probe-backed.
-/// `compile_specs` retains a single gate of its own, the cross-provider parity
-/// gate no individual adapter has the input to compute; for each
-/// `session_start` hook, it takes the providers the hook's `providers` list
-/// admits, reads `carriable(FileKind::Hooks)` to exclude those with no hooks to
-/// compare, then `session_start_fires_on_resume` on those that remain.
+/// of intent against deliveries can produce them and why they are probe-backed,
+/// except where an adapter marks a value as unmeasured.
+/// `compile_specs` makes two comparisons across providers, which no individual
+/// adapter has the input to compute. For each `session_start` hook, the parity
+/// gate takes the providers the hook's `providers` list admits, reads
+/// `carriable(FileKind::Hooks)` to exclude those with no hooks to compare, then
+/// `session_start_fires_on_resume` on those that remain. For every hook, it
+/// compares the `answer_route` of each provider the hook has an entry on.
 ///
 /// Object-safe by design — `&dyn Adapter` is the dispatch shape used by
 /// `Provider::adapter()`. No associated types.
@@ -667,28 +674,26 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// in" into a single method.
     fn plugin_manifest_dir(&self) -> Option<&'static str>;
 
-    /// Whether this provider's hook host runtime fully implements the
-    /// canonical output schema's UI-facing / agent-facing / context-injection
-    /// fields. Defaults to `true`; providers with documented partial
-    /// implementations override to `false` and push a
-    /// [`DegradationKind::PartialOutputImpl`] from their own `compile` when
-    /// they emit a hook they won't fully honour for `user_facing_message` /
-    /// `decision_reason` / `additional_context`.
+    /// The events where a probe showed that this provider does not show the
+    /// user a hook's `user_facing_message`. Defaults to none. An event missing
+    /// from the list may be unmeasured, so its absence does not mean that the
+    /// message is shown.
     ///
-    /// Capability accessor — the adapter reads its own claim at the point it
-    /// drops the value, so no `match provider { ... }` is needed in
-    /// `compile_specs`.
+    /// Capability accessor. An adapter that lists an event pushes a
+    /// [`DegradationKind::PartialOutputImpl`] from its own compile walk when it
+    /// emits a hook entry there, and the message names every listed event.
     ///
     /// This value is a claim about a provider's runtime, so it is probe-backed
-    /// rather than inferred. Cursor's `false` is measured by
-    /// `experiments/cursor-gate-19-output-json` (what a deny JSON surfaces
-    /// alongside `exit 2`) and `experiments/cursor-gate-21-plain-stdout`
-    /// (whether plain stdout injects as context). Before changing this for any
-    /// provider, run or write the probe — and see
+    /// rather than inferred. Cursor's is measured by
+    /// `experiments/cursor-gate-19-output-json` for `pre_tool_use` and
+    /// `experiments/cursor-subagent-deny-output` for `subagent_start`, while
+    /// `experiments/cursor-prompt-block-output` showed that the message does
+    /// appear on `user_prompt_submit`. Before changing this for any provider,
+    /// run or write the probe — and see
     /// `experiments/README.md#the-life-of-a-refutation` for keeping the
     /// manifests and this accessor from drifting apart.
-    fn fully_implements_canonical_output(&self) -> bool {
-        true
+    fn events_hiding_user_message(&self) -> &'static [HookEvent] {
+        &[]
     }
 
     /// Whether this provider's `session_start` hook fires on conversation

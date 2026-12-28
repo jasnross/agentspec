@@ -178,9 +178,8 @@ fn build_shim_files(provider: Provider, entries: &[EmittedHookEntry]) -> Vec<Gen
     let Ok(canonical_provider) = ProviderName::try_from(provider) else {
         return Vec::new();
     };
-    // Distinct events in source order (`Vec::contains` for dedup avoids
-    // requiring `HookEvent: Hash`/`Ord` for what is typically a 1–5
-    // element collection).
+    // Distinct events in source order. `Vec::contains` is enough for what is
+    // typically a 1–5 element collection.
     let mut events: Vec<HookEvent> = Vec::new();
     for entry in entries {
         if !events.contains(&entry.event) {

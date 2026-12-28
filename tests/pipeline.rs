@@ -4735,10 +4735,10 @@ script = "scripts/init-thoughts.sh"
 
 #[test]
 fn test_compile_emits_cursor_partial_output_warning_when_cursor_targeted() {
-    // Cursor partial-output warning fires whenever Cursor is in the active
-    // provider list and any hook spec exists. The standard fixture has
-    // both pre_tool_use and user_prompt_submit hooks, so any Cursor-active
-    // compile should surface the warning on stderr.
+    // Cursor partial-output warning fires when Cursor's compiled hooks hold
+    // an entry on an event where the app hides `user_facing_message`. The
+    // standard fixture has pre_tool_use and subagent_start hooks, so any
+    // Cursor-active compile should surface the warning on stderr.
     let tmp = TempDir::new().expect("failed to create tmp dir");
     let dir = setup(&tmp);
     install_hook_fixture(&dir);
@@ -4751,7 +4751,9 @@ fn test_compile_emits_cursor_partial_output_warning_when_cursor_targeted() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "compile failed:\n{stderr}");
     assert!(
-        stderr.contains("Cursor does not surface a hook's canonical `user_facing_message`"),
+        stderr.contains(
+            "Cursor does not surface a hook's canonical `user_facing_message` on `pre_tool_use` and `subagent_start`; a denial shows a generic message in the Cursor UI instead."
+        ),
         "expected Cursor partial-output limitation on stderr, got:\n{stderr}"
     );
 }
@@ -4948,9 +4950,8 @@ fn test_compile_diagnostic_block_order_and_cardinality() {
         "opencode: 1 spec lost `paths`",
         "rule/react-components",
         "provider limitations:",
-        "Cursor does not surface a hook's canonical `user_facing_message`",
         "session_start asymmetry",
-        "11 losses, 2 provider limitations",
+        "11 losses, 1 provider limitation",
     ];
     assert_eq!(
         lines.len(),
@@ -5242,6 +5243,133 @@ fn test_inspect_provider_narrows_report() {
     assert!(
         stdout.contains("no losses or provider limitations"),
         "got:\n{stdout}"
+    );
+}
+
+/// Install one hook on each event where some provider ignores an answer, out
+/// of the order the report lists them in.
+fn install_ignored_answer_hooks(dir: &Path) {
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    let r = std::fs::create_dir_all(&scripts_dir);
+    assert!(r.is_ok(), "create scripts dir: {r:?}");
+    write_hooks_toml(
+        dir,
+        r#"
+[hooks.on-subagent-stop]
+events = ["subagent_stop"]
+script = "scripts/noop.sh"
+
+[hooks.on-subagent-start]
+events = ["subagent_start"]
+script = "scripts/noop.sh"
+
+[hooks.on-pre-compact]
+events = ["pre_compact"]
+script = "scripts/noop.sh"
+
+[hooks.on-session-end]
+events = ["session_end"]
+script = "scripts/noop.sh"
+"#,
+    );
+    let r = std::fs::write(scripts_dir.join("noop.sh"), "#!/bin/sh\nexit 0\n");
+    assert!(r.is_ok(), "write noop.sh: {r:?}");
+    set_script_permissions(&scripts_dir);
+}
+
+#[test]
+fn test_inspect_lists_ignored_answers_once_each_in_event_order() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_ignored_answer_hooks(&dir);
+
+    for args in [vec!["inspect"], vec!["inspect", "--verbose"]] {
+        let (ok, stdout, stderr) = run_in(&dir, &args);
+        assert!(ok, "{args:?} failed:\n{stderr}");
+        let lines: Vec<&str> = stdout
+            .lines()
+            .filter(|line| line.contains("#what-each-answer-does-by-event"))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "  Claude and Cursor ignore a `session_end` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "  Cursor ignores a `pre_compact` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "  Claude ignores a `subagent_start` hook's deny, and Cursor ignores its added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+                "  Cursor ignores a `subagent_stop` hook's deny and added context. See docs/hooks-canonical.md#what-each-answer-does-by-event.",
+            ],
+            "{args:?} printed:\n{stdout}"
+        );
+    }
+}
+
+/// The limitations section prints each provider's own limitations, then the
+/// ignored answers, then the differences between providers.
+#[test]
+fn test_inspect_orders_the_kinds_of_provider_limitation() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_session_start_hook_fixture(&dir);
+    write_hooks_toml(
+        &dir,
+        r#"
+[hooks.startup]
+events = ["session_start", "subagent_start"]
+script = "scripts/startup.sh"
+"#,
+    );
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    let section: Vec<&str> = stdout
+        .lines()
+        .skip_while(|line| *line != "provider limitations:")
+        .skip(1)
+        .take_while(|line| line.starts_with("  "))
+        .collect();
+    let expected = [
+        "Cursor does not surface a hook's canonical `user_facing_message`",
+        "Claude ignores a `subagent_start` hook's deny",
+        "session_start asymmetry",
+    ];
+    assert_eq!(section.len(), expected.len(), "got:\n{stdout}");
+    for (line, marker) in section.iter().zip(expected) {
+        assert!(line.contains(marker), "expected {marker:?} in {line:?}");
+    }
+}
+
+#[test]
+fn test_inspect_for_claude_alone_omits_what_only_cursor_ignores() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_ignored_answer_hooks(&dir);
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect", "--provider", "claude"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    assert!(
+        stdout.contains("  Claude ignores a `session_end` hook's deny and added context."),
+        "got:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("0 losses, 1 provider limitation"),
+        "got:\n{stdout}"
+    );
+    assert!(!stdout.contains("Cursor"), "got:\n{stdout}");
+}
+
+/// An ignored answer is reported by `inspect` and never by `validate`, because
+/// agentspec cannot tell whether the script gives one.
+#[test]
+fn test_validate_says_nothing_about_ignored_answers() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_ignored_answer_hooks(&dir);
+
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(
+        !stdout.contains("ignore") && !stderr.contains("ignore"),
+        "got on stdout:\n{stdout}\non stderr:\n{stderr}"
     );
 }
 
