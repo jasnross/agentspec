@@ -245,8 +245,16 @@ pub struct HookFrontmatter {
     pub events: Vec<HookEvent>,
     /// Path to the script implementation, relative to `spec/hooks/`.
     pub script: PathBuf,
-    /// Tool-name matcher; only valid on tool-execute events.
+    /// Tool-name matcher; only valid on tool-execute events. A hook with
+    /// neither this nor `mcp` runs on every tool.
     pub matcher: Option<String>,
+    /// Declared MCP server name → the tools the hook runs on, in addition to
+    /// those in `matcher`. Only valid when every event of the hook is a tool
+    /// event ([`HookEvent::is_tool_event`]).
+    ///
+    /// An empty table reads as an empty map rather than `None`, so that
+    /// `validate_semantics` can reject it.
+    pub mcp: Option<BTreeMap<String, McpGrant>>,
     /// Optional timeout in seconds.
     pub timeout: Option<u32>,
     /// Block the triggering action when this hook itself fails, rather than
@@ -436,7 +444,8 @@ pub struct CapabilitiesFrontmatter {
     pub mcp: Option<BTreeMap<String, McpGrant>>,
 }
 
-/// The tools one spec is granted from one declared MCP server.
+/// The tools one spec is granted from one declared MCP server, or, in a hook's
+/// `mcp` table, the tools of that server the hook runs on.
 ///
 /// A struct rather than a bare [`McpTools`] so a later grant of the server's
 /// MCP resources is an added key, not a change of shape.
@@ -452,7 +461,8 @@ pub struct McpGrant {
     pub tools: McpTools,
 }
 
-/// Which of a server's tools a grant names.
+/// Which of a server's tools a grant names, or a hook's `mcp` table runs the
+/// hook on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum McpTools {
     /// `tools: all` — every tool the server offers.
@@ -469,7 +479,9 @@ impl<'de> Deserialize<'de> for McpGrant {
             type Value = McpGrant;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str("an MCP grant table, `{ tools: [<tool>, ...] }` or `{ tools: all }`")
+                f.write_str(
+                    "an MCP grant table whose `tools` is a list of tool names or the string `all`",
+                )
             }
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<McpGrant, A::Error> {
@@ -704,6 +716,7 @@ mod tests {
                 events: vec![HookEvent::SessionStart],
                 script: PathBuf::from("scripts/init.sh"),
                 matcher: None,
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: description.map(str::to_string),
@@ -722,6 +735,7 @@ mod tests {
             events,
             script: PathBuf::from("scripts/guard.sh"),
             matcher: Some(matcher.to_string()),
+            mcp: None,
             timeout: None,
             fail_closed: false,
             description: None,
@@ -795,6 +809,64 @@ mod tests {
             "shell",
         );
         assert_eq!(both.matched_tools(), [ToolFrontmatter::Shell]);
+    }
+
+    fn hook_from_toml(mcp: &str) -> Result<HookFrontmatter, toml::de::Error> {
+        toml::from_str(&format!(
+            "events = [\"pre_tool_use\"]\nscript = \"scripts/guard.sh\"\nmcp = {mcp}\n"
+        ))
+    }
+
+    #[test]
+    fn test_hook_mcp_table_parses_a_list_and_a_whole_server() {
+        let hook = hook_from_toml(r#"{ quip = { tools = ["a", "b"] }, jira = { tools = "all" } }"#)
+            .expect("parses");
+        let grant = |tools| McpGrant { tools };
+        assert_eq!(
+            hook.mcp,
+            Some(BTreeMap::from([
+                ("jira".to_owned(), grant(McpTools::All)),
+                (
+                    "quip".to_owned(),
+                    grant(McpTools::Named(vec!["a".to_owned(), "b".to_owned()]))
+                ),
+            ]))
+        );
+    }
+
+    /// `validate_semantics` rejects an empty table, so parsing must not turn it
+    /// into none.
+    #[test]
+    fn test_hook_mcp_empty_table_parses_as_an_empty_map() {
+        assert_eq!(
+            hook_from_toml("{}").expect("parses").mcp,
+            Some(BTreeMap::new())
+        );
+    }
+
+    /// Frontmatter shares this message, so it shows no syntax of either format.
+    #[test]
+    fn test_hook_mcp_rejects_a_server_with_no_table() {
+        let err = hook_from_toml(r#"{ quip = "all" }"#)
+            .expect_err("rejected")
+            .to_string();
+        assert!(
+            err.contains(
+                "expected an MCP grant table whose `tools` is a list of tool names or the string `all`"
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_hook_mcp_rejects_an_unknown_keyword() {
+        let err = hook_from_toml(r#"{ quip = { tools = "some" } }"#)
+            .expect_err("rejected")
+            .to_string();
+        assert!(
+            err.contains("expected the keyword `all` or a list of tool names"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -1082,6 +1154,7 @@ mod providers_tests {
                     events: vec![super::HookEvent::SessionStart],
                     script: "scripts/h.sh".into(),
                     matcher: None,
+                    mcp: None,
                     timeout: None,
                     fail_closed: false,
                     description: None,

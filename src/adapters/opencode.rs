@@ -16,9 +16,10 @@ use super::{
 use crate::compile::{AdapterConfig, GeneratedFile};
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::AnswerRoute;
+use crate::hooks_canonical::mcp_selection::McpCandidate;
 use crate::mcp::{
-    McpServer, McpServers, McpToolNames, OpenCodeMcpServer, is_mcp_name, real_tool_name,
-    resolve_named_tools,
+    BundledMcpServer, McpServer, McpServers, McpToolNames, OpenCodeMcpServer, is_mcp_name,
+    real_tool_name, resolve_named_tools,
 };
 use crate::plan::{FileKind, ForwardPatch, RemovePatchReport, ReversePatch};
 use crate::presets::{ProviderPresets, ProviderPresetsMap};
@@ -306,6 +307,31 @@ impl Adapter for OpenCodeAdapter {
     fn spells_mcp_tool(&self, _token: &str) -> bool {
         // `OpenCode` emits no hooks, so no matcher is written in its names.
         false
+    }
+
+    // `OpenCode` runs no hooks, so it has no matcher to write, no hook input to
+    // identify a call in, and no hook that a plugin could bundle beside a server.
+    fn mcp_tool_matcher(
+        &self,
+        _server: &McpServer,
+        _logical: &str,
+        _tools: &McpTools,
+    ) -> Option<String> {
+        None
+    }
+
+    fn mcp_candidates(
+        &self,
+        _server: &McpServer,
+        _logical: &str,
+        _tools: &McpTools,
+        _bundled: Option<BundledMcpServer<'_>>,
+    ) -> Vec<McpCandidate> {
+        Vec::new()
+    }
+
+    fn bundled_mcp_server<'a>(&self, _server: &'a McpServer) -> Option<BundledMcpServer<'a>> {
+        None
     }
 
     /// Returns the name which should be used to refer to the spec in the generated body content.

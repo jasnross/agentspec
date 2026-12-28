@@ -200,6 +200,7 @@ mod tests {
             timeout: None,
             fail_closed: false,
             carried: Vec::new(),
+            mcp: None,
             agentspec_id: id.to_string(),
         }
     }
@@ -217,6 +218,7 @@ mod tests {
             timeout: None,
             fail_closed: false,
             carried: Vec::new(),
+            mcp: None,
             agentspec_id: id.to_string(),
         }
     }

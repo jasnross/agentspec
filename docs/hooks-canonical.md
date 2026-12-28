@@ -8,7 +8,7 @@ Claude Code and Cursor each have their own hook payload shape — different fiel
 
 agentspec wraps every user hook script with a per-event POSIX shell shim that translates between the provider's native shape and a single canonical shape. The user's script sees canonical JSON on stdin and emits canonical JSON on stdout. One script runs under both providers. What its answer does can still differ by event and provider, and [What each answer does, by event](#what-each-answer-does-by-event) lists the differences.
 
-The shim is generated at agentspec-compile time, ships as plain `#!/usr/bin/env sh` + `jq`, and has no Rust-binary runtime dependency on the user's machine. Every shim carries both Claude and Cursor jq dialects and auto-detects the host at runtime, so a plugin compiled for one provider works correctly when running inside the other (cross-host scenarios).
+The shim is generated at agentspec-compile time, ships as plain `#!/usr/bin/env sh` + `jq`, and has no Rust-binary runtime dependency on the user's machine. Every shim carries both Claude and Cursor jq dialects and auto-detects the host at runtime, so inside a plugin compiled for one provider it still translates input and output for whichever provider runs it (cross-host scenarios). A hook with an `mcp` table has limits inside the other provider, which [Hooks on MCP tools](#hooks-on-mcp-tools) lists.
 
 ## Runtime prerequisites
 
@@ -301,11 +301,96 @@ Every shim carries both Claude and Cursor jq dialects and auto-detects the host 
 - If `cursor_version` is present → Cursor host detected; the shim uses Cursor's input/output jq programs.
 - If `cursor_version` is absent → Claude host detected; the shim uses Claude's input/output jq programs.
 
-This means a plugin compiled for Claude Code works correctly when running inside Cursor (and vice versa). Canonical fields are extracted using the detected host's dialect, and output is translated to the detected host's format.
+This means that the shim of a plugin compiled for Claude Code also translates when Cursor runs it, and vice versa. Canonical fields are extracted using the detected host's dialect, and output is translated to the detected host's format. A hook with an `mcp` table has limits inside the other provider: see [Hooks on MCP tools](#hooks-on-mcp-tools).
 
 In native scenarios (host matches the plugin provider), behavior is unchanged from a single-dialect shim. The detection adds one lightweight `jq -e '.cursor_version'` invocation per hook firing (total: 3 jq invocations instead of 2).
 
 Hook scripts do not need to be aware of cross-host detection — the canonical schema hides the difference. The `provider` field in canonical input reflects the detected host, so scripts that branch on `provider` automatically get the correct value regardless of which provider's plugin tree they were installed from.
+
+## Hooks on MCP tools
+
+A hook's `mcp` table names MCP tools by the names `agentspec.toml` declares, and agentspec writes one entry per event and server in each provider's own form. [`README.md`](../README.md#mcp-tools) describes the table itself.
+
+| The table names | Claude Code matcher | Cursor matcher |
+| --- | --- | --- |
+| Listed tools | `mcp__<server>__<tool>`, joined with `\|` | `^MCP:<tool>$`, joined with `\|` |
+| Listed tools of a server a plugin bundles | `mcp__plugin_<plugin>_<server>__<tool>`, joined with `\|` | the same as above |
+| A whole server | `mcp__<server>__.*`, or the plugin form | no entry |
+
+**On Cursor, the hook runs for the listed tool names on any server.** Cursor's names leave out the server, so a hook on `create_document` of `quip` can also block or change a `create_document` call to another server. `agentspec inspect` reports this under `provider limitations`.
+
+**On Cursor, a hook on a whole server guards nothing.** No name there can select one server's tools, so the server gets no entry, and `agentspec inspect` reports `mcp.<server>` as not delivered. List the tools to cover them on Cursor.
+
+### Reading the tool in a script
+
+A script that runs through the `mcp` table finds two more fields in its input:
+
+| Field | Value |
+| --- | --- |
+| `mcp_server` | The server's name in `agentspec.toml`, such as `quip`. Always `null` on Cursor |
+| `mcp_tools` | Every name the called tool could be. Never empty |
+
+`mcp_tools` is a list because `tool-names` can map several names to one real tool. When `create_issue` and `edit_issue` both name one `save_issue` tool, a call to it could mean either, so the list holds both. For a hook that lists tools, it holds the listed names that the called tool answers to. For a hook on a whole server, it holds every name `tool-names` maps to the called tool, or the tool's own name when the map has none.
+
+This script blocks `create_document` of the server `quip`:
+
+```sh
+#!/usr/bin/env sh
+INPUT=$(cat)
+if printf '%s' "$INPUT" | jq -e '
+    (.mcp_server == "quip" or .mcp_server == null)
+    and (.mcp_tools // [] | any(. == "create_document"))
+' > /dev/null; then
+    echo '{"permission_decision": "deny", "decision_reason": "New documents need a review first."}'
+fi
+```
+
+- **Check whether the list contains the name, rather than comparing one value.** A script that looks only at the first name can miss a call.
+- **Treat a null `mcp_server` as a possible match in a script that blocks.** It means that the call may be for `quip`, or for another server's tool of the same name.
+- **Claude Code's own input has a field called `mcp_server` too, and it holds an object.** It is still in `provider_raw`. A script moved from Claude Code that reads the object has to read `.provider_raw.mcp_server`, or compare the string in `.mcp_server` instead.
+
+### When the shim skips the script
+
+Each of these entries tells its shim which tools it covers. The shim compares that with the called tool, and on a call the entry does not cover it runs no script, prints `{}`, and exits 0. In a provider's own hook file the matcher has already picked the tool, so this happens only to Claude Code hooks that Cursor loads. [The hook log](#the-hook-log) shows each skip, with the tool the shim received and those the entry covers.
+
+### Claude Code hooks on MCP tools inside Cursor
+
+An editor window can load a user's Claude Code hooks, from plugins and from Claude Code's settings files. It does so while the setting "Include Third-Party Plugins, Skills, and Other Configs" is on, as it is by default. In the Agents Window only `hooks.json` files run, as long as the folder is open in no editor window.
+
+By the app's code, read in 3.36.17 and not measured, Cursor rewrites `mcp__<server>__<tool>` to `MCP:<tool>` and `mcp__<server>__.*` to `MCP:.*`, and tests each as an unanchored pattern. The hook then starts for more calls than it covers, and the shim skips the others. Three limits remain:
+
+- **A hook on a whole server never runs its script there.** Nothing says which calls are for that server, so the shim skips all of them. `agentspec inspect` can't report this, because it doesn't know where a hook ends up running.
+- **A hook that lists tools also runs for other servers' tools of the same name,** as one compiled for Cursor does.
+- **A hook that lists tools can miss the user's own copy of a server.** The rewritten matcher holds Claude Code's tool names, so the hook does not start for a tool that Cursor's `tool-names` map gives another name.
+
+An `mcp` entry of a Cursor plugin never starts inside Claude Code, because its matcher holds Cursor's names.
+
+### When a script runs twice for one call
+
+Each entry has a command of its own, so two entries that match one call both run the script:
+
+- on either provider, for a tool that both `matcher` and `mcp` cover
+- on Cursor, for one tool name listed on two servers
+
+A guard is no weaker for it, but a script that logs or sends something does so twice.
+
+### Approving the commands on Cursor
+
+With the folder open in no editor window, the Agents Window runs a command from a project's `hooks.json` only once the user has approved it, as [Hooks that do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window) describes. Two things are particular to these hooks:
+
+- **One hook has several commands to approve:** one for each event and server that gets an entry, beside those for `matcher`.
+- **An edit to the configuration can call for a new approval.** A change to the hook's `mcp` table, or to the server's `[mcp.<name>]` section, can change the command. Until the user approves the new one, that entry guards nothing in the Agents Window.
+
+### What was measured
+
+- [`claude-hook-mcp-matchers`](../experiments/claude-hook-mcp-matchers/) measured the Claude Code matchers on 2.1.356 on 2026-12-28, before a tool runs. A matcher for one tool, and one for a whole server, each selected the calls it names and no others.
+- [`cursor-hook-mcp-calls`](../experiments/cursor-hook-mcp-calls/) measured Cursor's names on 3.36.4 on 2026-12-28, in the Agents Window and in an editor window, with the same result in both. `^MCP:<tool>$` selected that tool on every server and no longer name. No call named its server.
+
+These are not measured:
+
+- **A matcher that joins several MCP tools with `|`, on either provider.** On Claude Code it follows the hooks reference, which says that a matcher made only of names joined with `|` is compared exactly. On Cursor, [`cursor-hook-tool-names`](../experiments/cursor-hook-tool-names/) measured the joined form for built-in tools.
+- **Calls on Cursor to MCP servers that run on its backend.**
+- **Calls on Cursor that fail in their server,** rather than being blocked.
 
 ## Documented limitations
 
@@ -374,9 +459,9 @@ Each provider gives an MCP tool's calls a name of its own when it runs hooks, an
 
 [`claude-hook-mcp-matchers`](../experiments/claude-hook-mcp-matchers/) measured the Claude Code names on 2.1.356 on 2026-12-28, before a tool runs. [`cursor-hook-mcp-calls`](../experiments/cursor-hook-mcp-calls/) measured the Cursor names on 3.36.4 on the same day: before a tool runs, after it succeeds, and after a hook denies it. It measured them with the folder open only in the Agents Window, and with it open in an editor window.
 
-**A name in one provider's form is written only for that provider.** It can't match when the other provider runs its own hooks. `agentspec inspect` reports it there under `not delivered`, naming the hook, and a hook that matches nothing else gets no entry. To cover the same tool on both, name it in both forms, as in `mcp__quip__search_documents|MCP:search_documents`. The report then lists each form for the provider that leaves it out, which is expected: the hook fires on both.
+**A name in one provider's form is written only for that provider.** It can't match when the other provider runs its own hooks. `agentspec inspect` reports it there under `not delivered`, naming the hook, and a hook that matches nothing else gets no entry. To cover the same tool on both, list it in the hook's `mcp` table, which writes each provider's form: see [Hooks on MCP tools](#hooks-on-mcp-tools). Naming both forms in `matcher`, as in `mcp__quip__search_documents|MCP:search_documents`, works too. The report then lists each form for the provider that leaves it out, which is expected: the hook fires on both.
 
-**A Claude Code hook meant to run inside Cursor too needs Claude Code's form.** An editor window can load Claude Code's hooks, and Cursor's code then rewrites `mcp__<server>__<tool>` to `MCP:<tool>`. That was read in the 3.36.17 app, and no probe has measured it. A name in Cursor's form is left out of Claude Code's file, so it does not cover this case.
+**A Claude Code hook meant to run inside Cursor too needs Claude Code's form.** An editor window can load Claude Code's hooks, and Cursor's code then rewrites `mcp__<server>__<tool>` to `MCP:<tool>`. That was read in the 3.36.17 app, and no probe has measured it. A name in Cursor's form is left out of Claude Code's file, so it does not cover this case. The `mcp` table writes Claude Code's form in that file, so it does: see [Hooks on MCP tools](#hooks-on-mcp-tools).
 
 **A hook on `MCP:<tool>` runs for every server's tool of that name.** Cursor's name leaves out the server, and nothing else in the input of these three events names it, so a script cannot tell the servers apart either.
 

@@ -81,22 +81,8 @@ pub fn validate_semantics(
 
         validate_capabilities(spec, &declarations.mcp, &mut errors);
 
-        if let Spec::Hook(hook_spec) = spec
-            && hook_spec.frontmatter.matcher.is_some()
-        {
-            validate_hook_matcher(hook_spec, &mut errors);
-        }
-
-        if let Spec::Hook(hook_spec) = spec
-            && hook_spec.frontmatter.args.is_some()
-        {
-            validate_hook_args(hook_spec, &mut errors);
-        }
-
-        if let Spec::Hook(hook_spec) = spec
-            && hook_spec.frontmatter.fail_closed
-        {
-            validate_hook_fail_closed(hook_spec, &mut errors);
+        if let Spec::Hook(hook_spec) = spec {
+            validate_hook(spec, hook_spec, &declarations.mcp, &mut errors);
         }
 
         if let Spec::Rule(rule_spec) = spec
@@ -260,8 +246,8 @@ fn validate_capabilities(spec: &Spec, servers: &McpServers, errors: &mut Vec<Val
     let Some(grants) = spec.mcp_grants() else {
         return;
     };
-    validate_mcp_grants(spec.path(), grants, servers, errors);
-    validate_mcp_tool_coverage(spec, grants, servers, errors);
+    validate_mcp_grants(spec.path(), None, grants, servers, errors);
+    validate_mcp_tool_coverage(spec, None, grants, servers, errors);
     if matches!(spec, Spec::Agent(_)) && !spec.declares_tools() {
         errors.push(ValidationError {
             path: spec.path().to_path_buf(),
@@ -326,14 +312,18 @@ fn validate_providers(spec: &Spec, providers: &[Provider], errors: &mut Vec<Vali
     }
 }
 
-/// Check each `capabilities.mcp` grant against the declared servers and the
-/// provider-neutral name rule.
+/// Check each `capabilities.mcp` grant, or each server of a hook's `mcp` table,
+/// against the declared servers and the provider-neutral name rule.
+///
+/// `hook` is the hook's id, and `None` for an agent or skill. Every hook shares
+/// the path of `hooks.toml`, so a hook's messages have to name it.
 ///
 /// Only the neutral rule applies here: whether a name collides with another
 /// once a provider composes it is that provider's check, in its adapter's
 /// `validate_declarations`.
 fn validate_mcp_grants(
     path: &Path,
+    hook: Option<&str>,
     grants: &BTreeMap<String, McpGrant>,
     servers: &McpServers,
     errors: &mut Vec<ValidationError>,
@@ -346,46 +336,62 @@ fn validate_mcp_grants(
     };
     for (server, McpGrant { tools }) in grants {
         if !servers.contains_key(server) {
-            push(format!("unknown MCP server '{server}'"));
+            push(hook.map_or_else(
+                || format!("unknown MCP server '{server}'"),
+                |id| format!("hook '{id}' names unknown MCP server '{server}' in `mcp`"),
+            ));
         }
         let McpTools::Named(named) = tools else {
             continue;
         };
+        let field = mcp_tools_field(hook, server);
         if named.is_empty() {
+            // `hooks.toml` needs the quotes, and frontmatter does not.
+            let all = if hook.is_some() { r#""all""# } else { "all" };
             push(format!(
-                "`capabilities.mcp.{server}.tools` must list at least one tool, or be `all`"
+                "{field} must list at least one tool, or be `{all}`"
             ));
         }
         let mut reported: Vec<&String> = Vec::new();
         for (i, tool) in named.iter().enumerate() {
             if !is_mcp_name(tool) {
                 push(format!(
-                    "`capabilities.mcp.{server}.tools` names '{tool}', which must match \
-                     [A-Za-z0-9_-]+"
+                    "{field} names '{tool}', which must match [A-Za-z0-9_-]+"
                 ));
             }
             if named[..i].contains(tool) && !reported.contains(&tool) {
                 reported.push(tool);
-                push(format!(
-                    "`capabilities.mcp.{server}.tools` lists '{tool}' more than once"
-                ));
+                push(format!("{field} lists '{tool}' more than once"));
             }
         }
     }
 }
 
-/// The file kinds a spec's grants could reach on any provider.
+/// How a message names the list of one server's tools: with the hook's id in
+/// front for a hook's `mcp` table.
+fn mcp_tools_field(hook: Option<&str>, server: &str) -> String {
+    hook.map_or_else(
+        || format!("`capabilities.mcp.{server}.tools`"),
+        |id| format!("hook '{id}' `mcp.{server}.tools`"),
+    )
+}
+
+/// The file kinds a spec's grants, or a hook's `mcp` table, could reach on any
+/// provider.
 fn grant_kinds(spec: &Spec) -> &'static [FileKind] {
     match spec {
         Spec::Agent(_) => &[FileKind::Agents],
         Spec::Skill(_) => &[FileKind::Skills, FileKind::Commands],
-        Spec::Rule(_) | Spec::Hook(_) => &[],
+        Spec::Hook(_) => &[FileKind::Hooks],
+        Spec::Rule(_) => &[],
     }
 }
 
-/// Require an entry for every named tool of every grant in each provider
-/// block's `tool-names`, for the providers that write the grant. A real name
-/// and `false` each cover the tool.
+/// Require an entry for every named tool of every grant, or of every server of a
+/// hook's `mcp` table, in each provider block's `tool-names`, for the providers
+/// that write it. A real name and `false` each cover the tool.
+///
+/// `hook` is the hook's id, as in [`validate_mcp_grants`].
 ///
 /// A provider whose `carriable` omits `Mcp` for the spec's kinds writes no
 /// grant for the spec, so requiring an entry there would demand config that
@@ -397,6 +403,7 @@ fn grant_kinds(spec: &Spec) -> &'static [FileKind] {
 /// the grant repeats the tool.
 fn validate_mcp_tool_coverage(
     spec: &Spec,
+    hook: Option<&str>,
     grants: &BTreeMap<String, McpGrant>,
     servers: &McpServers,
     errors: &mut Vec<ValidationError>,
@@ -420,6 +427,7 @@ fn validate_mcp_tool_coverage(
         let McpTools::Named(named) = tools else {
             continue;
         };
+        let field = mcp_tools_field(hook, server);
         for (i, tool) in named.iter().enumerate() {
             if !is_mcp_name(tool) || named[..i].contains(tool) {
                 continue;
@@ -432,7 +440,7 @@ fn validate_mcp_tool_coverage(
                     errors.push(ValidationError {
                         path: spec.path().to_path_buf(),
                         message: format!(
-                            "`capabilities.mcp.{server}.tools` names '{tool}', which \
+                            "{field} names '{tool}', which \
                              [mcp.{server}.{provider}] `tool-names` does not map; add \
                              `{tool} = \"<real name>\"`, or `{tool} = false` if that server \
                              has no equivalent"
@@ -441,6 +449,29 @@ fn validate_mcp_tool_coverage(
                 }
             }
         }
+    }
+}
+
+/// Check each field a hook sets that is valid on some events alone, or whose
+/// values have rules of their own. `spec` is the spec that holds `hook_spec`.
+fn validate_hook(
+    spec: &Spec,
+    hook_spec: &crate::spec::HookSpec,
+    servers: &McpServers,
+    errors: &mut Vec<ValidationError>,
+) {
+    let hook = &hook_spec.frontmatter;
+    if hook.matcher.is_some() {
+        validate_hook_matcher(hook_spec, errors);
+    }
+    if let Some(table) = &hook.mcp {
+        validate_hook_mcp(spec, hook_spec, table, servers, errors);
+    }
+    if hook.args.is_some() {
+        validate_hook_args(hook_spec, errors);
+    }
+    if hook.fail_closed {
+        validate_hook_fail_closed(hook_spec, errors);
     }
 }
 
@@ -467,6 +498,49 @@ fn validate_hook_matcher(hook_spec: &crate::spec::HookSpec, errors: &mut Vec<Val
             ),
         });
     }
+}
+
+/// Check a hook's `mcp` table: that every event of the hook is a tool event,
+/// that the table names a server, and the rules a grant follows. `spec` is the
+/// spec that holds `hook_spec`.
+fn validate_hook_mcp(
+    spec: &Spec,
+    hook_spec: &crate::spec::HookSpec,
+    table: &BTreeMap<String, McpGrant>,
+    servers: &McpServers,
+    errors: &mut Vec<ValidationError>,
+) {
+    let id = hook_spec.frontmatter.id.as_str();
+    let bad_events: Vec<_> = hook_spec
+        .frontmatter
+        .events
+        .iter()
+        .filter(|e| !e.is_tool_event())
+        .collect();
+    if !bad_events.is_empty() {
+        errors.push(ValidationError {
+            path: hook_spec.path.clone(),
+            message: format!(
+                "hook '{id}' sets `mcp` but targets event(s) that do not accept it: {}; \
+                 only pre_tool_use, post_tool_use, and post_tool_use_failure may use `mcp`",
+                bad_events
+                    .iter()
+                    .map(|e| e.snake_case())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+        });
+    }
+    if table.is_empty() {
+        errors.push(ValidationError {
+            path: hook_spec.path.clone(),
+            message: format!(
+                "hook '{id}' sets an empty `mcp`; list at least one server in it, or remove it"
+            ),
+        });
+    }
+    validate_mcp_grants(&hook_spec.path, Some(id), table, servers, errors);
+    validate_mcp_tool_coverage(spec, Some(id), table, servers, errors);
 }
 
 fn validate_hook_fail_closed(hook_spec: &crate::spec::HookSpec, errors: &mut Vec<ValidationError>) {
@@ -634,6 +708,7 @@ mod tests {
                 events,
                 script: PathBuf::from(format!("scripts/{id}.sh")),
                 matcher: matcher.map(str::to_string),
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: None,
@@ -1517,6 +1592,131 @@ mod tests {
             ),
             "error should list only the offending event, got: {}",
             errors[0].message
+        );
+    }
+
+    fn hook_with_mcp(events: Vec<HookEvent>, table: &[(&str, McpTools)]) -> Spec {
+        let mut spec = make_hook("guard", events, None);
+        let Spec::Hook(ref mut h) = spec else {
+            panic!("expected Hook variant")
+        };
+        h.frontmatter.mcp = Some(
+            table
+                .iter()
+                .map(|(server, tools)| {
+                    let tools = tools.clone();
+                    ((*server).to_owned(), McpGrant { tools })
+                })
+                .collect(),
+        );
+        spec
+    }
+
+    #[test]
+    fn test_hook_mcp_on_tool_events_passes() {
+        let spec = hook_with_mcp(
+            vec![
+                HookEvent::PreToolUse,
+                HookEvent::PostToolUse,
+                HookEvent::PostToolUseFailure,
+            ],
+            &[("jira", McpTools::All), ("quip", named(&["a", "b"]))],
+        );
+        assert_eq!(
+            mcp_messages(spec, &mcp_declarations(&["jira", "quip"])),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_hook_mcp_on_other_events_names_only_the_bad_ones() {
+        let spec = hook_with_mcp(
+            vec![
+                HookEvent::PreToolUse,
+                HookEvent::SubagentStart,
+                HookEvent::Stop,
+            ],
+            &[("quip", named(&["a"]))],
+        );
+        assert_eq!(
+            mcp_messages(spec, &mcp_declarations(&["quip"])),
+            [
+                "hook 'guard' sets `mcp` but targets event(s) that do not accept it: \
+                 subagent_start, stop; only pre_tool_use, post_tool_use, and \
+                 post_tool_use_failure may use `mcp`"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_hook_mcp_empty_table_rejected() {
+        let spec = hook_with_mcp(vec![HookEvent::PreToolUse], &[]);
+        assert_eq!(
+            mcp_messages(spec, &mcp_declarations(&["quip"])),
+            ["hook 'guard' sets an empty `mcp`; list at least one server in it, or remove it"]
+        );
+    }
+
+    /// Every hook shares the path of `hooks.toml`, so each message names the hook.
+    #[test]
+    fn test_hook_mcp_follows_the_rules_for_grants() {
+        for (tools, expected) in [
+            (
+                named(&[]),
+                r#"hook 'guard' `mcp.quip.tools` must list at least one tool, or be `"all"`"#,
+            ),
+            (
+                named(&["a.b"]),
+                "hook 'guard' `mcp.quip.tools` names 'a.b', which must match [A-Za-z0-9_-]+",
+            ),
+            (
+                named(&["a", "a"]),
+                "hook 'guard' `mcp.quip.tools` lists 'a' more than once",
+            ),
+        ] {
+            let spec = hook_with_mcp(vec![HookEvent::PreToolUse], &[("quip", tools)]);
+            assert_eq!(mcp_messages(spec, &mcp_declarations(&["quip"])), [expected]);
+        }
+
+        let spec = hook_with_mcp(vec![HookEvent::PreToolUse], &[("quip", McpTools::All)]);
+        assert_eq!(
+            mcp_messages(spec, &mcp_declarations(&[])),
+            ["hook 'guard' names unknown MCP server 'quip' in `mcp`"]
+        );
+    }
+
+    #[test]
+    fn test_hook_mcp_needs_an_entry_only_on_a_provider_that_writes_the_hook() {
+        let listed = || hook_with_mcp(vec![HookEvent::PreToolUse], &[("s", named(&["a"]))]);
+        let declarations = declaring(cursor_mapped(&[("b", "b")]));
+        assert_eq!(
+            mcp_messages(listed(), &declarations),
+            [
+                "hook 'guard' `mcp.s.tools` names 'a', which [mcp.s.cursor] `tool-names` does \
+                 not map; add `a = \"<real name>\"`, or `a = false` if that server has no \
+                 equivalent"
+            ]
+        );
+        assert_eq!(
+            mcp_messages(
+                with_providers(listed(), vec![Provider::Claude]),
+                &declarations
+            ),
+            Vec::<String>::new()
+        );
+        // `OpenCode` writes no hooks.
+        assert_eq!(
+            mcp_messages(listed(), &declaring(opencode_mapped(&[("b", "b")]))),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_hook_mcp_whole_server_needs_no_entry() {
+        let spec = hook_with_mcp(vec![HookEvent::PreToolUse], &[("s", McpTools::All)]);
+        assert_eq!(
+            mcp_messages(spec, &declaring(cursor_mapped(&[("b", "b")]))),
+            Vec::<String>::new()
         );
     }
 

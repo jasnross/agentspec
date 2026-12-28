@@ -8,6 +8,7 @@ use crate::adapters::{
 };
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::{AnswerRoute, ContextForm, DenyForm};
+use crate::hooks_canonical::mcp_selection::McpSelection;
 use crate::mcp::{McpServers, resolve_named_tools};
 use crate::plan::{FileKind, ForwardPatch};
 use crate::presets::ProviderPresetsMap;
@@ -104,6 +105,9 @@ pub struct EmittedHookEntry {
     /// The settings of the hook that this entry's `matcher` carries. A delivery
     /// is recorded from each.
     pub carried: Vec<SettingKey>,
+    /// The selection `command` passes the shim, for an entry written for a
+    /// server of the hook's `mcp` table.
+    pub mcp: Option<McpSelection>,
     pub command: String,
     pub timeout: Option<u32>,
     /// True only when the spec sets `fail_closed` and this provider's
@@ -303,18 +307,19 @@ pub struct Loss {
     /// loss.
     ///
     /// A non-`Body` intent is raised per kind the adapter actually emitted, or
-    /// against `Hooks` for a hook's `fail_closed` and each tool its `matcher`
-    /// names, so every such loss names one. A `Body` loss means the adapter emitted
-    /// nothing for this spec, so there is no kind to name — the renderer reads
-    /// `spec_type` instead.
+    /// against `Hooks` for a hook's `fail_closed`, each tool its `matcher`
+    /// names, and each server of its `mcp` table, so every such loss names one.
+    /// A `Body` loss means the adapter emitted nothing for this spec, so there
+    /// is no kind to name — the renderer reads `spec_type` instead.
     kind: Option<FileKind>,
     /// Sorted on ahead of `spec_id` so a `Body` group stays contiguous by spec
     /// type, which is the population that group is counted against.
     spec_type: &'static str,
     spec_id: String,
     /// True when every spec holding this intent lost it, so the renderer
-    /// collapses the group to one counted line. A `Matcher` group is never
-    /// collapsed, since a counted line would not say which hook does nothing.
+    /// collapses the group to one counted line. A `Matcher` group, and an `Mcp`
+    /// group on `Hooks`, are never collapsed, since a counted line would not say
+    /// which hook does nothing.
     ///
     /// The population is every spec holding the same `(provider, setting,
     /// kind)` intent — except for `Body`, which every spec holds and whose
@@ -391,14 +396,14 @@ impl Loss {
     }
 }
 
-/// A granted tool that a `false` entry in `[mcp.<server>.<provider>]
-/// tool-names` withheld from a file kind that carries MCP grants.
+/// A tool that a `false` entry in `[mcp.<server>.<provider>] tool-names`
+/// withheld from a file kind that carries MCP grants, or from a hook whose
+/// `mcp` table lists it.
 ///
-/// Derived in [`intents`] from the same resolver the adapters emit grants
-/// through, so the tools dropped here and the ids an adapter omitted cannot
-/// disagree. It is not a [`Loss`]: it names a share of configured intent the
-/// author's own config withheld, which is why the subtraction never sees it.
-/// The constructor is private to this module.
+/// Derived in [`intents`] from the same `tool-names` map the adapters compose
+/// their names from. It is not a [`Loss`]: it names a share of configured
+/// intent the author's own config withheld, which is why the subtraction never
+/// sees it. The constructor is private to this module.
 ///
 /// Field declaration order is the sort key.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -716,7 +721,10 @@ type Intent = (String, SettingKey, Option<FileKind>);
 /// an MCP tool, is raised against `Hooks` on any provider that emits hooks. A
 /// hook's `fail_closed` is raised there too, but only when `delivered`, what the
 /// provider's adapter recorded, holds the hook's `Body`. A hook with no entry
-/// reports only its lost content, as a spec with no file does.
+/// reports no lost `fail_closed` beside its lost content.
+///
+/// Each server of a hook's `mcp` table is raised against `Hooks` as well, by the
+/// rules for a grant below.
 ///
 /// An MCP grant raises one `mcp.<server>` intent per emitted kind. On a kind
 /// whose `carriable` table carries MCP grants, each named tool the provider's
@@ -777,6 +785,12 @@ fn intents(
                     ));
                 }
             }
+            for (server, McpGrant { tools }) in hook.frontmatter.mcp.iter().flatten() {
+                let (intent, withheld) =
+                    mcp_intent(spec, provider, servers, server, tools, FileKind::Hooks);
+                out.extend(intent);
+                drops.extend(withheld);
+            }
         }
 
         if emitted.is_empty() {
@@ -803,42 +817,82 @@ fn intents(
 
         for (server, McpGrant { tools }) in spec.mcp_grants().into_iter().flatten() {
             for &kind in &emitted {
-                let intent = (id.to_owned(), SettingKey::Mcp(server.clone()), Some(kind));
-                // Resolve only where this provider writes the grant.
-                // Validation requires map coverage only there
-                // (`validate_mcp_tool_coverage`), so a map on a kind that
-                // writes no grant may lack a granted tool, and resolving it
-                // would trip `real_tool_name`'s unmapped-key check.
-                let named = match tools {
-                    McpTools::Named(named)
-                        if adapter.carriable(kind).contains(&SettingKind::Mcp) =>
-                    {
-                        named
-                    }
-                    McpTools::Named(_) | McpTools::All => {
-                        out.push(intent);
-                        continue;
-                    }
-                };
-                let names = servers
-                    .get(server)
-                    .and_then(|declaration| adapter.mcp_tool_names(declaration));
-                let resolved = resolve_named_tools(names, named);
-                drops.extend(resolved.dropped.iter().map(|tool| ConfigDrop {
-                    provider,
-                    server: server.clone(),
-                    tool: (*tool).to_owned(),
-                    kind,
-                    spec_type: spec.spec_type(),
-                    spec_id: id.to_owned(),
-                }));
-                if !resolved.real.is_empty() {
-                    out.push(intent);
-                }
+                let (intent, withheld) = mcp_intent(spec, provider, servers, server, tools, kind);
+                out.extend(intent);
+                drops.extend(withheld);
             }
         }
     }
     (out, drops)
+}
+
+/// What `spec` naming `tools` of `server` raises on one file kind: the
+/// server's intent, unless `tool-names` withholds every listed tool, and a
+/// [`ConfigDrop`] for each tool it withholds.
+fn mcp_intent(
+    spec: &Spec,
+    provider: Provider,
+    servers: &McpServers,
+    server: &str,
+    tools: &McpTools,
+    kind: FileKind,
+) -> (Option<Intent>, Vec<ConfigDrop>) {
+    let adapter = provider.adapter();
+    let intent = (
+        spec.id().to_owned(),
+        SettingKey::Mcp(server.to_owned()),
+        Some(kind),
+    );
+    // Resolve only where this provider writes the tools' names. Validation
+    // requires map coverage only there (`validate_mcp_tool_coverage`), so a map
+    // on a kind that writes none may lack a listed tool, and resolving it would
+    // trip `real_tool_name`'s unmapped-key check.
+    let named = match tools {
+        McpTools::Named(named) if adapter.carriable(kind).contains(&SettingKind::Mcp) => named,
+        McpTools::Named(_) | McpTools::All => return (Some(intent), Vec::new()),
+    };
+    let names = servers
+        .get(server)
+        .and_then(|declaration| adapter.mcp_tool_names(declaration));
+    let resolved = resolve_named_tools(names, named);
+    let drops = resolved
+        .dropped
+        .iter()
+        .map(|tool| ConfigDrop {
+            provider,
+            server: server.to_owned(),
+            tool: (*tool).to_owned(),
+            kind,
+            spec_type: spec.spec_type(),
+            spec_id: spec.id().to_owned(),
+        })
+        .collect();
+    ((!resolved.real.is_empty()).then_some(intent), drops)
+}
+
+/// Whether `setting` is a server of the hook `spec_id`'s `mcp` table that
+/// `adapter`'s hooks cannot select.
+fn is_unselectable_server(
+    adapter: &dyn Adapter,
+    specs: &[Spec],
+    servers: &McpServers,
+    spec_id: &str,
+    setting: &SettingKey,
+) -> bool {
+    let SettingKey::Mcp(name) = setting else {
+        return false;
+    };
+    specs
+        .iter()
+        .find_map(|spec| match spec {
+            Spec::Hook(hook) if hook.frontmatter.id == spec_id => hook.frontmatter.mcp.as_ref(),
+            Spec::Hook(_) | Spec::Agent(_) | Spec::Skill(_) | Spec::Rule(_) => None,
+        })
+        .and_then(|table| table.get(name))
+        .zip(servers.get(name))
+        .is_some_and(|(McpGrant { tools }, server)| {
+            adapter.mcp_tool_matcher(server, name, tools).is_none()
+        })
 }
 
 /// Subtract what each adapter recorded delivering from what the author
@@ -939,10 +993,12 @@ fn derive_losses(
             // to `false` raises no `Mcp` intent on a carriable kind, so it
             // cannot reach this check either. `FailClosed` is raised only for a
             // hook with an entry on this provider, and every entry of a
-            // provider that declares it carries it. `Matcher` is the one
-            // declared setting that may still be lost: a provider that carries
-            // matchers may have no name for a tool, and never writes another
-            // provider's name for an MCP tool. `unnamed_tool` allows for both.
+            // provider that declares it carries it. Two declared settings may
+            // still be lost, both on a hook. A provider that carries matchers may
+            // have no name for a `Matcher` tool, and never writes another
+            // provider's name for an MCP tool. `unnamed_tool` allows for both. A
+            // provider whose hooks cannot select a whole server loses that
+            // server's `Mcp`, which `is_unselectable_server` allows for.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -960,7 +1016,9 @@ fn derive_losses(
                 )
             );
             debug_assert!(
-                !declared || unnamed_tool,
+                !declared
+                    || unnamed_tool
+                    || is_unselectable_server(adapter, specs, servers, spec_id, setting),
                 "{provider} lost {setting:?} on a {kind:?} file its own carriable table \
                  declares — test_carriable_agrees_with_carried should have excluded this"
             );
@@ -1336,7 +1394,10 @@ mod loss_tests {
 
     use super::{ConfigDrop, GeneratedFile, Loss, SpecLimit, derive_losses};
     use crate::adapters::{CompileCtx, Delivery, SyncDestinationMode};
-    use crate::mcp::{McpServer, McpServers, McpToolName, McpToolNames, OpenCodeMcpServer};
+    use crate::mcp::{
+        ClaudeMcpServer, CursorMcpServer, McpServer, McpServers, McpToolName, McpToolNames,
+        OpenCodeMcpServer,
+    };
     use crate::plan::FileKind;
     use crate::presets::{OpenCodePreset, ProviderPresets, ProviderPresetsMap};
     use crate::provider::Provider;
@@ -1741,6 +1802,27 @@ mod loss_tests {
         matcher: Option<&str>,
         fail_closed: bool,
     ) -> Vec<(SettingKey, Option<FileKind>)> {
+        hook_report(provider, matcher, None, fail_closed, &McpServers::new()).0
+    }
+
+    /// [`hook_losses`] for a hook that may set `mcp`, with the tools dropped by
+    /// config.
+    fn hook_report(
+        provider: Provider,
+        matcher: Option<&str>,
+        mcp: Option<&[(&str, McpTools)]>,
+        fail_closed: bool,
+        servers: &McpServers,
+    ) -> (Vec<(SettingKey, Option<FileKind>)>, Vec<ConfigDrop>) {
+        let table = mcp.map(|table| {
+            table
+                .iter()
+                .map(|(server, tools)| {
+                    let tools = tools.clone();
+                    ((*server).to_owned(), McpGrant { tools })
+                })
+                .collect()
+        });
         let specs = [Spec::Hook(HookSpec {
             path: "/tmp/hooks.toml".into(),
             frontmatter: HookFrontmatter {
@@ -1748,6 +1830,7 @@ mod loss_tests {
                 events: vec![HookEvent::PreToolUse],
                 script: "scripts/guard.sh".into(),
                 matcher: matcher.map(str::to_owned),
+                mcp: table,
                 timeout: None,
                 fail_closed,
                 description: None,
@@ -1759,31 +1842,31 @@ mod loss_tests {
             supporting_files: IndexMap::new(),
         })];
         let presets = presets();
-        let servers = McpServers::new();
         let ctx = CompileCtx {
             mode: SyncDestinationMode::Compile,
             home: Path::new("/tmp/home"),
             cwd: Path::new("/tmp/cwd"),
             target_dir: None,
             presets: &presets,
-            mcp_servers: &servers,
+            mcp_servers: servers,
             adapter_config: None,
             overwrite: false,
         };
         let output = provider.adapter().compile(&specs, &ctx).expect("compile");
         let deliveries = std::collections::HashMap::from([(provider, output.deliveries)]);
-        let (losses, _, _) = derive_losses(
+        let (losses, drops, _) = derive_losses(
             &specs,
             &presets,
-            &servers,
+            servers,
             &[provider],
             &output.files,
             &deliveries,
         );
-        losses
+        let losses = losses
             .iter()
             .map(|l| (l.setting().clone(), l.kind()))
-            .collect()
+            .collect();
+        (losses, drops.into_iter().collect())
     }
 
     fn fail_closed_losses(provider: Provider) -> Vec<(SettingKey, Option<FileKind>)> {
@@ -1886,6 +1969,109 @@ mod loss_tests {
         );
     }
 
+    fn listed(tools: &[&str]) -> McpTools {
+        McpTools::Named(tools.iter().map(|tool| (*tool).to_owned()).collect())
+    }
+
+    /// One server, `s`, whose `false` tools are `withheld` on every provider that
+    /// runs hooks, beside a `kept` one.
+    fn withholding(withheld: &[&str]) -> McpServers {
+        let names: McpToolNames = withheld
+            .iter()
+            .map(|tool| ((*tool).to_owned(), McpToolName::Absent))
+            .chain([("kept".to_owned(), McpToolName::Real("kept".to_owned()))])
+            .collect();
+        McpServers::from([(
+            "s".to_owned(),
+            McpServer {
+                claude: Some(ClaudeMcpServer {
+                    tool_names: Some(names.clone()),
+                    ..ClaudeMcpServer::default()
+                }),
+                cursor: Some(CursorMcpServer {
+                    tool_names: Some(names),
+                    ..CursorMcpServer::default()
+                }),
+                opencode: None,
+            },
+        )])
+    }
+
+    #[test]
+    fn test_a_false_tool_of_a_hook_is_a_config_drop_and_no_loss() {
+        for provider in [Provider::Claude, Provider::Cursor] {
+            let (losses, drops) = hook_report(
+                provider,
+                None,
+                Some(&[("s", listed(&["kept", "gone"]))]),
+                false,
+                &withholding(&["gone"]),
+            );
+            assert_eq!(losses, [], "{provider}");
+            assert_eq!(
+                drops,
+                [ConfigDrop::for_test(
+                    provider,
+                    "s",
+                    "gone",
+                    FileKind::Hooks,
+                    "hook",
+                    "guard"
+                )]
+            );
+        }
+    }
+
+    /// With every tool withheld the hook has no entry, so its lost content is
+    /// reported and its `fail_closed` is not.
+    #[test]
+    fn test_a_hook_whose_tools_are_all_false_loses_only_body() {
+        for provider in [Provider::Claude, Provider::Cursor] {
+            let (losses, drops) = hook_report(
+                provider,
+                None,
+                Some(&[("s", listed(&["gone", "lost"]))]),
+                true,
+                &withholding(&["gone", "lost"]),
+            );
+            assert_eq!(losses, [(SettingKey::Body, None)], "{provider}");
+            let tools: Vec<&str> = drops.iter().map(ConfigDrop::tool).collect();
+            assert_eq!(tools, ["gone", "lost"], "{provider}");
+        }
+    }
+
+    #[test]
+    fn test_a_hook_s_mcp_table_on_a_provider_with_no_hooks_loses_only_body() {
+        let (losses, drops) = hook_report(
+            Provider::OpenCode,
+            None,
+            Some(&[("s", listed(&["kept", "gone"]))]),
+            false,
+            &withholding(&["gone"]),
+        );
+        assert_eq!(losses, [(SettingKey::Body, None)]);
+        assert_eq!(drops, []);
+    }
+
+    #[test]
+    fn test_a_whole_server_is_lost_where_hooks_cannot_select_one() {
+        let servers = McpServers::from([
+            ("quip".to_owned(), McpServer::default()),
+            ("whole".to_owned(), McpServer::default()),
+        ]);
+        let lost_server = (SettingKey::Mcp("whole".to_owned()), Some(FileKind::Hooks));
+        let beside_a_tool = [("quip", listed(&["create"])), ("whole", McpTools::All)];
+        let alone = [("whole", McpTools::All)];
+        for (table, on_cursor) in [
+            (&beside_a_tool[..], vec![lost_server.clone()]),
+            (&alone[..], vec![(SettingKey::Body, None), lost_server]),
+        ] {
+            let losses = |provider| hook_report(provider, None, Some(table), false, &servers).0;
+            assert_eq!(losses(Provider::Cursor), on_cursor);
+            assert_eq!(losses(Provider::Claude), []);
+        }
+    }
+
     /// As with `fail_closed`, a provider with no hooks loses only the hook.
     #[test]
     fn test_matched_tool_on_a_provider_with_no_hooks_loses_only_body() {
@@ -1921,6 +2107,7 @@ mod ignored_answers_tests {
                 events: events.to_vec(),
                 script: "scripts/noop.sh".into(),
                 matcher: None,
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: None,

@@ -28,7 +28,8 @@ pub struct AgentspecConfig {
     /// MCP servers: logical server name → per-provider registration.
     ///
     /// Specs grant a server's tools from `capabilities.mcp` by its logical
-    /// name; each provider block overrides how that provider registers it.
+    /// name, and a hook's `mcp` table names the tools it runs on the same way.
+    /// Each provider block overrides how that provider registers the server.
     #[serde(default)]
     pub mcp: McpServers,
 

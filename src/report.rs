@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use agentspec::adapters::Presentation;
 use agentspec::compile::{CompileDiagnostics, ConfigDrop, IgnoredAnswers, Loss, SpecLimit};
+use agentspec::plan::FileKind;
 use agentspec::setting::SettingKey;
 use agentspec::spec::ToolFrontmatter;
 
@@ -127,9 +128,10 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
 
         // Which shape applies is a property of the loss set rather than
         // anything an adapter declares, which is why the mapping lives here. A
-        // lost matcher tool is never collapsed, because a counted line would
-        // hide which hook does nothing.
-        let names_each_spec = matches!(head.setting(), SettingKey::Matcher(_));
+        // lost matcher tool, or a lost server of a hook's `mcp` table, is never
+        // collapsed, because a counted line would hide which hook does nothing.
+        let names_each_spec =
+            matches!(head.setting(), SettingKey::Matcher(_)) || is_hook_server(head);
         let presentation = if head.is_categorical() && !names_each_spec {
             Presentation::CountedSubjects {
                 singular: "spec",
@@ -172,6 +174,12 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
     lines
 }
 
+/// Whether `loss` is of a server a hook's `mcp` table names, rather than of an
+/// agent's or skill's grant.
+fn is_hook_server(loss: &Loss) -> bool {
+    matches!(loss.setting(), SettingKey::Mcp(_)) && loss.kind() == Some(FileKind::Hooks)
+}
+
 /// Compose the explanation from the provider, the setting, and the file kind
 /// the loss names.
 ///
@@ -183,7 +191,9 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
 /// A `Body` loss names no file kind, because the provider got no file for the
 /// spec, or no entry for a hook, so it reads from spec type instead. A lost
 /// `Matcher` names the tool, which is what no file could carry: a canonical tool
-/// the provider has no name for, or another provider's name for an MCP tool.
+/// the provider has no name for, or another provider's name for an MCP tool. A
+/// lost server of a hook's `mcp` table is a whole one, which the provider's hooks
+/// cannot select.
 ///
 /// Speaks for one spec only. A per-spec line means some sibling spec holding
 /// the same intent *was* delivered, so this must not generalize to the file
@@ -195,6 +205,12 @@ fn explain(loss: &Loss) -> String {
         } else {
             format!("`{token}` is another provider's name for an MCP tool")
         };
+    }
+    if is_hook_server(loss) {
+        return format!(
+            "{} does not tell hooks which server a call is for",
+            loss.provider()
+        );
     }
     match loss.kind() {
         Some(kind) => format!(
@@ -236,11 +252,13 @@ fn explain_group(head: &Loss) -> String {
     }
 }
 
-/// Group config drops by `(provider, server, tool)`, one counted line each.
+/// Group config drops by `(provider, server, tool)`: one counted line for the
+/// agents and skills, and then one line for each hook.
 ///
-/// A `false` entry applies to every spec granting the tool on that provider,
-/// so every group is categorical: the line counts the distinct specs, and
-/// `verbose` lists them. The input arrives ordered by `(provider, server, tool, kind,
+/// A `false` entry applies to every spec naming the tool on that provider,
+/// so every group is categorical: the counted line counts the distinct agents
+/// and skills, and `verbose` lists them. A group of hooks alone has no counted
+/// line. The input arrives ordered by `(provider, server, tool, kind,
 /// spec_type, spec_id)`, so a group's members are adjacent.
 fn format_config_drops(drops: &[ConfigDrop], verbose: bool) -> Vec<String> {
     let mut lines = Vec::new();
@@ -251,30 +269,42 @@ fn format_config_drops(drops: &[ConfigDrop], verbose: bool) -> Vec<String> {
         // Unreachable for the reason `format_losses` gives.
         let Some(head) = group.first() else { continue };
         let provider = head.provider();
+        let line = |subject: &str, verb: &str| {
+            format!(
+                "  {provider}: {subject} {verb} `mcp.{server}.{tool}` — \
+                 [mcp.{server}.{provider}] `tool-names` sets it to `false`",
+                server = head.server(),
+                tool = head.tool(),
+            )
+        };
+        let (hooks, grants): (Vec<&ConfigDrop>, Vec<&ConfigDrop>) = group
+            .iter()
+            .partition(|drop| drop.kind() == FileKind::Hooks);
         // A spec emitting two kinds that both carry grants drops the tool
         // from each, so the count is of distinct specs, not of drops.
-        let specs: BTreeSet<(&str, &str)> = group
-            .iter()
+        let specs: BTreeSet<(&str, &str)> = grants
+            .into_iter()
             .map(|drop| (drop.spec_type(), drop.spec_id()))
             .collect();
-        let n = specs.len();
-        let (word, verb) = if n == 1 {
-            ("spec", "drops")
-        } else {
-            ("specs", "drop")
-        };
-        lines.push(format!(
-            "  {provider}: {n} {word} {verb} `mcp.{server}.{tool}` — [mcp.{server}.{provider}] \
-             `tool-names` sets it to `false`",
-            server = head.server(),
-            tool = head.tool(),
-        ));
-        if verbose {
-            for (spec_type, spec_id) in specs {
-                lines.push(format!("    {spec_type}/{spec_id}"));
+        if !specs.is_empty() {
+            let n = specs.len();
+            lines.push(if n == 1 {
+                line("1 spec", "drops")
+            } else {
+                line(&format!("{n} specs"), "drop")
+            });
+            if verbose {
+                for (spec_type, spec_id) in specs {
+                    lines.push(format!("    {spec_type}/{spec_id}"));
+                }
+            } else {
+                lines.push(String::from("    (--verbose lists them)"));
             }
-        } else {
-            lines.push(String::from("    (--verbose lists them)"));
+        }
+        // A counted line would hide which hook lost its guard.
+        for drop in hooks {
+            let subject = format!("{}/{}", drop.spec_type(), drop.spec_id());
+            lines.push(line(&subject, "drops"));
         }
     }
     lines
@@ -473,6 +503,42 @@ mod tests {
         );
     }
 
+    /// As for a matcher tool, and unlike an agent's or skill's lost grant.
+    #[test]
+    fn test_categorical_hook_server_group_names_every_hook() {
+        let losses = ["a", "b"].map(|id| {
+            agentspec::compile::Loss::for_test(
+                Provider::Cursor,
+                SettingKey::Mcp("atlassian".to_owned()),
+                Some(FileKind::Hooks),
+                "hook",
+                id,
+                true,
+            )
+        });
+        for verbose in [false, true] {
+            assert_eq!(
+                format_losses(&losses, verbose),
+                [
+                    "  cursor: hook/a lost `mcp.atlassian` — cursor does not tell hooks which server a call is for",
+                    "  cursor: hook/b lost `mcp.atlassian` — cursor does not tell hooks which server a call is for",
+                ],
+                "verbose={verbose}"
+            );
+        }
+
+        let grant = [loss(
+            "s",
+            SettingKey::Mcp("atlassian".to_owned()),
+            Some(FileKind::Skills),
+            true,
+        )];
+        assert!(
+            format_losses(&grant, false)[0].contains("1 spec lost `mcp.atlassian`"),
+            "a skill's lost grant is still counted"
+        );
+    }
+
     #[test]
     fn test_per_spec_body_loss_of_a_hook_names_the_missing_entry() {
         let lost = [agentspec::compile::Loss::for_test(
@@ -647,6 +713,35 @@ mod tests {
                 .filter(|l| l.contains("1 spec drops"))
                 .collect();
             assert_eq!(counted.len(), 2, "{lines:#?}");
+        }
+    }
+
+    #[test]
+    fn test_config_drops_name_each_hook_after_the_counted_line() {
+        let drop = |kind, spec_type, spec_id| {
+            agentspec::compile::ConfigDrop::for_test(
+                Provider::Claude,
+                "s",
+                "t",
+                kind,
+                spec_type,
+                spec_id,
+            )
+        };
+        let reason = "drops `mcp.s.t` — [mcp.s.claude] `tool-names` sets it to `false`";
+        let hook_lines = ["a", "b"].map(|id| format!("  claude: hook/{id} {reason}"));
+        let hooks = ["a", "b"].map(|id| drop(FileKind::Hooks, "hook", id));
+
+        let mut mixed = vec![drop(FileKind::Agents, "agent", "z")];
+        mixed.extend(hooks.clone());
+        for (verbose, listed) in [(false, "(--verbose lists them)"), (true, "agent/z")] {
+            let mut expected = vec![
+                format!("  claude: 1 spec {reason}"),
+                format!("    {listed}"),
+            ];
+            expected.extend(hook_lines.clone());
+            assert_eq!(format_config_drops(&mixed, verbose), expected);
+            assert_eq!(format_config_drops(&hooks, verbose), hook_lines);
         }
     }
 

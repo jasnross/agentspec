@@ -10,18 +10,22 @@
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
+use strum::VariantArray;
 
-use super::{Delivery, is_provider_mcp_name};
+use super::{Adapter, Delivery, is_provider_mcp_name};
 use crate::compile::{EmittedHookEntry, GeneratedFile, HookEmitMode};
+use crate::hooks_canonical::mcp_selection::McpSelection;
 use crate::hooks_canonical::{ProviderName, shim_template};
+use crate::mcp::{McpServer, McpServers};
 use crate::plan::FileKind;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, HookSpec, ToolFrontmatter, matcher_alternatives};
+use crate::spec::{HookEvent, HookSpec, McpGrant, McpTools, ToolFrontmatter, matcher_alternatives};
 
 /// Per-provider hook synthesis result — entries, plus the supporting-script and
 /// bundled-JSON files this provider emits. `entries` can be empty although hook
-/// specs exist, when no matcher keeps anything that can fire on this provider.
+/// specs exist, when neither `matcher` nor `mcp` of any of them holds anything
+/// that can fire on this provider.
 #[derive(Debug, Default)]
 pub(super) struct HookSynthesis {
     pub entries: Vec<EmittedHookEntry>,
@@ -46,11 +50,14 @@ pub(super) struct HookSynthesis {
 /// `"CURSOR_PLUGIN_ROOT"` for Cursor. This shared helper carries no
 /// provider knowledge; the adapter is the source of truth for which env var
 /// name its host runtime exposes.
+///
+/// `servers` holds the declarations that each hook's `mcp` table names.
 pub(super) fn synthesize_hooks<F>(
     provider: Provider,
     dotdir: &str,
     plugin_root_env_var: &'static str,
     specs: &[&HookSpec],
+    servers: &McpServers,
     emit_mode: HookEmitMode,
     build_bundled_json: F,
 ) -> Result<HookSynthesis>
@@ -61,8 +68,14 @@ where
         return Ok(HookSynthesis::default());
     }
 
-    let entries =
-        build_emitted_hook_entries(specs, provider, dotdir, plugin_root_env_var, emit_mode);
+    let entries = build_emitted_hook_entries(
+        specs,
+        servers,
+        provider,
+        dotdir,
+        plugin_root_env_var,
+        emit_mode,
+    )?;
 
     // Derived from `entries` rather than from `specs`, which is what makes
     // this a record of the registration rather than an assertion that
@@ -328,70 +341,140 @@ fn sh_quote(arg: &str) -> String {
 ///
 /// Each entry's `command` field is computed by [`hook_command_anchor`],
 /// which wraps the user script in a per-event shim invocation. The shape
-/// is `<shim> <user_script> <hook_id> [<arg>…]`, with both anchor-relative
-/// paths under the same per-mode base (plugin-root env var for Bundled;
-/// `$HOME/<dotdir>` for `MergedUser`; `${CLAUDE_PROJECT_DIR}/<dotdir>` for
-/// `MergedProject`). See [`hook_command_anchor`] for the full per-mode
+/// is `<shim> [--mcp <selection>] <user_script> <hook_id> [<arg>…]`, with both
+/// anchor-relative paths under the same per-mode base (plugin-root env var for
+/// Bundled; `$HOME/<dotdir>` for `MergedUser`; `${CLAUDE_PROJECT_DIR}/<dotdir>`
+/// for `MergedProject`). See [`hook_command_anchor`] for the full per-mode
 /// shape.
 ///
-/// A spec whose matcher keeps nothing on an event gets no entry for it.
+/// Each event gets the entry for `matcher` first, and then one for each server
+/// of `mcp`, in name order. One that nothing on this provider can fire is left
+/// out: a matcher that keeps nothing, or a server for which `mcp_tool_matcher`
+/// has no answer.
 fn build_emitted_hook_entries(
     specs: &[&HookSpec],
+    servers: &McpServers,
     provider: Provider,
     dotdir: &str,
     plugin_root_env_var: &'static str,
     emit_mode: HookEmitMode,
-) -> Vec<EmittedHookEntry> {
+) -> Result<Vec<EmittedHookEntry>> {
     let adapter = provider.adapter();
-    specs
-        .iter()
-        .flat_map(|s| {
-            let filename = script_filename(&s.frontmatter.script);
-            let hook_id = s.frontmatter.id.clone();
-            let args = s.frontmatter.args.as_deref().unwrap_or(&[]);
-            s.frontmatter.events.iter().filter_map(move |&event| {
-                let (matcher, carried) = match s.frontmatter.matcher.as_deref() {
-                    // `?` skips the event. Writing the entry without its
-                    // matcher instead would run the hook on every tool.
-                    Some(m) => {
-                        let translated = translate_matcher(adapter, event, m)?;
-                        (Some(translated.value), translated.carried)
-                    }
-                    None => (None, Vec::new()),
-                };
-                Some(EmittedHookEntry {
+    let mut entries = Vec::new();
+    for spec in specs {
+        let hook = &spec.frontmatter;
+        let filename = script_filename(&hook.script);
+        let build = |event: HookEvent,
+                     matcher: Option<String>,
+                     carried: Vec<SettingKey>,
+                     mcp: Option<McpSelection>|
+         -> Result<EmittedHookEntry> {
+            let option = mcp.as_ref().map(McpSelection::option_value).transpose()?;
+            Ok(EmittedHookEntry {
+                event,
+                matcher,
+                carried,
+                command: hook_command_anchor(
+                    dotdir,
+                    plugin_root_env_var,
+                    emit_mode,
                     event,
-                    matcher,
-                    carried,
-                    command: hook_command_anchor(
-                        dotdir,
-                        plugin_root_env_var,
-                        emit_mode,
-                        event,
-                        &filename,
-                        &hook_id,
-                        args,
-                    ),
-                    timeout: s.frontmatter.timeout,
-                    fail_closed: s.frontmatter.fail_closed
-                        && adapter
-                            .carriable(FileKind::Hooks)
-                            .contains(&SettingKind::FailClosed),
-                    agentspec_id: s.frontmatter.id.clone(),
-                })
+                    &HookInvocation {
+                        filename: &filename,
+                        hook_id: &hook.id,
+                        args: hook.args.as_deref().unwrap_or(&[]),
+                        mcp: option.as_deref(),
+                    },
+                ),
+                mcp,
+                timeout: hook.timeout,
+                fail_closed: hook.fail_closed
+                    && adapter
+                        .carriable(FileKind::Hooks)
+                        .contains(&SettingKind::FailClosed),
+                agentspec_id: hook.id.clone(),
             })
+        };
+        for &event in &hook.events {
+            match hook.matcher.as_deref() {
+                // A matcher that keeps nothing gets no entry. Writing the entry
+                // without its matcher instead would run the hook on every tool.
+                Some(matcher) => {
+                    if let Some(translated) = translate_matcher(adapter, event, matcher) {
+                        let TranslatedMatcher { value, carried } = translated;
+                        entries.push(build(event, Some(value), carried, None)?);
+                    }
+                }
+                None if hook.mcp.is_none() => entries.push(build(event, None, Vec::new(), None)?),
+                // An entry with no matcher would run on every tool, not only on
+                // those the `mcp` table lists.
+                None => {}
+            }
+            for (logical, McpGrant { tools }) in hook.mcp.iter().flatten() {
+                debug_assert!(
+                    servers.contains_key(logical),
+                    "undeclared MCP server '{logical}' should have been rejected by \
+                     validate_semantics"
+                );
+                let Some(server) = servers.get(logical) else {
+                    continue;
+                };
+                let Some(matcher) = adapter.mcp_tool_matcher(server, logical, tools) else {
+                    continue;
+                };
+                entries.push(build(
+                    event,
+                    Some(matcher),
+                    vec![SettingKey::Mcp(logical.clone())],
+                    Some(mcp_selection(adapter, server, logical, tools)),
+                )?);
+            }
+        }
+    }
+    Ok(entries)
+}
+
+/// The calls that `tools` of one declared server covers, on every host that can
+/// run the entry `adapter` writes for them.
+fn mcp_selection(
+    adapter: &dyn Adapter,
+    server: &McpServer,
+    logical: &str,
+    tools: &McpTools,
+) -> McpSelection {
+    let bundled = adapter.bundled_mcp_server(server);
+    let hosts = Provider::VARIANTS
+        .iter()
+        .filter_map(|&provider| {
+            let host = ProviderName::try_from(provider).ok()?;
+            let candidates = provider
+                .adapter()
+                .mcp_candidates(server, logical, tools, bundled);
+            Some((host, candidates))
         })
-        .collect()
+        .collect();
+    McpSelection { hosts }
+}
+
+/// What one hook entry's command runs, beside the shim.
+pub(super) struct HookInvocation<'a> {
+    /// The user script's path under `hooks/scripts/`.
+    pub filename: &'a str,
+    pub hook_id: &'a str,
+    pub args: &'a [String],
+    /// The value of the shim's `--mcp` option, or `None` to leave the option out.
+    pub mcp: Option<&'a str>,
 }
 
 /// Compute the `command` string for a hook entry given the dotdir, the
 /// per-provider plugin-root env var name, the emit mode, the canonical
-/// event, the user script's filename, the hook id, and the entry's
-/// `args`.
+/// event, and what the entry runs.
 ///
-/// The emitted command invokes the per-event shim with the user script's
-/// path, the hook id, and each argument, quoted:
-/// `<shim> <user_script> <hook_id> [<arg>…]`, where `<shim>` resolves to
+/// The emitted command invokes the per-event shim with the `--mcp` option when
+/// the invocation has one, the user script's path, the hook id, and each
+/// argument. The option's value and the arguments are quoted:
+/// `<shim> [--mcp <selection>] <user_script> <hook_id> [<arg>…]`, where
+/// `<shim>` resolves to
 /// `<anchor>/hooks/scripts/_wrappers/<event>.sh` and `<user_script>`
 /// resolves to `<anchor>/hooks/scripts/<filename>`. The anchor itself is
 /// mode-dependent:
@@ -406,7 +489,7 @@ fn build_emitted_hook_entries(
 ///   is not documented — must be verified empirically against a real
 ///   Cursor build before 1.0.
 ///
-/// Only `args` are quoted via [`sh_quote`]. `env_assignment` and the
+/// Only `args` and `mcp` are quoted via [`sh_quote`]. `env_assignment` and the
 /// `$HOME` / `${<plugin_root_env_var>}` / `${CLAUDE_PROJECT_DIR}` anchors
 /// are agentspec-authored shell syntax that must keep expanding.
 ///
@@ -418,10 +501,14 @@ pub(super) fn hook_command_anchor(
     plugin_root_env_var: &'static str,
     emit_mode: HookEmitMode,
     event: HookEvent,
-    filename: &str,
-    hook_id: &str,
-    args: &[String],
+    invocation: &HookInvocation<'_>,
 ) -> String {
+    let HookInvocation {
+        filename,
+        hook_id,
+        args,
+        mcp,
+    } = invocation;
     let (env_assignment, anchor_base) = match emit_mode {
         HookEmitMode::Bundled => (String::new(), format!("${{{plugin_root_env_var}}}")),
         HookEmitMode::MergedUser => {
@@ -438,8 +525,10 @@ pub(super) fn hook_command_anchor(
         event.snake_case()
     );
     let user_script_path = format!("{anchor_base}/hooks/scripts/{filename}");
-    let mut command = format!("{env_assignment}{shim_path} {user_script_path} {hook_id}");
-    for arg in args {
+    let mcp_option = mcp.map_or_else(String::new, |value| format!(" --mcp {}", sh_quote(value)));
+    let mut command =
+        format!("{env_assignment}{shim_path}{mcp_option} {user_script_path} {hook_id}");
+    for arg in *args {
         command.push(' ');
         command.push_str(&sh_quote(arg));
     }
@@ -452,6 +541,7 @@ mod tests {
 
     use super::*;
     use crate::adapters::{ClaudeAdapter, CursorAdapter};
+    use crate::mcp::{ClaudeMcpServer, CursorMcpServer, McpToolName, McpToolNames};
     use crate::spec::HookFrontmatter;
 
     fn hook_spec(id: &str, events: Vec<HookEvent>) -> HookSpec {
@@ -462,6 +552,7 @@ mod tests {
                 events,
                 script: format!("scripts/{id}.sh").into(),
                 matcher: None,
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: None,
@@ -485,23 +576,43 @@ mod tests {
     fn entries_for(provider: Provider, specs: &[&HookSpec]) -> Vec<EmittedHookEntry> {
         build_emitted_hook_entries(
             specs,
+            &McpServers::new(),
             provider,
             ".dot",
             "PLUGIN_ROOT",
             HookEmitMode::Bundled,
         )
+        .expect("entries")
     }
 
     fn synthesize(provider: Provider, spec: &HookSpec) -> HookSynthesis {
+        synthesize_with(provider, spec, &McpServers::new())
+    }
+
+    fn synthesize_with(provider: Provider, spec: &HookSpec, servers: &McpServers) -> HookSynthesis {
         synthesize_hooks(
             provider,
             ".dot",
             "PLUGIN_ROOT",
             &[spec],
+            servers,
             HookEmitMode::Bundled,
             |_| Ok(String::from("{}")),
         )
         .expect("synthesize")
+    }
+
+    fn invocation<'a>(
+        filename: &'a str,
+        hook_id: &'a str,
+        args: &'a [String],
+    ) -> HookInvocation<'a> {
+        HookInvocation {
+            filename,
+            hook_id,
+            args,
+            mcp: None,
+        }
     }
 
     fn shim_names(synthesis: &HookSynthesis) -> Vec<String> {
@@ -613,6 +724,7 @@ mod tests {
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             &specs,
+            &McpServers::new(),
             HookEmitMode::Bundled,
             |_| Ok(String::from("{}")),
         )
@@ -653,6 +765,7 @@ mod tests {
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             &specs,
+            &McpServers::new(),
             HookEmitMode::Bundled,
             |_| Ok(String::from("{}")),
         )
@@ -681,6 +794,7 @@ mod tests {
                 ".claude",
                 "CLAUDE_PLUGIN_ROOT",
                 &specs,
+                &McpServers::new(),
                 mode,
                 |_| Ok(String::from("{}")),
             )
@@ -703,6 +817,7 @@ mod tests {
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             &[],
+            &McpServers::new(),
             HookEmitMode::Bundled,
             |_| Ok(String::from("{}")),
         )
@@ -719,11 +834,13 @@ mod tests {
         let specs: Vec<&HookSpec> = vec![&spec];
         let entries = build_emitted_hook_entries(
             &specs,
+            &McpServers::new(),
             Provider::Claude,
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
-        );
+        )
+        .expect("entries");
         assert_eq!(
             entries.len(),
             2,
@@ -748,11 +865,13 @@ mod tests {
         let specs: Vec<&HookSpec> = vec![&spec];
         let entries = build_emitted_hook_entries(
             &specs,
+            &McpServers::new(),
             Provider::Claude,
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
-        );
+        )
+        .expect("entries");
         assert_eq!(entries.len(), 1);
         assert!(
             entries[0].command.ends_with("audit '--strict' 'two words'"),
@@ -1017,6 +1136,281 @@ mod tests {
         assert_eq!(settings, [&SettingKey::Body]);
     }
 
+    fn listed(tools: &[&str]) -> McpTools {
+        McpTools::Named(tools.iter().map(|tool| (*tool).to_owned()).collect())
+    }
+
+    /// A `pre_tool_use` hook, `guard`, with this `matcher` and `mcp` table.
+    fn on_mcp(matcher: Option<&str>, table: &[(&str, McpTools)]) -> HookSpec {
+        let mut spec = hook_spec("guard", vec![HookEvent::PreToolUse]);
+        spec.frontmatter.matcher = matcher.map(str::to_owned);
+        spec.frontmatter.mcp = Some(
+            table
+                .iter()
+                .map(|(server, tools)| {
+                    let tools = tools.clone();
+                    ((*server).to_owned(), McpGrant { tools })
+                })
+                .collect(),
+        );
+        spec
+    }
+
+    /// `quip` and `jira`, each registered under its own name everywhere.
+    fn plain_servers() -> McpServers {
+        ["quip", "jira"]
+            .map(|name| (name.to_owned(), McpServer::default()))
+            .into()
+    }
+
+    fn tool_names(entries: &[(&str, Option<&str>)]) -> McpToolNames {
+        entries
+            .iter()
+            .map(|(name, real)| {
+                let real = real.map_or(McpToolName::Absent, |real| {
+                    McpToolName::Real(real.to_owned())
+                });
+                ((*name).to_owned(), real)
+            })
+            .collect()
+    }
+
+    fn entry_matchers(synthesis: &HookSynthesis) -> Vec<Option<&str>> {
+        synthesis
+            .entries
+            .iter()
+            .map(|e| e.matcher.as_deref())
+            .collect()
+    }
+
+    fn delivered(synthesis: &HookSynthesis) -> Vec<&SettingKey> {
+        synthesis
+            .deliveries
+            .iter()
+            .map(super::Delivery::setting)
+            .collect()
+    }
+
+    #[test]
+    fn matcher_and_mcp_each_add_the_entries_they_name() {
+        let shell_and_mcp = on_mcp(Some("shell"), &[("quip", listed(&["create"]))]);
+        let only_mcp = on_mcp(None, &[("quip", listed(&["create"]))]);
+        let only_matcher = matching("guard", vec![HookEvent::PreToolUse], "shell");
+        let neither = hook_spec("guard", vec![HookEvent::PreToolUse]);
+        for (spec, claude, cursor) in [
+            (
+                &shell_and_mcp,
+                vec![Some("Bash"), Some("mcp__quip__create")],
+                vec![Some("^Shell$"), Some("^MCP:create$")],
+            ),
+            (
+                &only_mcp,
+                vec![Some("mcp__quip__create")],
+                vec![Some("^MCP:create$")],
+            ),
+            (&only_matcher, vec![Some("Bash")], vec![Some("^Shell$")]),
+            (&neither, vec![None], vec![None]),
+        ] {
+            for (provider, expected) in [(Provider::Claude, claude), (Provider::Cursor, cursor)] {
+                let synthesis = synthesize_with(provider, spec, &plain_servers());
+                assert_eq!(entry_matchers(&synthesis), expected, "{provider}");
+            }
+        }
+    }
+
+    /// An entry with no matcher, or an empty one, runs on every tool.
+    #[test]
+    fn every_entry_from_mcp_has_a_matcher() {
+        for matcher in [None, Some("question"), Some("shell"), Some("")] {
+            for tools in [listed(&["create"]), McpTools::All] {
+                let spec = on_mcp(matcher, &[("quip", tools)]);
+                for provider in [Provider::Claude, Provider::Cursor] {
+                    let synthesis = synthesize_with(provider, &spec, &plain_servers());
+                    for entry in &synthesis.entries {
+                        let written = entry.matcher.as_deref();
+                        assert!(
+                            written.is_some_and(|m| entry.mcp.is_none() || !m.is_empty()),
+                            "{provider}: {entry:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_event_gets_one_entry_per_server_in_name_order() {
+        let mut spec = on_mcp(
+            None,
+            &[("quip", listed(&["create"])), ("jira", listed(&["get"]))],
+        );
+        spec.frontmatter.events = vec![HookEvent::PreToolUse, HookEvent::PostToolUse];
+        let synthesis = synthesize_with(Provider::Claude, &spec, &plain_servers());
+        let entries: Vec<(HookEvent, Option<&str>)> = synthesis
+            .entries
+            .iter()
+            .map(|e| (e.event, e.matcher.as_deref()))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                (HookEvent::PreToolUse, Some("mcp__jira__get")),
+                (HookEvent::PreToolUse, Some("mcp__quip__create")),
+                (HookEvent::PostToolUse, Some("mcp__jira__get")),
+                (HookEvent::PostToolUse, Some("mcp__quip__create")),
+            ]
+        );
+        assert_eq!(
+            delivered(&synthesis),
+            [
+                &SettingKey::Mcp("jira".to_owned()),
+                &SettingKey::Body,
+                &SettingKey::Mcp("quip".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hook_on_a_whole_server_alone_emits_nothing_on_cursor() {
+        let spec = on_mcp(None, &[("quip", McpTools::All)]);
+        let claude = synthesize_with(Provider::Claude, &spec, &plain_servers());
+        assert_eq!(entry_matchers(&claude), [Some("mcp__quip__.*")]);
+
+        let cursor = synthesize_with(Provider::Cursor, &spec, &plain_servers());
+        assert!(cursor.entries.is_empty(), "{:?}", cursor.entries);
+        assert_eq!(shim_names(&cursor), Vec::<String>::new());
+        assert!(cursor.deliveries.is_empty(), "{:?}", cursor.deliveries);
+    }
+
+    #[test]
+    fn one_tool_name_on_two_servers_gives_two_entries_with_one_matcher_on_cursor() {
+        let spec = on_mcp(
+            None,
+            &[("quip", listed(&["create"])), ("jira", listed(&["create"]))],
+        );
+        let synthesis = synthesize_with(Provider::Cursor, &spec, &plain_servers());
+        assert_eq!(
+            entry_matchers(&synthesis),
+            [Some("^MCP:create$"), Some("^MCP:create$")]
+        );
+    }
+
+    #[test]
+    fn a_matcher_that_keeps_nothing_leaves_the_server_entries() {
+        let spec = on_mcp(Some("question"), &[("quip", listed(&["create"]))]);
+        let cursor = synthesize_with(Provider::Cursor, &spec, &plain_servers());
+        assert_eq!(entry_matchers(&cursor), [Some("^MCP:create$")]);
+        let claude = synthesize_with(Provider::Claude, &spec, &plain_servers());
+        assert_eq!(
+            entry_matchers(&claude),
+            [Some("AskUserQuestion"), Some("mcp__quip__create")]
+        );
+    }
+
+    #[test]
+    fn a_hook_whose_mcp_tools_are_all_false_emits_nothing() {
+        let absent = tool_names(&[("create", None)]);
+        let servers = McpServers::from([(
+            "quip".to_owned(),
+            McpServer {
+                claude: Some(ClaudeMcpServer {
+                    tool_names: Some(absent.clone()),
+                    ..ClaudeMcpServer::default()
+                }),
+                cursor: Some(CursorMcpServer {
+                    tool_names: Some(absent),
+                    ..CursorMcpServer::default()
+                }),
+                opencode: None,
+            },
+        )]);
+        let spec = on_mcp(None, &[("quip", listed(&["create"]))]);
+        for provider in [Provider::Claude, Provider::Cursor] {
+            let synthesis = synthesize_with(provider, &spec, &servers);
+            assert!(synthesis.entries.is_empty(), "{:?}", synthesis.entries);
+            assert_eq!(shim_names(&synthesis), Vec::<String>::new());
+            assert!(
+                synthesis.deliveries.is_empty(),
+                "{:?}",
+                synthesis.deliveries
+            );
+        }
+    }
+
+    /// `inspect` reads `fail_closed` off a hook's first entry alone, so it would
+    /// not show a later one that lost the setting.
+    #[test]
+    fn every_entry_keeps_the_hook_s_timeout_and_fail_closed() {
+        let mut spec = on_mcp(Some("shell"), &[("quip", listed(&["create"]))]);
+        spec.frontmatter.timeout = Some(7);
+        spec.frontmatter.fail_closed = true;
+        let synthesis = synthesize_with(Provider::Claude, &spec, &plain_servers());
+        let kept: Vec<(Option<u32>, bool)> = synthesis
+            .entries
+            .iter()
+            .map(|e| (e.timeout, e.fail_closed))
+            .collect();
+        assert_eq!(kept, [(Some(7), true), (Some(7), true)]);
+    }
+
+    #[test]
+    fn a_claude_entry_covers_both_copies_of_a_bundled_server_on_cursor() {
+        let candidates = |on_cursor: &str| {
+            let servers = McpServers::from([(
+                "quip".to_owned(),
+                McpServer {
+                    claude: Some(ClaudeMcpServer {
+                        server: None,
+                        plugin: Some("work-tools".to_owned()),
+                        tool_names: Some(tool_names(&[("create", Some("save"))])),
+                    }),
+                    cursor: Some(CursorMcpServer {
+                        server: None,
+                        tool_names: Some(tool_names(&[("create", Some(on_cursor))])),
+                    }),
+                    opencode: None,
+                },
+            )]);
+            let spec = on_mcp(None, &[("quip", listed(&["create"]))]);
+            let mut synthesis = synthesize_with(Provider::Claude, &spec, &servers);
+            let mut selection = synthesis
+                .entries
+                .pop()
+                .and_then(|entry| entry.mcp)
+                .expect("an entry with a selection");
+            let of_host = |hosts: &mut std::collections::BTreeMap<_, Vec<_>>, host| {
+                hosts
+                    .remove(&host)
+                    .expect("every host that runs hooks")
+                    .len()
+            };
+            (
+                of_host(&mut selection.hosts, ProviderName::Claude),
+                of_host(&mut selection.hosts, ProviderName::Cursor),
+            )
+        };
+        assert_eq!(candidates("make"), (1, 2));
+        assert_eq!(candidates("save"), (1, 1));
+    }
+
+    #[test]
+    fn hook_command_anchor_puts_the_selection_before_the_script_as_one_word() {
+        let cmd = hook_command_anchor(
+            ".claude",
+            "CLAUDE_PLUGIN_ROOT",
+            HookEmitMode::Bundled,
+            HookEvent::PreToolUse,
+            &HookInvocation {
+                mcp: Some(r#"{"hosts":{"claude":[]}}"#),
+                ..invocation("audit.sh", "audit-bash", &["--strict".to_owned()])
+            },
+        );
+        assert_eq!(
+            cmd,
+            r#"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/_wrappers/pre_tool_use.sh --mcp '{"hosts":{"claude":[]}}' ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/audit.sh audit-bash '--strict'"#
+        );
+    }
+
     #[test]
     fn hook_command_anchor_bundled_invokes_shim_with_user_script_and_hook_id() {
         let cmd = hook_command_anchor(
@@ -1024,9 +1418,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &[],
+            &invocation("audit.sh", "audit-bash", &[]),
         );
         assert_eq!(
             cmd,
@@ -1041,9 +1433,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::MergedUser,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &[],
+            &invocation("audit.sh", "audit-bash", &[]),
         );
         assert_eq!(
             cmd,
@@ -1058,9 +1448,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::MergedProject,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &[],
+            &invocation("audit.sh", "audit-bash", &[]),
         );
         assert_eq!(
             cmd,
@@ -1075,9 +1463,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &[],
+            &invocation("audit.sh", "audit-bash", &[]),
         );
         let empty_args: Vec<String> = Vec::new();
         let with_empty_list = hook_command_anchor(
@@ -1085,9 +1471,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &empty_args,
+            &invocation("audit.sh", "audit-bash", &empty_args),
         );
         assert_eq!(no_args, with_empty_list);
         assert!(
@@ -1108,9 +1492,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &args,
+            &invocation("audit.sh", "audit-bash", &args),
         );
         assert!(
             cmd.ends_with("audit-bash ''"),
@@ -1128,18 +1510,14 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "shared.sh",
-            "shared-hook",
-            &["one".to_string()],
+            &invocation("shared.sh", "shared-hook", &["one".to_string()]),
         );
         let cmd_b = hook_command_anchor(
             ".claude",
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "shared.sh",
-            "shared-hook",
-            &["two".to_string()],
+            &invocation("shared.sh", "shared-hook", &["two".to_string()]),
         );
         assert_ne!(cmd_a, cmd_b);
         assert_eq!(
@@ -1213,9 +1591,7 @@ mod tests {
             "CLAUDE_PLUGIN_ROOT",
             HookEmitMode::Bundled,
             HookEvent::PreToolUse,
-            "audit.sh",
-            "audit-bash",
-            &args,
+            &invocation("audit.sh", "audit-bash", &args),
         );
 
         let status = std::process::Command::new("sh")

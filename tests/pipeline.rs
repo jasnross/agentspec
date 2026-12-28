@@ -8580,3 +8580,277 @@ fn test_hook_test_says_when_the_matcher_leaves_no_entry() {
         );
     }
 }
+
+/// The hook `install_guard_docs` writes, which names a built-in tool, a listed
+/// MCP tool, and a whole MCP server.
+const GUARD_DOCS_MCP: &str =
+    "{ quip = { tools = [\"create_document\"] }, atlassian = { tools = \"all\" } }";
+
+/// Install the hook `guard-docs` on `pre_tool_use` with this `mcp` table, beside
+/// `matcher = "shell"`. Its script writes its canonical input to the file that
+/// `GUARD_DOCS_INPUT` names. Declares `[mcp.quip]`, with `quip_block` as its
+/// body, and `[mcp.atlassian]`, which a Claude plugin bundles.
+fn install_guard_docs(dir: &Path, mcp: &str, quip_block: &str) {
+    install_agentspec_toml_with(
+        dir,
+        &format!("[mcp.quip]\n{quip_block}\n[mcp.atlassian.claude]\nplugin = \"work-tools\"\n"),
+    );
+    write_guard_docs_hook(dir, mcp);
+}
+
+fn write_guard_docs_hook(dir: &Path, mcp: &str) {
+    write_hooks_toml(
+        dir,
+        &format!(
+            "[hooks.guard-docs]\nevents = [\"pre_tool_use\"]\nmatcher = \"shell\"\n\
+             mcp = {mcp}\nscript = \"scripts/guard-docs.sh\"\n"
+        ),
+    );
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    let r = std::fs::create_dir_all(&scripts_dir);
+    assert!(r.is_ok(), "create scripts dir: {r:?}");
+    let r = std::fs::write(
+        scripts_dir.join("guard-docs.sh"),
+        "#!/bin/sh\ncat > \"$GUARD_DOCS_INPUT\"\n",
+    );
+    assert!(r.is_ok(), "write guard-docs.sh: {r:?}");
+    set_script_permissions(&scripts_dir);
+}
+
+/// The compiled `pre_tool_use` matchers of one provider, in order.
+fn pre_tool_use_matchers(dir: &Path, provider: &str) -> Vec<String> {
+    let event = if provider == "claude" {
+        "PreToolUse"
+    } else {
+        "preToolUse"
+    };
+    let path = dir.join(format!("generated/{provider}/hooks/hooks.json"));
+    let json = read_jsonc_normalized(&path);
+    json["hooks"][event]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e["matcher"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Run a compiled hook command as a provider would, with a Cursor call to
+/// `tool_name` on stdin. Returns what it printed and the canonical input its
+/// script got, which is `None` when the script did not run.
+#[cfg(unix)]
+fn run_on_cursor_call(
+    command: &str,
+    root: (&str, &Path),
+    tool_name: &str,
+) -> std::io::Result<(String, Option<serde_json::Value>)> {
+    use std::io::Write as _;
+
+    let out = TempDir::new()?;
+    let input = out.path().join("input.json");
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", command])
+        .env(root.0, root.1)
+        .env("GUARD_DOCS_INPUT", &input)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let payload = serde_json::json!({
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "conversation_id": "c",
+        "workspace_roots": ["/p"],
+        "tool_name": tool_name,
+        "tool_input": {},
+    });
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(payload.to_string().as_bytes())?;
+    }
+    let output = child.wait_with_output()?;
+    assert!(
+        output.status.success(),
+        "{command} failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let received = match std::fs::read_to_string(&input) {
+        Ok(text) => Some(serde_json::from_str(&text)?),
+        Err(_) => None,
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok((stdout, received))
+}
+
+#[test]
+fn test_compile_mcp_hook_writes_each_providers_matchers() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_guard_docs(&dir, GUARD_DOCS_MCP, "");
+
+    let (ok, _, stderr) = run_in(&dir, &["compile"]);
+    assert!(ok, "compile failed:\n{stderr}");
+    assert_eq!(
+        pre_tool_use_matchers(&dir, "claude"),
+        [
+            "Bash",
+            "mcp__plugin_work-tools_atlassian__.*",
+            "mcp__quip__create_document"
+        ]
+    );
+    assert_eq!(
+        pre_tool_use_matchers(&dir, "cursor"),
+        ["^Shell$", "^MCP:create_document$"]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn test_compiled_cursor_mcp_entry_gives_the_script_the_tool_s_name() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_guard_docs(&dir, GUARD_DOCS_MCP, "");
+    let (ok, _, stderr) = run_in(&dir, &["compile", "--provider", "cursor"]);
+    assert!(ok, "compile failed:\n{stderr}");
+
+    let root = dir.join("generated/cursor");
+    let json = read_jsonc_normalized(&root.join("hooks/hooks.json"));
+    let command = json["hooks"]["preToolUse"][1]["command"]
+        .as_str()
+        .expect("the quip entry's command");
+    let (_, input) = run_on_cursor_call(
+        command,
+        ("CURSOR_PLUGIN_ROOT", &root),
+        "MCP:create_document",
+    )
+    .expect("run the hook");
+    let input = input.expect("the script ran");
+    assert_eq!(input["tool_name"], "MCP:create_document");
+    assert_eq!(input.get("mcp_server"), Some(&serde_json::Value::Null));
+    assert_eq!(input["mcp_tools"], serde_json::json!(["create_document"]));
+}
+
+/// Cursor can load Claude Code's hooks, and starts them for more calls than they
+/// cover, so the shim has to skip the script on the others.
+#[cfg(unix)]
+#[test]
+fn test_compiled_claude_mcp_entries_check_the_tool_inside_cursor() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_guard_docs(&dir, GUARD_DOCS_MCP, "");
+    let (ok, _, stderr) = run_in(&dir, &["compile", "--provider", "claude"]);
+    assert!(ok, "compile failed:\n{stderr}");
+
+    let root = dir.join("generated/claude");
+    let json = read_jsonc_normalized(&root.join("hooks/hooks.json"));
+    let command = |entry: usize| -> &str {
+        json["hooks"]["PreToolUse"][entry]["hooks"][0]["command"]
+            .as_str()
+            .expect("command")
+    };
+    let run = |entry: usize, tool_name: &str| {
+        run_on_cursor_call(command(entry), ("CLAUDE_PLUGIN_ROOT", &root), tool_name)
+            .expect("run the hook")
+    };
+    let (whole_server, listed) = (1, 2);
+
+    let (_, input) = run(listed, "MCP:create_document");
+    let input = input.expect("the script ran");
+    assert_eq!(input.get("mcp_server"), Some(&serde_json::Value::Null));
+    assert_eq!(input["mcp_tools"], serde_json::json!(["create_document"]));
+
+    for (entry, tool_name) in [
+        (listed, "MCP:create_document_copy"),
+        (whole_server, "MCP:create_document"),
+        (whole_server, "MCP:getJiraIssue"),
+    ] {
+        assert_eq!(
+            run(entry, tool_name),
+            ("{}".to_owned(), None),
+            "{tool_name}"
+        );
+    }
+}
+
+#[test]
+fn test_sync_removes_the_entry_of_a_server_a_hook_no_longer_names() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_sync_config(&dir, &[SyncEntry::new("cursor", "user")]);
+    install_agentspec_toml_with(&dir, "[mcp.quip]\n\n[mcp.jira]\n");
+    let home = dir.join("home");
+    let hooks_json = home.join(".cursor/hooks.json");
+    std::fs::create_dir_all(hooks_json.parent().expect("parent")).expect("mkdir");
+    let user_entry =
+        serde_json::json!({ "type": "command", "matcher": "MCP:", "command": "user-pretool.sh" });
+    let seed = serde_json::json!({ "version": 1, "hooks": { "preToolUse": [user_entry] } });
+    std::fs::write(&hooks_json, seed.to_string()).expect("seed user hooks.json");
+
+    let sync = |mcp: &str| -> Vec<String> {
+        write_guard_docs_hook(&dir, mcp);
+        let output =
+            run_agentspec(&["sync", "--provider", "cursor"], &dir, &home).expect("agentspec spawn");
+        assert!(
+            output.status.success(),
+            "sync failed:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        read_jsonc_normalized(&hooks_json)["hooks"]["preToolUse"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|e| e["matcher"].as_str().expect("matcher").to_owned())
+            .collect()
+    };
+
+    assert_eq!(
+        sync("{ quip = { tools = [\"create\"] }, jira = { tools = [\"get\"] } }"),
+        ["MCP:", "^Shell$", "^MCP:get$", "^MCP:create$"]
+    );
+    assert_eq!(
+        sync("{ quip = { tools = [\"create\"] } }"),
+        ["MCP:", "^Shell$", "^MCP:create$"]
+    );
+}
+
+#[test]
+fn test_inspect_reports_what_an_mcp_hook_loses_on_cursor() {
+    let inspect = |quip_block: &str| {
+        let tmp = TempDir::new().expect("failed to create tmp dir");
+        let dir = setup(&tmp);
+        install_guard_docs(&dir, GUARD_DOCS_MCP, quip_block);
+        let (ok, stdout, stderr) = run_in(&dir, &["inspect", "--provider", "cursor"]);
+        assert!(ok, "inspect failed:\n{stderr}");
+        stdout
+    };
+    let lost_server = "  cursor: hook/guard-docs lost `mcp.atlassian` — cursor does not tell hooks which server a call is for";
+    let any_server = "  Cursor gives hooks an MCP tool's name without its server, so a hook that lists the tool in its `mcp` table also runs for a tool of that name on any other server. See docs/hooks-canonical.md#hooks-on-mcp-tools.";
+
+    let stdout = inspect("");
+    for line in [lost_server, any_server] {
+        let count = stdout.lines().filter(|l| *l == line).count();
+        assert_eq!(count, 1, "{line}\n{stdout}");
+    }
+    assert!(!stdout.contains("dropped by config:"), "{stdout}");
+
+    let stdout = inspect("cursor = { tool-names = { create_document = false } }");
+    let dropped = "  cursor: hook/guard-docs drops `mcp.quip.create_document` — [mcp.quip.cursor] `tool-names` sets it to `false`";
+    assert!(stdout.lines().any(|l| l == dropped), "{stdout}");
+    assert!(!stdout.contains("on any other server"), "{stdout}");
+}
+
+/// The specs are safe to compile, so what a hook can't do on Cursor is a matter
+/// for `inspect`.
+#[test]
+fn test_validate_says_nothing_about_an_mcp_hook_with_no_tool_on_cursor() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_guard_docs(
+        &dir,
+        "{ quip = { tools = [\"create_document\"] } }",
+        "cursor = { tool-names = { create_document = false } }",
+    );
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(!stdout.contains("guard-docs"), "{stdout}");
+    assert!(!stderr.contains("guard-docs"), "{stderr}");
+}

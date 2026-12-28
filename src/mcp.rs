@@ -66,10 +66,10 @@ impl<'de> Deserialize<'de> for McpToolName {
 /// One `[mcp.<name>]` declaration.
 ///
 /// The table's key is the server's logical name, which specs grant from
-/// `capabilities.mcp` and bodies name in `mcp_tool()`. Each provider block
-/// overrides how that provider registers the server, and may map the
-/// logical tool names specs use to the real names of that provider's
-/// server. An absent block, or a block with no `server`, means the provider
+/// `capabilities.mcp`, bodies name in `mcp_tool()`, and hooks name in their
+/// `mcp` table. Each provider block overrides how that provider registers the
+/// server, and may map the logical tool names specs use to the real names of
+/// that provider's server. An absent block, or a block with no `server`, means the provider
 /// registers it under the logical name; resolving that default is the
 /// adapter's job, so an empty `[mcp.quip]` is a complete declaration.
 ///
@@ -82,6 +82,14 @@ pub struct McpServer {
     pub claude: Option<ClaudeMcpServer>,
     pub cursor: Option<CursorMcpServer>,
     pub opencode: Option<OpenCodeMcpServer>,
+}
+
+/// A declared server as a plugin bundles it.
+#[derive(Clone, Copy, Debug)]
+pub struct BundledMcpServer<'a> {
+    /// The `tool-names` map that describes the plugin's copy. With no map,
+    /// every tool keeps its logical name.
+    pub tool_names: Option<&'a McpToolNames>,
 }
 
 /// `[mcp.<name>.claude]`.

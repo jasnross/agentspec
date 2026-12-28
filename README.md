@@ -240,10 +240,45 @@ Multi-token matchers join with `|` (e.g., `matcher = "read|write|edit"`); each t
 
 - **A canonical tool compiles to an exact match on its provider name.** `shell` becomes `^Shell$` on Cursor. Claude Code gets the plain name, `Bash`, which it compares exactly as long as the whole matcher holds only plain names. A pattern beside a canonical tool, as in `shell|mcp__memory__.*`, makes Claude Code read the whole matcher as an unanchored pattern, so `Bash` then also matches a longer name that contains it.
 - **A canonical tool with no equivalent on a provider is left out there**, and `agentspec inspect` reports it. A hook left with nothing to match gets no entry for that event.
-- **An MCP tool named in one provider's own form reaches only that provider.** `mcp__<server>__<tool>` is written for Claude Code and `MCP:<tool>` for Cursor, with or without `^`, `$`, and `.*`. `agentspec inspect` reports the name for the other provider, and a hook left with nothing to match gets no entry there. See [MCP tool names in matchers](docs/hooks-canonical.md#mcp-tool-names-in-matchers).
+- **An MCP tool named in one provider's own form reaches only that provider.** `mcp__<server>__<tool>` is written for Claude Code and `MCP:<tool>` for Cursor, with or without `^`, `$`, and `.*`. `agentspec inspect` reports the name for the other provider, and a hook left with nothing to match gets no entry there. To name a tool once for both providers, use the [`mcp` table](#mcp-tools) instead. See [MCP tool names in matchers](docs/hooks-canonical.md#mcp-tool-names-in-matchers).
 - **Other tokens pass through unchanged**: provider-specific names, custom subagent types, and patterns. A canonical name inside a pattern's parentheses or brackets, as in `mcp__files__(read|write)`, is part of the pattern and is not translated. On Cursor such a token may match part of a longer name.
 
 [Tool matchers on Cursor](docs/hooks-canonical.md#tool-matchers-on-cursor) says how the Cursor names were measured and why some tools never fire.
+
+##### MCP tools
+
+The optional `mcp` table names the MCP tools a hook runs on, by the logical names of servers declared under [`[mcp.<name>]`](#mcp-servers). agentspec writes each provider's own names for them:
+
+```toml
+[hooks.guard-docs]
+events = ["pre_tool_use"]
+matcher = "shell"
+mcp = { quip = { tools = ["create_document"] }, atlassian = { tools = "all" } }
+script = "scripts/guard-docs.sh"
+```
+
+Each server names its tools as a list, each tool at most once, or every tool the server offers with `"all"`. `matcher` and `mcp` add to each other:
+
+| `matcher` | `mcp`   | The hook runs on       |
+| --------- | ------- | ---------------------- |
+| absent    | absent  | every tool             |
+| present   | absent  | the tools in `matcher` |
+| absent    | present | the tools in `mcp`     |
+| present   | present | the tools in either    |
+
+`mcp` is valid on `pre_tool_use`, `post_tool_use`, and `post_tool_use_failure`. A hook that sets it can target no other event.
+
+Each server gets an entry of its own, beside the one for `matcher`. With `quip` and `atlassian` declared as in [MCP servers](#mcp-servers), the hook above compiles to these matchers:
+
+| Entry for | Claude Code | Cursor |
+| --- | --- | --- |
+| `matcher` | `Bash` | `^Shell$` |
+| `atlassian` | `mcp__plugin_work-tools_atlassian__.*` | no entry |
+| `quip` | `mcp__quip__create_document` | `^MCP:create_document$` |
+
+**Cursor does not tell a hook which server a call is for.** A hook there runs for the listed tool names on any server, and a server with `tools = "all"` gets no entry. `agentspec inspect` reports both.
+
+The script reads the tool's names from `mcp_tools` in its input, as `agentspec.toml` and the hook write them. See [Hooks on MCP tools](docs/hooks-canonical.md#hooks-on-mcp-tools) for a script that blocks a tool, and for the limits of these hooks.
 
 #### Sync modes
 
@@ -758,7 +793,7 @@ execution:
 
 ## MCP servers
 
-A spec grants an MCP server's tools by the server's logical name, which `agentspec.toml` declares once under `[mcp.<name>]`. Each provider block says how that provider registers the server, when it differs from the logical name:
+A spec grants an MCP server's tools by the server's logical name, which `agentspec.toml` declares once under `[mcp.<name>]`. A hook names the MCP tools it runs on through the same declarations, in its [`mcp` table](#mcp-tools). Each provider block says how that provider registers the server, when it differs from the logical name:
 
 ```toml
 # Registered as `quip` by every provider, outside any plugin. An empty
@@ -782,13 +817,15 @@ server = "jira"
 
 An absent block, or a block with no `server`, means the provider registers the server under its logical name. Every name — the logical name, each `server`, and `plugin` — must match `[A-Za-z0-9_-]+`, the only characters every provider leaves unchanged in a tool id.
 
-`tool-names` maps a logical tool name, as specs grant it and name it in `mcp_tool()`, to the real name of the server that provider reaches, so one spec can serve servers whose equivalent tools are named differently. A value is either a real name or `false`, which marks a tool that server has no equivalent of. Every key, and every real name, must match `[A-Za-z0-9_-]+`. Several keys may share a value, for a server whose one tool serves several logical tools; Claude and OpenCode then grant that tool once, and every `mcp_tool()` reference to those logical tools names it. A grant then reaches the whole real tool, so granting one of those logical tools grants what the others name too. Once a block declares the map, `agentspec validate` requires an entry, a real name or `false`, for every named tool that provider writes: Claude writes agent and skill grants, OpenCode writes agent grants only, Cursor writes no grants, and every provider writes `mcp_tool()` references. A whole-server grant needs no entry. Use an identity entry (`x = "x"`) for a tool whose name is unchanged. A tool set to `false` is left out of every grant the provider writes, `mcp_tool()` fails on it, and `agentspec inspect` lists it under `dropped by config`.
+`tool-names` maps a logical tool name, as specs grant it and name it in `mcp_tool()`, to the real name of the server that provider reaches, so one spec can serve servers whose equivalent tools are named differently. A value is either a real name or `false`, which marks a tool that server has no equivalent of. Every key, and every real name, must match `[A-Za-z0-9_-]+`. Several keys may share a value, for a server whose one tool serves several logical tools; Claude and OpenCode then grant that tool once, and every `mcp_tool()` reference to those logical tools names it. A grant then reaches the whole real tool, so granting one of those logical tools grants what the others name too. Once a block declares the map, `agentspec validate` requires an entry, a real name or `false`, for every named tool that provider writes: Claude writes agent and skill grants, OpenCode writes agent grants only, Claude and Cursor write hook matchers, and every provider writes `mcp_tool()` references. A tool that a hook lists therefore needs an entry on both Claude and Cursor, unless the hook's `providers` list leaves one out. A whole server, granted or named by a hook, needs no entry. Use an identity entry (`x = "x"`) for a tool whose name is unchanged. A tool set to `false` is left out of every grant and hook matcher the provider writes, `mcp_tool()` fails on it, and `agentspec inspect` lists it under `dropped by config`.
 
 ```toml
 [mcp.tracker.claude]
 server = "company_jira"
 tool-names = { getJiraIssue = "get_issue", searchJiraIssuesUsingJql = "search", getAccessibleAtlassianResources = false }
 ```
+
+A hook does not use `[mcp.<name>.cursor] server`, because Cursor does not tell hooks which server a call is for.
 
 **OpenCode server names must not overlap.** OpenCode names an MCP tool `<server>_<tool>`, so the permission key granting one server's tools also matches the tools of any server whose name extends it past an underscore. `agentspec validate` rejects two declared servers whose OpenCode names are equal, or where one is the other followed by `_` (`fx` beside `fx_extra`), and asks for a distinct `[mcp.<name>.opencode] server`. The same rule reserves the names of the two permissions agentspec writes into every restricted agent's map, `external_directory` and `doom_loop`, and of OpenCode's built-in `plan_enter` and `plan_exit`, so a server named `external` or `plan` is rejected too.
 
@@ -922,11 +959,11 @@ agentspec inspect --verbose          # list the specs behind each counted line
 
 ### The four sections claim different things
 
-**`not delivered`** is agentspec's own warranty about its own output, and it is certain. agentspec composed the bytes, so "no Cursor skills file carries `model`" is a fact about a file you can open. A per-spec line names the spec, the setting, and the file kind the value failed to reach; where every spec configuring a setting lost it, the group collapses to one counted line and `--verbose` lists the specs behind it. A lost `matcher.<name>` is never collapsed: each line names the hook whose matcher leaves the name out on that provider. A hook that names an MCP tool in both providers' forms always gets one such line for each, and still fires on both. A lost spec body names no file kind, because the point is that no file was emitted. For a hook, whose script is copied either way, it means that nothing registers the script to run.
+**`not delivered`** is agentspec's own warranty about its own output, and it is certain. agentspec composed the bytes, so "no Cursor skills file carries `model`" is a fact about a file you can open. A per-spec line names the spec, the setting, and the file kind the value failed to reach; where every spec configuring a setting lost it, the group collapses to one counted line and `--verbose` lists the specs behind it. A lost `matcher.<name>` is never collapsed: each line names the hook whose matcher leaves the name out on that provider. The name is a canonical tool, or a provider's own name for an MCP tool. A hook that names an MCP tool in both providers' forms always gets one such line for each, and still fires on both. A lost `mcp.<server>` of a hook always has a line of its own too: that provider's hooks cannot select a whole server. A lost spec body names no file kind, because the point is that no file was emitted. For a hook, whose script is copied either way, it means that nothing registers the script to run.
 
-**`provider limitations`** are measured claims about how a provider's runtime treats bytes agentspec delivered successfully. These are probe-backed rather than inferred, and each cites [`docs/hooks-canonical.md`](docs/hooks-canonical.md) so you can check what was measured, against which version, and when.
+**`provider limitations`** are measured claims about how a provider's runtime treats bytes agentspec delivered successfully. These are probe-backed rather than inferred, and each cites [`docs/hooks-canonical.md`](docs/hooks-canonical.md) so you can check what was measured, against which version, and when. The line for hooks that list MCP tools on Cursor names no hook, because it is true of every one.
 
-**`dropped by config`** names each granted tool your own `[mcp.<server>.<provider>] tool-names` entry sets to `false`, on a file kind where that provider writes the grant; elsewhere the grant was never written, so it stays under `not delivered`. Unlike a loss, the fix, if one is needed, is in that entry: a wrong `false` for a tool the server offers under another name strips the tool from every spec granting it. Each line counts the specs a tool was dropped from, and `--verbose` lists them.
+**`dropped by config`** names each tool that a spec grants or a hook's `mcp` table lists, and that your own `[mcp.<server>.<provider>] tool-names` entry sets to `false`. A grant is named here only on a file kind where that provider writes it; elsewhere the grant was never written, so it stays under `not delivered`. Unlike a loss, the fix, if one is needed, is in that entry: a wrong `false` for a tool the server offers under another name strips the tool from every spec that names it. One line counts the agents and skills a tool was dropped from, and `--verbose` lists them. A hook that loses a tool always has a line of its own.
 
 **`limited by spec`** counts, per provider, the specs whose `providers` list leaves that provider out. It reports a choice you made, so no `not delivered` line is raised for those specs on that provider. `--verbose` lists the specs behind each line.
 

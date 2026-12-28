@@ -22,12 +22,13 @@ use strum::VariantArray;
 use crate::compile::{AdapterConfig, GeneratedFile, HookEmitMode};
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::AnswerRoute;
-use crate::mcp::{McpServer, McpServers, McpToolNames};
+use crate::hooks_canonical::mcp_selection::McpCandidate;
+use crate::mcp::{BundledMcpServer, McpServer, McpServers, McpToolNames};
 use crate::plan::{FileKind, ForwardPatch, ReversePatch, expand_tilde};
 use crate::presets::ProviderPresetsMap;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, HookSpec, Spec, ToolFrontmatter};
+use crate::spec::{HookEvent, HookSpec, McpTools, Spec, ToolFrontmatter};
 
 /// Library-side mirror of the binary's `SyncMode`.
 ///
@@ -54,9 +55,10 @@ pub enum SyncDestinationMode {
     Compile,
 }
 
-/// Whether `adapter`'s provider gets an entry for `hook` on `event`. It gets
-/// none when everything the hook's `matcher` names is a tool whose calls reach
-/// no hook there, or another provider's name for an MCP tool.
+/// Whether `adapter`'s provider gets an entry for `hook` on `event`, for a hook
+/// with no `mcp` table. It gets none when everything the hook's `matcher` names
+/// is a tool whose calls reach no hook there, or another provider's name for an
+/// MCP tool.
 ///
 /// Reads the matcher alone. Whether the hook's `providers` list admits the
 /// provider is [`HookSpec::admits`].
@@ -159,8 +161,8 @@ pub struct CompileCtx<'a> {
     /// frontmatter transforms.
     pub presets: &'a ProviderPresetsMap,
     /// Declared MCP servers — adapters resolve each `capabilities.mcp` grant's
-    /// logical server name to their provider's registration when composing tool
-    /// ids.
+    /// logical server name, and each server of a hook's `mcp` table, to their
+    /// provider's registration when composing tool ids and matchers.
     pub mcp_servers: &'a McpServers,
     /// Per-provider `AdapterConfig` for prefix/strip transforms. `None` means
     /// "use canonical (unprefixed) defaults" — the same convention as today's
@@ -405,6 +407,9 @@ impl Degradation {
             DegradationKind::GrepGlobHookNameShared => format!(
                 "{name} gives hooks one tool name, `Grep`, for `grep` and `glob`, so a hook matching only one of them also runs on the other's calls. See docs/hooks-canonical.md#tool-matchers-on-cursor."
             ),
+            DegradationKind::McpHookRunsForAnyServer => format!(
+                "{name} gives hooks an MCP tool's name without its server, so a hook that lists the tool in its `mcp` table also runs for a tool of that name on any other server. See docs/hooks-canonical.md#hooks-on-mcp-tools."
+            ),
         }
     }
 }
@@ -455,6 +460,10 @@ pub enum DegradationKind {
     /// by the adapter whose provider shares the name — only `Cursor` does, and
     /// the message names its `Grep` accordingly.
     GrepGlobHookNameShared,
+    /// At least one hook entry comes from an `mcp` table on a provider that
+    /// gives hooks an MCP tool's name without its server. Pushed by the adapter
+    /// whose provider leaves the server out — only `Cursor` does.
+    McpHookRunsForAnyServer,
 }
 
 impl DegradationKind {
@@ -466,7 +475,8 @@ impl DegradationKind {
             | Self::McpResourceToolsOffered
             | Self::McpServerGlobOverMatch
             | Self::EditWriteHookNameShared
-            | Self::GrepGlobHookNameShared => Presentation::Warning,
+            | Self::GrepGlobHookNameShared
+            | Self::McpHookRunsForAnyServer => Presentation::Warning,
         }
     }
 }
@@ -477,8 +487,9 @@ impl DegradationKind {
 /// [`Presentation::CountedSubjects`] has one writer, the loss renderer, which
 /// selects it from `Loss::is_categorical` — a property of the loss set rather
 /// than a declaration anyone writes, which is why no adapter states it. A lost
-/// `SettingKey::Matcher` is the exception: it renders as
-/// [`Presentation::Warning`] even when categorical, so each line names its hook.
+/// `SettingKey::Matcher`, and a lost server of a hook's `mcp` table, are the
+/// exceptions: each renders as [`Presentation::Warning`] even when categorical,
+/// so each line names its hook.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Presentation {
     /// One `agentspec warning: {message}` line per group. Subjects are not
@@ -627,6 +638,34 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// and every provider gets it as written.
     fn spells_mcp_tool(&self, token: &str) -> bool;
 
+    /// The hook matcher for `tools` of one declared server. `None` when
+    /// `tool-names` leaves none of them on this provider, when `tools` is the
+    /// whole server and this provider's hooks cannot select one, or when this
+    /// provider runs no hooks.
+    fn mcp_tool_matcher(
+        &self,
+        server: &McpServer,
+        logical: &str,
+        tools: &McpTools,
+    ) -> Option<String>;
+
+    /// How this provider's hook input identifies the calls that `tools` of one
+    /// declared server covers, when this provider is the host. `bundled` is the
+    /// server as the plugin being written bundles it. Empty when this provider
+    /// runs no hooks, when `tool-names` leaves none of `tools`, or when `tools`
+    /// is the whole server and its hooks cannot select one.
+    fn mcp_candidates(
+        &self,
+        server: &McpServer,
+        logical: &str,
+        tools: &McpTools,
+        bundled: Option<BundledMcpServer<'_>>,
+    ) -> Vec<McpCandidate>;
+
+    /// The server as this provider's plugin bundles it, with the `tool-names` map
+    /// that describes that copy. `None` when no plugin bundles it.
+    fn bundled_mcp_server<'a>(&self, server: &'a McpServer) -> Option<BundledMcpServer<'a>>;
+
     /// Resolve a canonical subagent-type name to the string this provider
     /// expects in hook matcher values for subagent events (`SubagentStart`,
     /// `SubagentStop`).
@@ -658,7 +697,7 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// recorded delivery whose setting this table omits is a bug the other
     /// way. `validate.rs`'s MCP tool-name coverage check reads
     /// `SettingKind::Mcp` from it to decide which providers write a spec's
-    /// grants.
+    /// grants, and which write the servers of a hook's `mcp` table.
     ///
     /// The table is also what `README.md`'s prose about which spec values
     /// reach which provider is written against — the prose is hand-maintained,
@@ -963,6 +1002,7 @@ mod tests {
                     events: vec![HookEvent::PreToolUse],
                     script: PathBuf::from("scripts/guard.sh"),
                     matcher: Some("shell".to_owned()),
+                    mcp: Some(maximal_grants()),
                     timeout: None,
                     fail_closed: true,
                     description: None,

@@ -26,8 +26,8 @@ pub enum SettingKey {
     Param(String),
     Tools,
     Paths,
-    /// A `capabilities.mcp` grant, keyed by the logical server name the spec
-    /// granted from.
+    /// A `capabilities.mcp` grant, or a server of a hook's `mcp` table, keyed by
+    /// the server's logical name.
     Mcp(String),
     /// A hook's `fail_closed`: a failure of the hook blocks the action.
     FailClosed,
@@ -99,7 +99,9 @@ pub enum SettingKind {
     Tools,
     Paths,
     /// Every [`SettingKey::Mcp`] payload maps here, so declaring `Mcp` says the
-    /// adapter can carry a grant from any declared server.
+    /// adapter can carry a grant from any declared server. On `FileKind::Hooks`
+    /// it says that the provider's hooks can select a server's listed tools.
+    /// `Adapter::mcp_tool_matcher` says whether they can select a whole server.
     Mcp,
     FailClosed,
     /// Declaring `Matcher` says the provider carries tool matchers.

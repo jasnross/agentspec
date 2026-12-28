@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use jsonc_parser::cst::{CstInputValue, CstObject};
 use serde::Serialize;
 
-use super::hook_compile::{self, HookSynthesis, has_mcp_prefix};
+use super::hook_compile::{self, HookInvocation, HookSynthesis, has_mcp_prefix};
 use super::hooks_helpers::{
     has_agentspec_entries, is_owned_entry, open_or_create_array, open_or_create_object,
     prune_empty_event_arrays, value_to_cst_input,
@@ -22,13 +22,19 @@ use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::{
     AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader,
 };
+use crate::hooks_canonical::mcp_selection::McpCandidate;
 use crate::hooks_merge::{merge_owned, remove_owned};
-use crate::mcp::{CursorMcpServer, McpServer, McpToolNames, is_mcp_name, real_tool_name};
+use crate::mcp::{
+    BundledMcpServer, CursorMcpServer, McpServer, McpServers, McpToolNames, is_mcp_name,
+    real_tool_name,
+};
 use crate::plan::{FileKind, ForwardPatch, ReversePatch};
 use crate::presets::{CursorPreset, ProviderPresets, ProviderPresetsMap};
 use crate::provider::Provider;
 use crate::setting::{Carries, SettingKey, SettingKind};
-use crate::spec::{AgentSpec, HookEvent, HookSpec, RuleSpec, SkillSpec, Spec, ToolFrontmatter};
+use crate::spec::{
+    AgentSpec, HookEvent, HookSpec, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
+};
 
 // See: https://cursor.com/docs/subagents#configuration-fields
 #[serde_with::skip_serializing_none]
@@ -102,6 +108,9 @@ const HOOK_DOTDIR: &str = ".cursor";
 /// <https://cursor.com/docs/plugins>.
 const PLUGIN_ROOT_ENV_VAR: &str = "CURSOR_PLUGIN_ROOT";
 const PLUGIN_MANIFEST_DIR: &str = ".cursor-plugin";
+/// What Cursor puts before an MCP tool's own name in hook input, measured by
+/// `experiments/cursor-hook-mcp-calls`.
+const MCP_TOOL_PREFIX: &str = "MCP:";
 
 /// Zero-sized adapter for the Cursor provider.
 #[derive(Debug)]
@@ -144,7 +153,7 @@ impl Adapter for CursorAdapter {
             entries: owned_entries,
             files: hook_files,
             deliveries: hook_deliveries,
-        } = synthesize_hooks(&hook_specs, emit_mode)?;
+        } = synthesize_hooks(&hook_specs, ctx.mcp_servers, emit_mode)?;
         files.extend(hook_files);
         deliveries.extend(hook_deliveries);
 
@@ -177,6 +186,12 @@ impl Adapter for CursorAdapter {
             degradations.push(Degradation::provider_wide(
                 Provider::Cursor,
                 DegradationKind::GrepGlobHookNameShared,
+            ));
+        }
+        if owned_entries.iter().any(|e| e.mcp.is_some()) {
+            degradations.push(Degradation::provider_wide(
+                Provider::Cursor,
+                DegradationKind::McpHookRunsForAnyServer,
             ));
         }
 
@@ -287,7 +302,41 @@ impl Adapter for CursorAdapter {
     }
 
     fn spells_mcp_tool(&self, token: &str) -> bool {
-        has_mcp_prefix(token, "MCP:")
+        has_mcp_prefix(token, MCP_TOOL_PREFIX)
+    }
+
+    fn mcp_tool_matcher(
+        &self,
+        server: &McpServer,
+        _logical: &str,
+        tools: &McpTools,
+    ) -> Option<String> {
+        let candidate = mcp_candidate(tool_names(server), tools)?;
+        let alternatives: Vec<String> = candidate
+            .tools
+            .keys()
+            .map(|real| self.exact_tool_matcher(&format!("{MCP_TOOL_PREFIX}{real}")))
+            .collect();
+        Some(alternatives.join("|"))
+    }
+
+    fn mcp_candidates(
+        &self,
+        server: &McpServer,
+        _logical: &str,
+        tools: &McpTools,
+        bundled: Option<BundledMcpServer<'_>>,
+    ) -> Vec<McpCandidate> {
+        let own = mcp_candidate(tool_names(server), tools);
+        let of_bundled_copy = bundled
+            .and_then(|bundled| mcp_candidate(bundled.tool_names, tools))
+            .filter(|candidate| own.as_ref() != Some(candidate));
+        own.into_iter().chain(of_bundled_copy).collect()
+    }
+
+    fn bundled_mcp_server<'a>(&self, _server: &'a McpServer) -> Option<BundledMcpServer<'a>> {
+        // `[mcp.<name>.cursor]` has no field that names a plugin.
+        None
     }
 
     fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
@@ -369,7 +418,7 @@ impl Adapter for CursorAdapter {
             // `FailClosed` is absent because Cursor's `failClosed` counts a
             // hook's empty output as a failure, and a canonical hook allows an
             // action by printing nothing.
-            FileKind::Hooks => &[SettingKind::Body, SettingKind::Matcher],
+            FileKind::Hooks => &[SettingKind::Body, SettingKind::Matcher, SettingKind::Mcp],
             FileKind::Commands | FileKind::PluginManifest => &[],
         }
     }
@@ -494,15 +543,17 @@ impl Adapter for CursorAdapter {
         hook_id: &str,
         args: &[String],
     ) -> String {
-        let filename = hook_compile::script_filename(script);
         hook_compile::hook_command_anchor(
             HOOK_DOTDIR,
             PLUGIN_ROOT_ENV_VAR,
             HookEmitMode::Bundled,
             event,
-            &filename,
-            hook_id,
-            args,
+            &HookInvocation {
+                filename: &hook_compile::script_filename(script),
+                hook_id,
+                args,
+                mcp: None,
+            },
         )
     }
 
@@ -707,12 +758,17 @@ fn build_plugin_manifest_file(manifest: &SpecPluginManifest) -> Result<Generated
 /// provider, dotdir, plugin-root env-var name, and JSON-builder bound.
 /// Keeps the adapter-local call site stable while the shared synthesis
 /// lives in one place.
-fn synthesize_hooks(specs: &[&HookSpec], emit_mode: HookEmitMode) -> Result<HookSynthesis> {
+fn synthesize_hooks(
+    specs: &[&HookSpec],
+    servers: &McpServers,
+    emit_mode: HookEmitMode,
+) -> Result<HookSynthesis> {
     hook_compile::synthesize_hooks(
         Provider::Cursor,
         HOOK_DOTDIR,
         PLUGIN_ROOT_ENV_VAR,
         specs,
+        servers,
         emit_mode,
         build_cursor_hooks_json,
     )
@@ -746,6 +802,21 @@ fn tool_names(server: &McpServer) -> Option<&McpToolNames> {
         opencode: _,
     } = server;
     cursor.as_ref().and_then(|c| c.tool_names.as_ref())
+}
+
+/// The calls that listed `tools` cover in Cursor's hook input, under one
+/// `tool-names` map. `None` for a whole server, or when the map leaves no
+/// listed tool.
+fn mcp_candidate(names: Option<&McpToolNames>, tools: &McpTools) -> Option<McpCandidate> {
+    match tools {
+        // Cursor's hook input names no server, measured by
+        // `experiments/cursor-hook-mcp-calls`, so nothing can say which calls
+        // are for one.
+        McpTools::All => None,
+        McpTools::Named(_) => {
+            McpCandidate::covering(None, MCP_TOOL_PREFIX.to_owned(), names, tools)
+        }
+    }
 }
 
 /// Forward-direction hooks.json patch.
@@ -1276,7 +1347,7 @@ mod tests {
     use crate::mcp::McpServers;
     use crate::presets::ProviderPresets;
     use crate::spec::{
-        AgentFrontmatter, AgentSpec, ExecutionFrontmatter, RuleFrontmatter, RuleSpec,
+        AgentFrontmatter, AgentSpec, ExecutionFrontmatter, McpGrant, RuleFrontmatter, RuleSpec,
         SkillFrontmatter, SkillSpec,
     };
 
@@ -1509,6 +1580,7 @@ mod tests {
                 events: vec![event],
                 script: format!("scripts/{id}.sh").into(),
                 matcher: matcher.map(str::to_string),
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: None,
@@ -1839,7 +1911,8 @@ mod tests {
     fn test_synthesize_hooks_does_not_serialize_description() {
         let mut spec = make_hook_spec("init", HookEvent::SessionStart, None);
         spec.frontmatter.description = Some("informational note".to_string());
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         let content = String::from_utf8(
             result
                 .files
@@ -1859,7 +1932,8 @@ mod tests {
     #[test]
     fn test_synthesize_hooks_emits_version_field() {
         let spec = make_hook_spec("init", HookEvent::SessionStart, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         let content = String::from_utf8(
             result
                 .files
@@ -1881,7 +1955,8 @@ mod tests {
         // Cursor places `matcher` on each entry; verify it appears alongside
         // `command` in a single object literal (not as a group key).
         let spec = make_hook_spec("audit", HookEvent::PreToolUse, Some("Bash"));
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         let content = String::from_utf8(
             result
                 .files
@@ -1901,7 +1976,8 @@ mod tests {
     #[test]
     fn test_synthesize_hooks_merged_user_emits_scripts_no_hooks_json() {
         let spec = make_hook_spec("init", HookEvent::SessionStart, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::MergedUser).expect("expected ok");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::MergedUser)
+            .expect("expected ok");
         assert_eq!(result.entries.len(), 1);
         assert!(
             !result
@@ -2041,6 +2117,7 @@ mod tests {
             timeout: None,
             fail_closed: false,
             carried: Vec::new(),
+            mcp: None,
             agentspec_id: "audit".to_string(),
         };
         let v = CursorAdapter::entry_to_json(&e);
@@ -2069,8 +2146,16 @@ mod tests {
 
     /// The limitations drawn by compiling one `pre_tool_use` hook with `matcher`.
     fn hook_degradation_kinds(matcher: Option<&str>) -> Vec<DegradationKind> {
+        degradation_kinds(&[Spec::Hook(make_hook_spec(
+            "guard",
+            HookEvent::PreToolUse,
+            matcher,
+        ))])
+    }
+
+    fn degradation_kinds(specs: &[Spec]) -> Vec<DegradationKind> {
         let presets = HashMap::new();
-        let mcp_servers = McpServers::new();
+        let mcp_servers = McpServers::from([("quip".to_owned(), McpServer::default())]);
         let ctx = CompileCtx {
             mode: SyncDestinationMode::Compile,
             home: Path::new("/tmp"),
@@ -2081,9 +2166,8 @@ mod tests {
             adapter_config: None,
             overwrite: false,
         };
-        let spec = Spec::Hook(make_hook_spec("guard", HookEvent::PreToolUse, matcher));
         CursorAdapter
-            .compile(&[spec], &ctx)
+            .compile(specs, &ctx)
             .expect("compile")
             .degradations
             .iter()
@@ -2125,6 +2209,28 @@ mod tests {
                 "{matcher:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_compile_pushes_the_any_server_limitation_once_for_hooks_that_list_mcp_tools() {
+        let on_mcp = |id: &str, tools: McpTools| {
+            let mut spec = make_hook_spec(id, HookEvent::PreToolUse, None);
+            spec.frontmatter.mcp = Some(BTreeMap::from([("quip".to_owned(), McpGrant { tools })]));
+            Spec::Hook(spec)
+        };
+        let listed = || McpTools::Named(vec!["create".to_owned()]);
+        assert_eq!(
+            degradation_kinds(&[on_mcp("a", listed()), on_mcp("b", listed())]),
+            [
+                DegradationKind::PartialOutputImpl,
+                DegradationKind::McpHookRunsForAnyServer,
+            ]
+        );
+        assert_eq!(degradation_kinds(&[on_mcp("a", McpTools::All)]), []);
+        assert_eq!(
+            hook_degradation_kinds(Some("shell")),
+            [DegradationKind::PartialOutputImpl]
+        );
     }
 
     /// Each pair here needs a limitation of its own in `compile`, so a new
@@ -2646,5 +2752,139 @@ mod mcp_declaration_tests {
             ..McpServer::default()
         };
         assert_eq!(CursorAdapter.mcp_tool_names(&claude_only), None);
+    }
+}
+
+#[cfg(test)]
+mod mcp_hook_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::mcp::McpToolName;
+
+    fn names(entries: &[(&str, Option<&str>)]) -> McpToolNames {
+        entries
+            .iter()
+            .map(|(name, real)| {
+                let real = real.map_or(McpToolName::Absent, |real| {
+                    McpToolName::Real(real.to_owned())
+                });
+                ((*name).to_owned(), real)
+            })
+            .collect()
+    }
+
+    fn mapped(entries: &[(&str, Option<&str>)]) -> McpServer {
+        McpServer {
+            cursor: Some(CursorMcpServer {
+                server: None,
+                tool_names: Some(names(entries)),
+            }),
+            ..McpServer::default()
+        }
+    }
+
+    fn listed(tools: &[&str]) -> McpTools {
+        McpTools::Named(tools.iter().map(|tool| (*tool).to_owned()).collect())
+    }
+
+    /// The matcher and the serialized candidates for `tools` of `server`, which
+    /// no plugin bundles.
+    fn written(server: &McpServer, tools: &McpTools) -> (Option<String>, serde_json::Value) {
+        let candidates = CursorAdapter.mcp_candidates(server, "quip", tools, None);
+        (
+            CursorAdapter.mcp_tool_matcher(server, "quip", tools),
+            serde_json::to_value(candidates).expect("serialize"),
+        )
+    }
+
+    #[test]
+    fn test_listed_tools_match_by_their_real_names() {
+        let renamed = McpServer {
+            cursor: Some(CursorMcpServer {
+                server: Some("company_quip".to_owned()),
+                tool_names: None,
+            }),
+            ..McpServer::default()
+        };
+        for (server, tools, matcher, covered) in [
+            (
+                McpServer::default(),
+                listed(&["search", "create"]),
+                "^MCP:create$|^MCP:search$",
+                json!({ "create": ["create"], "search": ["search"] }),
+            ),
+            (
+                renamed,
+                listed(&["create"]),
+                "^MCP:create$",
+                json!({ "create": ["create"] }),
+            ),
+            (
+                mapped(&[("create", Some("save")), ("gone", None)]),
+                listed(&["create", "gone"]),
+                "^MCP:save$",
+                json!({ "save": ["create"] }),
+            ),
+            (
+                mapped(&[("create", Some("save")), ("edit", Some("save"))]),
+                listed(&["create", "edit"]),
+                "^MCP:save$",
+                json!({ "save": ["create", "edit"] }),
+            ),
+            (
+                mapped(&[("create", Some("save"))]),
+                listed(&["unmapped"]),
+                "^MCP:unmapped$",
+                json!({ "unmapped": ["unmapped"] }),
+            ),
+        ] {
+            assert_eq!(
+                written(&server, &tools),
+                (
+                    Some(matcher.to_owned()),
+                    json!([{ "prefix": "MCP:", "tools": covered }])
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn test_tools_that_are_all_false_and_a_whole_server_match_nothing() {
+        let server = mapped(&[("gone", None), ("kept", Some("kept"))]);
+        for tools in [listed(&["gone"]), McpTools::All] {
+            assert_eq!(written(&server, &tools), (None, json!([])), "{tools:?}");
+        }
+    }
+
+    #[test]
+    fn test_a_bundled_copy_adds_a_candidate_only_when_its_names_differ() {
+        let server = mapped(&[("create", Some("save"))]);
+        let candidates = |tool_names: Option<&McpToolNames>, tools: &McpTools| {
+            CursorAdapter
+                .mcp_candidates(
+                    &server,
+                    "quip",
+                    tools,
+                    Some(BundledMcpServer { tool_names }),
+                )
+                .into_iter()
+                .map(|candidate| candidate.tools.into_keys().collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let create = listed(&["create"]);
+        assert_eq!(candidates(None, &create), [["save"], ["create"]]);
+        let same = names(&[("create", Some("save"))]);
+        assert_eq!(candidates(Some(&same), &create), [["save"]]);
+        assert!(candidates(None, &McpTools::All).is_empty());
+    }
+
+    #[test]
+    fn test_no_cursor_block_says_that_a_plugin_bundles_the_server() {
+        assert!(
+            CursorAdapter
+                .bundled_mcp_server(&mapped(&[("create", Some("save"))]))
+                .is_none()
+        );
     }
 }

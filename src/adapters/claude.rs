@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use jsonc_parser::cst::CstObject;
 use serde::Serialize;
 
-use super::hook_compile::{self, HookSynthesis, has_mcp_prefix};
+use super::hook_compile::{self, HookInvocation, HookSynthesis, has_mcp_prefix};
 use super::hooks_helpers::{
     has_agentspec_entries, is_owned_entry, node_as_object, open_or_create_array,
     open_or_create_object, prune_empty_event_arrays, value_to_cst_input,
@@ -23,10 +23,11 @@ use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::{
     AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader,
 };
+use crate::hooks_canonical::mcp_selection::McpCandidate;
 use crate::hooks_merge::{merge_owned, remove_owned};
 use crate::mcp::{
-    ClaudeMcpServer, McpServer, McpServers, McpToolNames, is_mcp_name, real_tool_name,
-    resolve_named_tools,
+    BundledMcpServer, ClaudeMcpServer, McpServer, McpServers, McpToolNames, is_mcp_name,
+    real_tool_name, resolve_named_tools,
 };
 use crate::plan::{FileKind, ForwardPatch, ReversePatch};
 use crate::presets::{ClaudeEffort, ProviderPresets, ProviderPresetsMap};
@@ -247,7 +248,7 @@ impl Adapter for ClaudeAdapter {
             entries: owned_entries,
             files: hook_files,
             deliveries: hook_deliveries,
-        } = synthesize_hooks(&hook_specs, emit_mode)?;
+        } = synthesize_hooks(&hook_specs, ctx.mcp_servers, emit_mode)?;
         files.extend(hook_files);
         deliveries.extend(hook_deliveries);
 
@@ -335,6 +336,51 @@ impl Adapter for ClaudeAdapter {
         has_mcp_prefix(token, "mcp__")
     }
 
+    fn mcp_tool_matcher(
+        &self,
+        server: &McpServer,
+        logical: &str,
+        tools: &McpTools,
+    ) -> Option<String> {
+        // Neither form starts with `^`: Cursor recognizes a Claude Code matcher
+        // by its `mcp__` prefix when it loads one.
+        let candidate = mcp_candidate(server, logical, tools)?;
+        Some(match tools {
+            McpTools::All => format!("{}__.*", mcp_server_prefix(server, logical)),
+            McpTools::Named(_) => candidate
+                .tools
+                .keys()
+                .map(|real| compose_mcp_tool(server, logical, real))
+                .collect::<Vec<_>>()
+                .join("|"),
+        })
+    }
+
+    fn mcp_candidates(
+        &self,
+        server: &McpServer,
+        logical: &str,
+        tools: &McpTools,
+        // The prefix already holds the plugin.
+        _bundled: Option<BundledMcpServer<'_>>,
+    ) -> Vec<McpCandidate> {
+        mcp_candidate(server, logical, tools).into_iter().collect()
+    }
+
+    fn bundled_mcp_server<'a>(&self, server: &'a McpServer) -> Option<BundledMcpServer<'a>> {
+        let McpServer {
+            claude,
+            cursor: _,
+            opencode: _,
+        } = server;
+        claude
+            .as_ref()
+            .filter(|c| c.plugin.is_some())
+            .map(|c| BundledMcpServer {
+                tool_names: c.tool_names.as_ref(),
+            })
+    }
+
     fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
         match canonical {
             "general" => "general-purpose",
@@ -394,6 +440,7 @@ impl Adapter for ClaudeAdapter {
                 SettingKind::Body,
                 SettingKind::FailClosed,
                 SettingKind::Matcher,
+                SettingKind::Mcp,
             ],
             FileKind::Commands | FileKind::PluginManifest => &[],
         }
@@ -501,15 +548,17 @@ impl Adapter for ClaudeAdapter {
         hook_id: &str,
         args: &[String],
     ) -> String {
-        let filename = hook_compile::script_filename(script);
         hook_compile::hook_command_anchor(
             HOOK_DOTDIR,
             PLUGIN_ROOT_ENV_VAR,
             HookEmitMode::Bundled,
             event,
-            &filename,
-            hook_id,
-            args,
+            &HookInvocation {
+                filename: &hook_compile::script_filename(script),
+                hook_id,
+                args,
+                mcp: None,
+            },
         )
     }
 }
@@ -701,12 +750,17 @@ fn build_plugin_manifest_file(manifest: &SpecPluginManifest) -> Result<Generated
 /// provider, dotdir, plugin-root env-var name, and JSON-builder bound.
 /// Keeps the adapter-local call site stable while the shared synthesis
 /// lives in one place.
-fn synthesize_hooks(specs: &[&HookSpec], emit_mode: HookEmitMode) -> Result<HookSynthesis> {
+fn synthesize_hooks(
+    specs: &[&HookSpec],
+    servers: &McpServers,
+    emit_mode: HookEmitMode,
+) -> Result<HookSynthesis> {
     hook_compile::synthesize_hooks(
         Provider::Claude,
         HOOK_DOTDIR,
         PLUGIN_ROOT_ENV_VAR,
         specs,
+        servers,
         emit_mode,
         build_claude_hooks_json,
     )
@@ -941,6 +995,18 @@ fn mcp_id_ambiguities(mcp: &McpServers) -> Vec<String> {
 /// `[mcp.<name>.claude] tool-names`, which the caller resolves.
 fn compose_mcp_tool(server: &McpServer, logical: &str, real: &str) -> String {
     format!("{}__{real}", mcp_server_prefix(server, logical))
+}
+
+/// The calls that `tools` of a declared server covers in Claude Code's hook
+/// input. Both a hook's matcher and the selection its shim checks come from it.
+/// `None` when `tool-names` leaves no listed tool.
+fn mcp_candidate(server: &McpServer, logical: &str, tools: &McpTools) -> Option<McpCandidate> {
+    McpCandidate::covering(
+        Some(logical.to_owned()),
+        format!("{}__", mcp_server_prefix(server, logical)),
+        tool_names(server),
+        tools,
+    )
 }
 
 /// Claude's spelling for every tool of a declared server. `__*` for both a
@@ -1719,6 +1785,7 @@ mod tests {
                 events: vec![event],
                 script: format!("scripts/{id}.sh").into(),
                 matcher: matcher.map(str::to_string),
+                mcp: None,
                 timeout: None,
                 fail_closed: false,
                 description: None,
@@ -1774,7 +1841,8 @@ mod tests {
 
     #[test]
     fn test_synthesize_hooks_empty_returns_default() {
-        let result = synthesize_hooks(&[], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         assert!(result.entries.is_empty());
         assert!(result.files.is_empty());
     }
@@ -1789,7 +1857,8 @@ mod tests {
         // to `hooks/scripts/git/pre-commit.sh`).
         let mut spec = make_hook_spec("audit", HookEvent::PreToolUse, Some("Bash"));
         spec.frontmatter.script = std::path::PathBuf::from("scripts/git/pre-commit.sh");
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         assert_eq!(
             result.entries[0].command,
             "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/_wrappers/pre_tool_use.sh ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/git/pre-commit.sh audit"
@@ -1805,7 +1874,8 @@ mod tests {
         // The component-based normalization handles both forms.
         let mut spec = make_hook_spec("init", HookEvent::SessionStart, None);
         spec.frontmatter.script = std::path::PathBuf::from("./scripts/init.sh");
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         assert_eq!(
             result.entries[0].command,
             "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/_wrappers/session_start.sh ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/init.sh init"
@@ -1819,7 +1889,8 @@ mod tests {
         // a description on the spec must not appear in the emitted JSON.
         let mut spec = make_hook_spec("init", HookEvent::UserPromptSubmit, None);
         spec.frontmatter.description = Some("informational note".to_string());
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         let file = result
             .files
             .iter()
@@ -1835,7 +1906,8 @@ mod tests {
     #[test]
     fn test_synthesize_hooks_path_mode_emits_bundled_file() {
         let spec = make_hook_spec("init", HookEvent::UserPromptSubmit, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         assert_eq!(result.entries.len(), 1);
         let file = result
             .files
@@ -1863,7 +1935,8 @@ mod tests {
         // with both entries; insertion order preserved.
         let a = make_hook_spec("a", HookEvent::UserPromptSubmit, None);
         let b = make_hook_spec("b", HookEvent::UserPromptSubmit, None);
-        let result = synthesize_hooks(&[&a, &b], HookEmitMode::Bundled).expect("expected value");
+        let result = synthesize_hooks(&[&a, &b], &McpServers::new(), HookEmitMode::Bundled)
+            .expect("expected value");
         let json_file = result
             .files
             .iter()
@@ -1890,7 +1963,8 @@ mod tests {
         // which surgically merges entries into `<config>/settings.json`.
         // `entries` is still populated so the patcher can consume them.
         let spec = make_hook_spec("init", HookEvent::SessionStart, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::MergedUser).expect("expected ok");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::MergedUser)
+            .expect("expected ok");
         assert_eq!(result.entries.len(), 1);
         assert!(
             !result
@@ -1910,7 +1984,8 @@ mod tests {
         // Phase 3 wraps the command with a per-event shim invocation:
         // `<shim> <user_script>`.
         let spec = make_hook_spec("init", HookEvent::SessionStart, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::MergedUser).expect("expected ok");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::MergedUser)
+            .expect("expected ok");
         assert_eq!(
             result.entries[0].command,
             "CLAUDE_PLUGIN_ROOT=$HOME/.claude $HOME/.claude/hooks/scripts/_wrappers/session_start.sh $HOME/.claude/hooks/scripts/init.sh init"
@@ -1922,7 +1997,8 @@ mod tests {
         // MergedProject: ${CLAUDE_PROJECT_DIR} anchor + inline CLAUDE_PLUGIN_ROOT.
         // Same Phase 3 shim wrapping as the MergedUser case above.
         let spec = make_hook_spec("init", HookEvent::SessionStart, None);
-        let result = synthesize_hooks(&[&spec], HookEmitMode::MergedProject).expect("expected ok");
+        let result = synthesize_hooks(&[&spec], &McpServers::new(), HookEmitMode::MergedProject)
+            .expect("expected ok");
         assert_eq!(
             result.entries[0].command,
             "CLAUDE_PLUGIN_ROOT=${CLAUDE_PROJECT_DIR}/.claude ${CLAUDE_PROJECT_DIR}/.claude/hooks/scripts/_wrappers/session_start.sh ${CLAUDE_PROJECT_DIR}/.claude/hooks/scripts/init.sh init"
@@ -2147,6 +2223,7 @@ mod tests {
             timeout: None,
             fail_closed: false,
             carried: Vec::new(),
+            mcp: None,
             agentspec_id: "init".to_string(),
         };
         let v = ClaudeAdapter::entry_to_json(&e);
@@ -2184,6 +2261,7 @@ mod tests {
             timeout: None,
             fail_closed: true,
             carried: Vec::new(),
+            mcp: None,
             agentspec_id: "guard".to_string(),
         };
         assert_eq!(ClaudeAdapter::entry_to_json(&e)["onFailure"], "block");
@@ -2884,5 +2962,179 @@ mod mcp_grant_tests {
             ..McpServer::default()
         };
         assert_eq!(ClaudeAdapter.mcp_tool_names(&opencode_only), None);
+    }
+}
+
+#[cfg(test)]
+mod mcp_hook_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::mcp::{CursorMcpServer, McpToolName};
+
+    fn server(
+        name: Option<&str>,
+        plugin: Option<&str>,
+        entries: Option<&[(&str, Option<&str>)]>,
+    ) -> McpServer {
+        let tool_names = entries.map(|entries| {
+            entries
+                .iter()
+                .map(|(name, real)| {
+                    let real = real.map_or(McpToolName::Absent, |real| {
+                        McpToolName::Real(real.to_owned())
+                    });
+                    ((*name).to_owned(), real)
+                })
+                .collect()
+        });
+        McpServer {
+            claude: Some(ClaudeMcpServer {
+                server: name.map(str::to_owned),
+                plugin: plugin.map(str::to_owned),
+                tool_names,
+            }),
+            ..McpServer::default()
+        }
+    }
+
+    fn listed(tools: &[&str]) -> McpTools {
+        McpTools::Named(tools.iter().map(|tool| (*tool).to_owned()).collect())
+    }
+
+    /// The matcher and the serialized candidates for `tools` of `server`.
+    fn written(server: &McpServer, tools: &McpTools) -> (Option<String>, serde_json::Value) {
+        let candidates = ClaudeAdapter.mcp_candidates(server, "quip", tools, None);
+        (
+            ClaudeAdapter.mcp_tool_matcher(server, "quip", tools),
+            serde_json::to_value(candidates).expect("serialize"),
+        )
+    }
+
+    #[test]
+    fn test_listed_tools_match_by_their_real_names() {
+        for (server, tools, matcher, prefix, covered) in [
+            (
+                McpServer::default(),
+                listed(&["search", "create"]),
+                "mcp__quip__create|mcp__quip__search",
+                "mcp__quip__",
+                json!({ "create": ["create"], "search": ["search"] }),
+            ),
+            (
+                server(Some("other"), None, None),
+                listed(&["create"]),
+                "mcp__other__create",
+                "mcp__other__",
+                json!({ "create": ["create"] }),
+            ),
+            (
+                server(None, Some("work-tools"), None),
+                listed(&["create"]),
+                "mcp__plugin_work-tools_quip__create",
+                "mcp__plugin_work-tools_quip__",
+                json!({ "create": ["create"] }),
+            ),
+            (
+                server(
+                    None,
+                    None,
+                    Some(&[("create", Some("save")), ("gone", None)]),
+                ),
+                listed(&["create", "gone"]),
+                "mcp__quip__save",
+                "mcp__quip__",
+                json!({ "save": ["create"] }),
+            ),
+            (
+                server(
+                    None,
+                    None,
+                    Some(&[("create", Some("save")), ("edit", Some("save"))]),
+                ),
+                listed(&["create", "edit"]),
+                "mcp__quip__save",
+                "mcp__quip__",
+                json!({ "save": ["create", "edit"] }),
+            ),
+            (
+                server(None, None, Some(&[("create", Some("save"))])),
+                listed(&["unmapped"]),
+                "mcp__quip__unmapped",
+                "mcp__quip__",
+                json!({ "unmapped": ["unmapped"] }),
+            ),
+        ] {
+            assert_eq!(
+                written(&server, &tools),
+                (
+                    Some(matcher.to_owned()),
+                    json!([{ "server": "quip", "prefix": prefix, "tools": covered }])
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_whole_server_matches_every_tool_under_its_prefix() {
+        let server = server(
+            None,
+            Some("work-tools"),
+            Some(&[("create", Some("save")), ("gone", None)]),
+        );
+        assert_eq!(
+            written(&server, &McpTools::All),
+            (
+                Some("mcp__plugin_work-tools_quip__.*".to_owned()),
+                json!([{
+                    "server": "quip",
+                    "prefix": "mcp__plugin_work-tools_quip__",
+                    "tools": { "save": ["create"] },
+                    "all": true,
+                }])
+            )
+        );
+    }
+
+    #[test]
+    fn test_tools_that_are_all_false_match_nothing() {
+        let server = server(None, None, Some(&[("gone", None)]));
+        assert_eq!(written(&server, &listed(&["gone"])), (None, json!([])));
+    }
+
+    /// The prefix already says that the plugin's copy is meant.
+    #[test]
+    fn test_a_bundled_copy_adds_no_candidate() {
+        let server = server(None, Some("work-tools"), None);
+        let bundled = ClaudeAdapter.bundled_mcp_server(&server);
+        assert!(bundled.is_some());
+        let tools = listed(&["create"]);
+        assert_eq!(
+            ClaudeAdapter.mcp_candidates(&server, "quip", &tools, bundled),
+            ClaudeAdapter.mcp_candidates(&server, "quip", &tools, None)
+        );
+    }
+
+    #[test]
+    fn test_only_a_plugin_makes_a_server_bundled() {
+        let entries = [("create", Some("save"))];
+        let bundled = server(None, Some("work-tools"), Some(&entries));
+        assert_eq!(
+            ClaudeAdapter
+                .bundled_mcp_server(&bundled)
+                .expect("the block names a plugin")
+                .tool_names,
+            tool_names(&bundled)
+        );
+        for unbundled in [
+            McpServer::default(),
+            server(Some("other"), None, Some(&entries)),
+            McpServer {
+                cursor: Some(CursorMcpServer::default()),
+                ..McpServer::default()
+            },
+        ] {
+            assert!(ClaudeAdapter.bundled_mcp_server(&unbundled).is_none());
+        }
     }
 }
