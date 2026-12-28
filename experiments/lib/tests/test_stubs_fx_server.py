@@ -90,3 +90,21 @@ def test_resources_adds_the_three_resource_methods(tmp_path: Path) -> None:
         ]
     }
     assert "error" in by_id[7]
+
+
+def test_tool_replaces_the_default_tools(tmp_path: Path) -> None:
+    replies, _ = _fx(tmp_path, "--tool", "one", "--tool", "two")
+    tools = {r["id"]: r for r in replies}[2]["result"]["tools"]
+    assert [t["name"] for t in tools] == ["one", "two"]
+    assert all(t["inputSchema"] == {"type": "object", "properties": {}} for t in tools)
+
+
+def test_argument_is_a_required_string_on_every_tool(tmp_path: Path) -> None:
+    replies, _ = _fx(tmp_path, "--argument", "note")
+    tools = {r["id"]: r for r in replies}[2]["result"]["tools"]
+    assert [t["name"] for t in tools] == ["alpha", "beta"]
+    assert all(
+        t["inputSchema"]
+        == {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}
+        for t in tools
+    )

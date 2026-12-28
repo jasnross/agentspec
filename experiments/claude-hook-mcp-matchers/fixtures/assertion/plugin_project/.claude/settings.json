@@ -1,0 +1,32 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -c --arg case any '{hookSpecificOutput: {hookEventName: \"PreToolUse\", additionalContext: (\"Probe hook:\\nPROBE-FIRED \" + $case + \" \" + .tool_name + \"\\nEnd of probe hook.\")}}'"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__plugin_fxp_fx__alpha",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -c --arg case exact '{hookSpecificOutput: {hookEventName: \"PreToolUse\", additionalContext: (\"Probe hook:\\nPROBE-FIRED \" + $case + \" \" + .tool_name + \"\\nEnd of probe hook.\")}}'"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__plugin_fxp_fx__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -c --arg case server '{hookSpecificOutput: {hookEventName: \"PreToolUse\", additionalContext: (\"Probe hook:\\nPROBE-FIRED \" + $case + \" \" + .tool_name + \"\\nEnd of probe hook.\")}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

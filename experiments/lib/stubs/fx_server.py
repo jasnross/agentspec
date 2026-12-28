@@ -1,6 +1,8 @@
-"""Minimal MCP stdio server for agentspec probes: server `fx`, tools `alpha` and `beta`.
+"""Minimal MCP stdio server for agentspec probes: server `fx`, by default with tools `alpha`
+and `beta`.
 
-Usage: fx_server.py --stamp <path> [--reply <text>] [--resources <tag>]
+Usage: fx_server.py --stamp <path> [--reply <text>] [--resources <tag>] [--tool <name>]...
+                    [--argument <name>]
 
 Stdlib only, and imports nothing from the probe harness: the provider spawns it from the
 command a probe's fixture names, under a bare interpreter. It speaks newline-delimited
@@ -11,7 +13,9 @@ the runner reads as the arm's proof that the provider connected.
 `--reply` sets the text a `tools/call` answers with, so a call that ran is told apart from a
 denied one by text only this server returns. `--resources <tag>` advertises the
 `resources` capability and serves one resource and one template whose URIs and content
-carry <tag>, for probes of a provider's MCP resource tools.
+carry <tag>, for probes of a provider's MCP resource tools. `--tool`, repeatable, replaces
+the default tools with the named ones. `--argument <name>` gives every tool one required
+string argument of that name; without it, tools take none.
 """
 
 import argparse
@@ -25,15 +29,17 @@ def main() -> None:
     parser.add_argument("--stamp", required=True)
     parser.add_argument("--reply", default="ok")
     parser.add_argument("--resources", metavar="TAG")
+    parser.add_argument("--tool", action="append", metavar="NAME")
+    parser.add_argument("--argument", metavar="NAME")
     args = parser.parse_args()
 
+    schema: dict[str, Any] = {"type": "object", "properties": {}}
+    if args.argument is not None:
+        schema["properties"][args.argument] = {"type": "string"}
+        schema["required"] = [args.argument]
     tools = [
-        {
-            "name": name,
-            "description": f"agentspec probe tool {name}",
-            "inputSchema": {"type": "object", "properties": {}},
-        }
-        for name in ("alpha", "beta")
+        {"name": name, "description": f"agentspec probe tool {name}", "inputSchema": schema}
+        for name in args.tool or ("alpha", "beta")
     ]
     tag = args.resources
     resources = [

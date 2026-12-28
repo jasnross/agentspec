@@ -58,8 +58,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_forty_six_packages() -> None:
-    assert len(_packages()) == 46
+def test_the_tree_holds_all_forty_seven_packages() -> None:
+    assert len(_packages()) == 47
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)

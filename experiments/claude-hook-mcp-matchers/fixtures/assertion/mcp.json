@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "probe-one": {
+      "type": "stdio",
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{FX_STAMP}}",
+        "--reply",
+        "AGENTSPEC-FX-REPLY-ONE",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more"
+      ]
+    },
+    "probe-two": {
+      "type": "stdio",
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{FX_STAMP}}",
+        "--reply",
+        "AGENTSPEC-FX-REPLY-TWO",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more"
+      ]
+    }
+  }
+}

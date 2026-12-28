@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "provider": "claude",
+  "driver": "billed",
+  "depth": null,
+  "question": "Which MCP tool calls does a hook matcher for one tool, and one for a whole server, select on Claude Code, for a server outside a plugin and for one a plugin bundles?",
+  "version_source": {
+    "kind": "command",
+    "command": "claude --version"
+  },
+  "assertion": {
+    "expected": {
+      "config": [
+        "PROBE-FIRED any mcp__probe-one__alpha",
+        "PROBE-FIRED any mcp__probe-one__alpha_more",
+        "PROBE-FIRED any mcp__probe-two__alpha",
+        "PROBE-FIRED exact mcp__probe-one__alpha",
+        "PROBE-FIRED server mcp__probe-one__alpha",
+        "PROBE-FIRED server mcp__probe-one__alpha_more"
+      ],
+      "plugin": [
+        "PROBE-FIRED any mcp__plugin_fxp_fx__alpha",
+        "PROBE-FIRED any mcp__plugin_fxp_fx__alpha_more",
+        "PROBE-FIRED exact mcp__plugin_fxp_fx__alpha",
+        "PROBE-FIRED server mcp__plugin_fxp_fx__alpha",
+        "PROBE-FIRED server mcp__plugin_fxp_fx__alpha_more"
+      ]
+    }
+  }
+}
