@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use jsonc_parser::cst::CstObject;
 use serde::Serialize;
 
-use super::hook_compile::{self, HookSynthesis};
+use super::hook_compile::{self, HookSynthesis, has_mcp_prefix};
 use super::hooks_helpers::{
     has_agentspec_entries, is_owned_entry, node_as_object, open_or_create_array,
     open_or_create_object, prune_empty_event_arrays, value_to_cst_input,
@@ -329,6 +329,10 @@ impl Adapter for ClaudeAdapter {
             ToolFrontmatter::Subagent => "Agent",
             ToolFrontmatter::Skill => "Skill",
         }
+    }
+
+    fn spells_mcp_tool(&self, token: &str) -> bool {
+        has_mcp_prefix(token, "mcp__")
     }
 
     fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
@@ -2142,7 +2146,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: false,
-            matched_tools: Vec::new(),
+            carried: Vec::new(),
             agentspec_id: "init".to_string(),
         };
         let v = ClaudeAdapter::entry_to_json(&e);
@@ -2179,7 +2183,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: true,
-            matched_tools: Vec::new(),
+            carried: Vec::new(),
             agentspec_id: "guard".to_string(),
         };
         assert_eq!(ClaudeAdapter::entry_to_json(&e)["onFailure"], "block");

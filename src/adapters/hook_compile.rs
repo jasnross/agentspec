@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 
-use super::Delivery;
+use super::{Delivery, is_provider_mcp_name};
 use crate::compile::{EmittedHookEntry, GeneratedFile, HookEmitMode};
 use crate::hooks_canonical::{ProviderName, shim_template};
 use crate::plan::FileKind;
@@ -21,14 +21,14 @@ use crate::spec::{HookEvent, HookSpec, ToolFrontmatter, matcher_alternatives};
 
 /// Per-provider hook synthesis result — entries, plus the supporting-script and
 /// bundled-JSON files this provider emits. `entries` can be empty although hook
-/// specs exist, when no matcher keeps a tool this provider has a name for.
+/// specs exist, when no matcher keeps anything that can fire on this provider.
 #[derive(Debug, Default)]
 pub(super) struct HookSynthesis {
     pub entries: Vec<EmittedHookEntry>,
     pub files: Vec<GeneratedFile>,
     /// One `Body` delivery per hook spec that reached a registration entry,
     /// plus one `FailClosed` delivery for a spec whose entries carry it, and
-    /// one `Matcher` delivery per canonical tool its entries match.
+    /// one delivery per distinct setting its entries' matchers carry.
     pub deliveries: Vec<Delivery>,
 }
 
@@ -76,23 +76,23 @@ where
     // does not name. A shim would be the wrong anchor: `build_shim_files`
     // emits one per distinct `HookEvent`, shared across every hook using it.
     //
-    // Matched tools are read off every entry of a spec rather than its first:
-    // a hook on both a subagent event and a tool event may carry its tools
-    // only on a later one.
+    // What a matcher carries is read off every entry of a spec rather than its
+    // first: a hook on both a subagent event and a tool event may carry its
+    // tools only on a later one.
     let hooks_json = Path::new("hooks").join("hooks.json");
     let mut seen: Vec<&str> = Vec::new();
-    let mut seen_tools: Vec<(&str, &ToolFrontmatter)> = Vec::new();
+    let mut seen_carried: Vec<(&str, &SettingKey)> = Vec::new();
     let mut deliveries = Vec::new();
     for entry in &entries {
-        for tool in &entry.matched_tools {
-            let key = (entry.agentspec_id.as_str(), tool);
-            if seen_tools.contains(&key) {
+        for setting in &entry.carried {
+            let key = (entry.agentspec_id.as_str(), setting);
+            if seen_carried.contains(&key) {
                 continue;
             }
-            seen_tools.push(key);
+            seen_carried.push(key);
             deliveries.push(Delivery::hook_setting(
                 &entry.agentspec_id,
-                SettingKey::Matcher(<&'static str>::from(tool).to_owned()),
+                setting.clone(),
                 FileKind::Hooks,
                 hooks_json.clone(),
             ));
@@ -204,11 +204,23 @@ fn build_shim_files(provider: Provider, entries: &[EmittedHookEntry]) -> Vec<Gen
         .collect()
 }
 
+/// Whether `token` is `prefix` and then only letters, digits, `_`, `-`, `.`,
+/// and `*`, with an optional `^` before it and `$` after it.
+pub(super) fn has_mcp_prefix(token: &str, prefix: &str) -> bool {
+    let token = token.strip_prefix('^').unwrap_or(token);
+    let token = token.strip_suffix('$').unwrap_or(token);
+    token.strip_prefix(prefix).is_some_and(|rest| {
+        rest.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-.*".contains(&b))
+    })
+}
+
 /// A matcher in the provider's own names.
 pub(super) struct TranslatedMatcher {
     value: String,
-    /// The canonical tools `value` carries.
-    tools: Vec<ToolFrontmatter>,
+    /// A [`SettingKey::Matcher`] for each canonical tool, and each of the
+    /// provider's own MCP names, that `value` carries.
+    carried: Vec<SettingKey>,
 }
 
 /// Translate a matcher string from canonical token names to the
@@ -221,12 +233,13 @@ pub(super) struct TranslatedMatcher {
 ///
 /// Each canonical tool becomes an exact match on every name the provider gives
 /// it, and a name two tools share is written once. A canonical tool the
-/// provider has no name for is dropped. Non-canonical tokens (MCP tool names,
-/// provider-specific names, custom subagent types) pass through unchanged, and
-/// so does a pattern's group, whatever words it holds.
+/// provider has no name for is dropped, and so is another provider's own name
+/// for an MCP tool. Other non-canonical tokens (this provider's own names,
+/// custom subagent types) pass through unchanged, and so does a pattern's
+/// group, whatever words it holds.
 ///
-/// Returns `None` when dropping tools leaves nothing to match, or only an empty
-/// alternative, as in `question|`.
+/// Returns `None` when what is dropped leaves nothing to match, or only an
+/// empty alternative, as in `question|`.
 pub(super) fn translate_matcher(
     adapter: &dyn super::Adapter,
     event: HookEvent,
@@ -235,12 +248,12 @@ pub(super) fn translate_matcher(
     if !event.allows_matcher() {
         return Some(TranslatedMatcher {
             value: matcher.to_owned(),
-            tools: Vec::new(),
+            carried: Vec::new(),
         });
     }
     let mut alternatives: Vec<String> = Vec::new();
     let mut names: Vec<&'static str> = Vec::new();
-    let mut tools: Vec<ToolFrontmatter> = Vec::new();
+    let mut carried: Vec<SettingKey> = Vec::new();
     let mut dropped = false;
     for token in matcher_alternatives(matcher) {
         if event.is_subagent_event() {
@@ -248,8 +261,19 @@ pub(super) fn translate_matcher(
             continue;
         }
         let Ok(tool) = token.parse::<ToolFrontmatter>() else {
-            // Never deduplicated: agentspec did not write this one, so it
-            // passes through as the author has it.
+            let own = adapter.spells_mcp_tool(token);
+            if !own && is_provider_mcp_name(token) {
+                dropped = true;
+                continue;
+            }
+            if own {
+                let key = SettingKey::Matcher(token.to_owned());
+                if !carried.contains(&key) {
+                    carried.push(key);
+                }
+            }
+            // Never deduplicated: agentspec did not write this one, so it passes
+            // through as the author has it.
             alternatives.push(token.to_owned());
             continue;
         };
@@ -264,16 +288,18 @@ pub(super) fn translate_matcher(
                 alternatives.push(adapter.exact_tool_matcher(name));
             }
         }
-        if !tools.contains(&tool) {
-            tools.push(tool);
+        let key = SettingKey::Matcher(<&'static str>::from(&tool).to_owned());
+        if !carried.contains(&key) {
+            carried.push(key);
         }
     }
     // An empty matcher runs on every tool, so one left behind by a dropped tool
-    // counts as nothing. One the author wrote alone is theirs to keep.
+    // with no name, or by another provider's MCP name, counts as nothing. One
+    // the author wrote alone is theirs to keep.
     let nothing_left = dropped && alternatives.iter().all(String::is_empty);
     (!nothing_left).then(|| TranslatedMatcher {
         value: alternatives.join("|"),
-        tools,
+        carried,
     })
 }
 
@@ -308,7 +334,7 @@ fn sh_quote(arg: &str) -> String {
 /// `MergedProject`). See [`hook_command_anchor`] for the full per-mode
 /// shape.
 ///
-/// A spec whose matcher keeps no tool on an event gets no entry for it.
+/// A spec whose matcher keeps nothing on an event gets no entry for it.
 fn build_emitted_hook_entries(
     specs: &[&HookSpec],
     provider: Provider,
@@ -324,19 +350,19 @@ fn build_emitted_hook_entries(
             let hook_id = s.frontmatter.id.clone();
             let args = s.frontmatter.args.as_deref().unwrap_or(&[]);
             s.frontmatter.events.iter().filter_map(move |&event| {
-                let (matcher, matched_tools) = match s.frontmatter.matcher.as_deref() {
+                let (matcher, carried) = match s.frontmatter.matcher.as_deref() {
                     // `?` skips the event. Writing the entry without its
                     // matcher instead would run the hook on every tool.
                     Some(m) => {
                         let translated = translate_matcher(adapter, event, m)?;
-                        (Some(translated.value), translated.tools)
+                        (Some(translated.value), translated.carried)
                     }
                     None => (None, Vec::new()),
                 };
                 Some(EmittedHookEntry {
                     event,
                     matcher,
-                    matched_tools,
+                    carried,
                     command: hook_command_anchor(
                         dotdir,
                         plugin_root_env_var,
@@ -735,22 +761,43 @@ mod tests {
         );
     }
 
-    /// `(value, tools)` of a translated tool-event matcher.
+    /// `(value, carried)` of a translated tool-event matcher.
     fn translate(
         adapter: &dyn crate::adapters::Adapter,
         matcher: &str,
-    ) -> Option<(String, Vec<ToolFrontmatter>)> {
-        translate_matcher(adapter, HookEvent::PreToolUse, matcher).map(|t| (t.value, t.tools))
+    ) -> Option<(String, Vec<SettingKey>)> {
+        translate_matcher(adapter, HookEvent::PreToolUse, matcher).map(|t| (t.value, t.carried))
+    }
+
+    fn matchers(names: &[&str]) -> Vec<SettingKey> {
+        names
+            .iter()
+            .map(|name| SettingKey::Matcher((*name).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn has_mcp_prefix_accepts_names_and_simple_patterns_only() {
+        for (token, prefix, expected) in [
+            ("mcp__quip__search_documents", "mcp__", true),
+            ("^mcp__quip__.*$", "mcp__", true),
+            ("mcp__.*__delete.*", "mcp__", true),
+            ("MCP:search", "MCP:", true),
+            ("^MCP:", "MCP:", true),
+            ("mcp__(a|b)__x", "mcp__", false),
+            ("mcp__quip__[a-z]+", "mcp__", false),
+            ("xmcp__a", "mcp__", false),
+            ("MCP:search", "mcp__", false),
+        ] {
+            assert_eq!(has_mcp_prefix(token, prefix), expected, "{token}");
+        }
     }
 
     #[test]
     fn translate_matcher_splits_and_translates() {
         assert_eq!(
             translate(&ClaudeAdapter, "shell|read"),
-            Some((
-                "Bash|Read".to_owned(),
-                vec![ToolFrontmatter::Shell, ToolFrontmatter::Read]
-            ))
+            Some(("Bash|Read".to_owned(), matchers(&["shell", "read"])))
         );
     }
 
@@ -758,7 +805,14 @@ mod tests {
     fn translate_matcher_passes_through_non_canonical() {
         assert_eq!(
             translate(&ClaudeAdapter, "mcp__memory__create"),
-            Some(("mcp__memory__create".to_owned(), vec![]))
+            Some((
+                "mcp__memory__create".to_owned(),
+                matchers(&["mcp__memory__create"])
+            ))
+        );
+        assert_eq!(
+            translate(&ClaudeAdapter, "NotebookEdit"),
+            Some(("NotebookEdit".to_owned(), vec![]))
         );
     }
 
@@ -766,18 +820,58 @@ mod tests {
     fn translate_matcher_mixed_canonical_and_non_canonical() {
         assert_eq!(
             translate(&CursorAdapter, "shell|mcp__memory__create"),
+            Some(("^Shell$".to_owned(), matchers(&["shell"])))
+        );
+    }
+
+    /// Without a mark that something was dropped, either matcher would become
+    /// an empty one on Cursor, which runs on every tool.
+    #[test]
+    fn translate_matcher_with_only_another_provider_s_mcp_name_is_none() {
+        for matcher in ["mcp__memory__create", "mcp__memory__create|"] {
+            assert_eq!(translate(&CursorAdapter, matcher), None, "{matcher}");
+            assert_eq!(
+                translate(&ClaudeAdapter, matcher),
+                Some((matcher.to_owned(), matchers(&["mcp__memory__create"])))
+            );
+        }
+        assert_eq!(translate(&ClaudeAdapter, "MCP:create"), None);
+    }
+
+    #[test]
+    fn translate_matcher_gives_each_provider_its_own_mcp_name() {
+        let matcher = "MCP:create|mcp__memory__create";
+        assert_eq!(
+            translate(&CursorAdapter, matcher),
+            Some(("MCP:create".to_owned(), matchers(&["MCP:create"])))
+        );
+        assert_eq!(
+            translate(&ClaudeAdapter, matcher),
             Some((
-                "^Shell$|mcp__memory__create".to_owned(),
-                vec![ToolFrontmatter::Shell]
+                "mcp__memory__create".to_owned(),
+                matchers(&["mcp__memory__create"])
             ))
         );
+    }
+
+    #[test]
+    fn translate_matcher_passes_a_group_of_mcp_names_to_every_provider() {
+        for adapter in [
+            &ClaudeAdapter as &dyn crate::adapters::Adapter,
+            &CursorAdapter,
+        ] {
+            assert_eq!(
+                translate(adapter, "mcp__(a|b)__x"),
+                Some(("mcp__(a|b)__x".to_owned(), vec![]))
+            );
+        }
     }
 
     #[test]
     fn translate_matcher_drops_a_tool_with_no_name() {
         assert_eq!(
             translate(&CursorAdapter, "shell|question"),
-            Some(("^Shell$".to_owned(), vec![ToolFrontmatter::Shell]))
+            Some(("^Shell$".to_owned(), matchers(&["shell"])))
         );
     }
 
@@ -796,10 +890,7 @@ mod tests {
     fn translate_matcher_writes_a_shared_name_once() {
         assert_eq!(
             translate(&CursorAdapter, "edit|write"),
-            Some((
-                "^Write$".to_owned(),
-                vec![ToolFrontmatter::Edit, ToolFrontmatter::Write]
-            ))
+            Some(("^Write$".to_owned(), matchers(&["edit", "write"])))
         );
     }
 
@@ -807,10 +898,7 @@ mod tests {
     fn translate_matcher_writes_every_name_of_a_tool() {
         assert_eq!(
             translate(&CursorAdapter, "subagent"),
-            Some((
-                "^Task$|^Subagent$".to_owned(),
-                vec![ToolFrontmatter::Subagent]
-            ))
+            Some(("^Task$|^Subagent$".to_owned(), matchers(&["subagent"])))
         );
     }
 
@@ -853,7 +941,7 @@ mod tests {
         let result = translate_matcher(&ClaudeAdapter, HookEvent::SubagentStart, "general|explore")
             .expect("subagent matcher");
         assert_eq!(result.value, "general-purpose|Explore");
-        assert_eq!(result.tools, []);
+        assert_eq!(result.carried, []);
     }
 
     #[test]
@@ -900,6 +988,33 @@ mod tests {
             .filter(|s| **s != SettingKey::Body)
             .collect();
         assert_eq!(matched, [&SettingKey::Matcher("shell".to_owned())]);
+    }
+
+    /// The name is dropped on the tool event only: a subagent event's matcher
+    /// holds subagent types, so nothing in it is another provider's MCP name.
+    #[test]
+    fn synthesize_hooks_drops_another_provider_s_mcp_name_on_the_tool_event_alone() {
+        let spec = matching(
+            "guard",
+            vec![HookEvent::SubagentStart, HookEvent::PreToolUse],
+            "mcp__quip__search",
+        );
+        let synthesis = synthesize(Provider::Cursor, &spec);
+        let entries: Vec<(HookEvent, Option<&str>)> = synthesis
+            .entries
+            .iter()
+            .map(|e| (e.event, e.matcher.as_deref()))
+            .collect();
+        assert_eq!(
+            entries,
+            [(HookEvent::SubagentStart, Some("mcp__quip__search"))]
+        );
+        let settings: Vec<&SettingKey> = synthesis
+            .deliveries
+            .iter()
+            .map(super::Delivery::setting)
+            .collect();
+        assert_eq!(settings, [&SettingKey::Body]);
     }
 
     #[test]

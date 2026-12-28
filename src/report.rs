@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use agentspec::adapters::Presentation;
 use agentspec::compile::{CompileDiagnostics, ConfigDrop, IgnoredAnswers, Loss, SpecLimit};
 use agentspec::setting::SettingKey;
+use agentspec::spec::ToolFrontmatter;
 
 /// Render the compile-stage diagnostics as stderr-ready lines.
 ///
@@ -180,15 +181,20 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
 /// gains the capability.
 ///
 /// A `Body` loss names no file kind, because the provider got no file for the
-/// spec, or no entry for a hook, so it reads from spec type instead. A lost matcher tool names the tool, which is
-/// what no file could carry.
+/// spec, or no entry for a hook, so it reads from spec type instead. A lost
+/// `Matcher` names the tool, which is what no file could carry: a canonical tool
+/// the provider has no name for, or another provider's name for an MCP tool.
 ///
 /// Speaks for one spec only. A per-spec line means some sibling spec holding
 /// the same intent *was* delivered, so this must not generalize to the file
 /// kind the way [`explain_group`] does.
 fn explain(loss: &Loss) -> String {
-    if let SettingKey::Matcher(tool) = loss.setting() {
-        return format!("no {} tool reaches hooks as `{tool}`", loss.provider());
+    if let SettingKey::Matcher(token) = loss.setting() {
+        return if token.parse::<ToolFrontmatter>().is_ok() {
+            format!("no {} tool reaches hooks as `{token}`", loss.provider())
+        } else {
+            format!("`{token}` is another provider's name for an MCP tool")
+        };
     }
     match loss.kind() {
         Some(kind) => format!(
@@ -447,6 +453,24 @@ mod tests {
                 "verbose={verbose}"
             );
         }
+    }
+
+    #[test]
+    fn test_lost_mcp_name_is_explained_as_another_provider_s() {
+        let lost = [agentspec::compile::Loss::for_test(
+            Provider::Cursor,
+            SettingKey::Matcher("mcp__quip__search_documents".to_owned()),
+            Some(FileKind::Hooks),
+            "hook",
+            "native",
+            true,
+        )];
+        assert_eq!(
+            format_losses(&lost, false),
+            [
+                "  cursor: hook/native lost `matcher.mcp__quip__search_documents` — `mcp__quip__search_documents` is another provider's name for an MCP tool",
+            ]
+        );
     }
 
     #[test]

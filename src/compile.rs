@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use crate::adapters::{Adapter, CompileCtx, Degradation, Delivery, SyncDestinationMode};
+use crate::adapters::{
+    Adapter, CompileCtx, Degradation, Delivery, SyncDestinationMode, is_provider_mcp_name,
+};
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::{AnswerRoute, ContextForm, DenyForm};
 use crate::mcp::{McpServers, resolve_named_tools};
@@ -99,9 +101,9 @@ impl HookEmitMode {
 pub struct EmittedHookEntry {
     pub event: HookEvent,
     pub matcher: Option<String>,
-    /// The canonical tools `matcher` carries. A `Matcher` delivery is recorded
-    /// from each.
-    pub matched_tools: Vec<ToolFrontmatter>,
+    /// The settings of the hook that this entry's `matcher` carries. A delivery
+    /// is recorded from each.
+    pub carried: Vec<SettingKey>,
     pub command: String,
     pub timeout: Option<u32>,
     /// True only when the spec sets `fail_closed` and this provider's
@@ -709,9 +711,12 @@ type Intent = (String, SettingKey, Option<FileKind>);
 /// Reporting a lost `model` beside "no file at all" is noise, and a per-kind
 /// rule over an empty set would make the total drop unreportable.
 ///
-/// A hook's `fail_closed`, and each canonical tool its `matcher` names, are the
-/// exceptions to both: a hook owns no file, so these intents are raised against
-/// `Hooks` on any provider that emits hooks.
+/// What a hook's `matcher` names is the exception to both: a hook owns no file,
+/// so an intent for each canonical tool, and for each name some provider gives
+/// an MCP tool, is raised against `Hooks` on any provider that emits hooks. A
+/// hook's `fail_closed` is raised there too, but only when `delivered`, what the
+/// provider's adapter recorded, holds the hook's `Body`. A hook with no entry
+/// reports only its lost content, as a spec with no file does.
 ///
 /// An MCP grant raises one `mcp.<server>` intent per emitted kind. On a kind
 /// whose `carriable` table carries MCP grants, each named tool the provider's
@@ -725,13 +730,16 @@ fn intents(
     presets: &ProviderPresetsMap,
     servers: &McpServers,
     files: &[GeneratedFile],
+    delivered: &HashSet<Intent>,
 ) -> (Vec<Intent>, Vec<ConfigDrop>) {
     let adapter = provider.adapter();
     let mut out = Vec::new();
     let mut drops = Vec::new();
     for spec in specs.iter().filter(|s| s.admits(provider)) {
         let id = spec.id();
-        out.push((id.to_owned(), SettingKey::Body, None));
+        let body: Intent = (id.to_owned(), SettingKey::Body, None);
+        let has_entry = delivered.contains(&body);
+        out.push(body);
 
         let mut emitted: Vec<FileKind> = Vec::new();
         for file in files {
@@ -749,7 +757,7 @@ fn intents(
         if let Spec::Hook(hook) = spec
             && !adapter.carriable(FileKind::Hooks).is_empty()
         {
-            if hook.frontmatter.fail_closed {
+            if hook.frontmatter.fail_closed && has_entry {
                 out.push((id.to_owned(), SettingKey::FailClosed, Some(FileKind::Hooks)));
             }
             for tool in hook.frontmatter.matched_tools() {
@@ -759,6 +767,15 @@ fn intents(
                     SettingKey::Matcher(name),
                     Some(FileKind::Hooks),
                 ));
+            }
+            for token in hook.frontmatter.matcher_tokens() {
+                if is_provider_mcp_name(token) {
+                    out.push((
+                        id.to_owned(),
+                        SettingKey::Matcher(token.to_owned()),
+                        Some(FileKind::Hooks),
+                    ));
+                }
             }
         }
 
@@ -884,7 +901,7 @@ fn derive_losses(
             .filter_map(|f| f.spec_id.as_deref())
             .collect();
 
-        let (raised, drops) = intents(specs, provider, presets, servers, files);
+        let (raised, drops) = intents(specs, provider, presets, servers, files, &delivered);
         config_drops.extend(drops);
         let mut lost: Vec<Intent> = Vec::new();
         for intent in &raised {
@@ -920,16 +937,12 @@ fn derive_losses(
             // rejecting an agent that declares `mcp` without `tools`, and both
             // adapters `debug_assert!` it. A grant whose every named tool is set
             // to `false` raises no `Mcp` intent on a carriable kind, so it
-            // cannot reach this check either. `FailClosed` is raised on the
-            // spec alone, and holds because every hook spec reaches
-            // `build_emitted_hook_entries`: loading rejects empty `events`, and
-            // `intents` raises nothing for a hook its `providers` list keeps
-            // from this provider. That function drops an entry only when its
-            // matcher keeps no tool, and the provider that declares
-            // `FailClosed` names every canonical tool, so none of its entries
-            // is dropped. `Matcher` is the one declared setting that may still
-            // be lost: a provider that carries matchers may have no name for a
-            // tool, which `unnamed_tool` allows for.
+            // cannot reach this check either. `FailClosed` is raised only for a
+            // hook with an entry on this provider, and every entry of a
+            // provider that declares it carries it. `Matcher` is the one
+            // declared setting that may still be lost: a provider that carries
+            // matchers may have no name for a tool, and never writes another
+            // provider's name for an MCP tool. `unnamed_tool` allows for both.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -941,10 +954,10 @@ fn derive_losses(
             let declared = kind.is_some_and(|k| adapter.carriable(k).contains(&setting.kind()));
             let unnamed_tool = matches!(
                 setting,
-                SettingKey::Matcher(tool)
-                    if tool
-                        .parse::<ToolFrontmatter>()
-                        .is_ok_and(|tool| adapter.matcher_tool_names(&tool).is_empty())
+                SettingKey::Matcher(token) if token.parse::<ToolFrontmatter>().map_or_else(
+                    |_| !adapter.spells_mcp_tool(token),
+                    |tool| adapter.matcher_tool_names(&tool).is_empty(),
+                )
             );
             debug_assert!(
                 !declared || unnamed_tool,
@@ -1829,6 +1842,45 @@ mod loss_tests {
             matcher_losses(Provider::Cursor, "shell|question"),
             [(
                 SettingKey::Matcher("question".to_owned()),
+                Some(FileKind::Hooks)
+            )]
+        );
+    }
+
+    /// A hook left with no entry blocks nothing, so its `fail_closed` is not
+    /// reported beside it, whether the provider carries the setting or not.
+    #[test]
+    fn test_fail_closed_is_reported_only_for_a_hook_with_an_entry() {
+        let no_entry = |token: &str| {
+            [
+                (SettingKey::Body, None),
+                (SettingKey::Matcher(token.to_owned()), Some(FileKind::Hooks)),
+            ]
+        };
+        assert_eq!(
+            hook_losses(Provider::Claude, Some("MCP:create"), true),
+            no_entry("MCP:create")
+        );
+        assert_eq!(
+            hook_losses(Provider::Cursor, Some("question"), true),
+            no_entry("question")
+        );
+        assert_eq!(
+            hook_losses(Provider::Cursor, Some("MCP:create"), true),
+            [(SettingKey::FailClosed, Some(FileKind::Hooks))]
+        );
+    }
+
+    #[test]
+    fn test_a_provider_s_own_mcp_name_is_lost_only_on_the_other_provider() {
+        assert_eq!(
+            matcher_losses(Provider::Claude, "shell|mcp__quip__search"),
+            []
+        );
+        assert_eq!(
+            matcher_losses(Provider::Cursor, "shell|mcp__quip__search"),
+            [(
+                SettingKey::Matcher("mcp__quip__search".to_owned()),
                 Some(FileKind::Hooks)
             )]
         );

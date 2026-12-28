@@ -8458,6 +8458,64 @@ fn test_validate_says_nothing_about_a_matcher_that_cannot_fire() {
     assert!(!stderr.contains("matcher"), "{stderr}");
 }
 
+/// A provider's own name for an MCP tool can't match in the other provider's own
+/// hooks, so it is left out there and `inspect` says so.
+#[test]
+fn test_a_provider_s_own_mcp_name_reaches_only_that_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_matcher_hooks(
+        &dir,
+        &[
+            ("mixed", "shell|mcp__quip__search_documents"),
+            ("native", "mcp__quip__search_documents"),
+        ],
+    );
+
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(!stdout.contains("mcp__"), "{stdout}");
+    assert!(!stderr.contains("mcp__"), "{stderr}");
+
+    let (ok, _, stderr) = run_in(&dir, &["compile"]);
+    assert!(ok, "compile failed:\n{stderr}");
+    let matchers = |path: &str, event: &str| -> Vec<String> {
+        read_jsonc_normalized(&dir.join(path))["hooks"][event]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|e| e["matcher"].as_str().expect("matcher").to_owned())
+            .collect()
+    };
+    assert_eq!(
+        matchers("generated/cursor/hooks/hooks.json", "preToolUse"),
+        ["^Shell$"]
+    );
+    assert_eq!(
+        matchers("generated/claude/hooks/hooks.json", "PreToolUse"),
+        [
+            "Bash|mcp__quip__search_documents",
+            "mcp__quip__search_documents"
+        ]
+    );
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect", "--provider", "cursor"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    for line in [
+        "  cursor: hook/mixed lost `matcher.mcp__quip__search_documents` — `mcp__quip__search_documents` is another provider's name for an MCP tool",
+        "  cursor: hook/native lost `matcher.mcp__quip__search_documents` — `mcp__quip__search_documents` is another provider's name for an MCP tool",
+    ] {
+        assert!(stdout.lines().any(|l| l == line), "{line}\n{stdout}");
+    }
+
+    let (ok, _, stderr) = run_in(&dir, &["hook", "test", "native", "--provider", "cursor"]);
+    assert!(ok, "the script still runs:\n{stderr}");
+    assert!(
+        stderr.contains("(none: nothing in this hook's `matcher` can fire on cursor)"),
+        "{stderr}"
+    );
+}
+
 /// The hook emits nothing for Cursor once its matcher names only `question`,
 /// so the entry an earlier sync wrote has to go rather than keep running.
 #[test]
@@ -8511,7 +8569,7 @@ fn test_hook_test_says_when_the_matcher_leaves_no_entry() {
         stderr
     };
 
-    let note = "(none: this hook's `matcher` names only tools that run no cursor hook)";
+    let note = "(none: nothing in this hook's `matcher` can fire on cursor)";
     assert!(registration("ask", "cursor").contains(note));
     for (id, provider) in [("ask", "claude"), ("mix", "cursor")] {
         let stderr = registration(id, provider);

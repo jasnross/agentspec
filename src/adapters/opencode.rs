@@ -303,6 +303,11 @@ impl Adapter for OpenCodeAdapter {
         }
     }
 
+    fn spells_mcp_tool(&self, _token: &str) -> bool {
+        // `OpenCode` emits no hooks, so no matcher is written in its names.
+        false
+    }
+
     /// Returns the name which should be used to refer to the spec in the generated body content.
     ///
     /// - **Agents**: the model-facing name is prefixed via `content_prefix()`,

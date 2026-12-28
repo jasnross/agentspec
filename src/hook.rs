@@ -131,8 +131,8 @@ pub fn run_hook_test(
 /// forwarded argument with its position.
 ///
 /// A hook gets a note in place of the command when agentspec emits none for
-/// `provider`: its `providers` list leaves the provider out, or its `matcher`
-/// names only tools whose calls reach no hook there.
+/// `provider`: its `providers` list leaves the provider out, or nothing in its
+/// `matcher` can fire there.
 fn print_provider_registration(
     provider: ProviderName,
     event: HookEvent,
@@ -147,7 +147,7 @@ fn print_provider_registration(
         )
     } else if !matcher_keeps_entry(adapter, hook, event) {
         format!(
-            "(none: this hook's `matcher` names only tools that run no {} hook)",
+            "(none: nothing in this hook's `matcher` can fire on {})",
             provider.wire_name()
         )
     } else {

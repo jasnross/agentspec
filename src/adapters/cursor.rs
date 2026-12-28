@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use jsonc_parser::cst::{CstInputValue, CstObject};
 use serde::Serialize;
 
-use super::hook_compile::{self, HookSynthesis};
+use super::hook_compile::{self, HookSynthesis, has_mcp_prefix};
 use super::hooks_helpers::{
     has_agentspec_entries, is_owned_entry, open_or_create_array, open_or_create_object,
     prune_empty_event_arrays, value_to_cst_input,
@@ -161,23 +161,19 @@ impl Adapter for CursorAdapter {
                 DegradationKind::PartialOutputImpl,
             ));
         }
-        if owned_entries.iter().any(|e| {
-            splits_pair(
-                &e.matched_tools,
-                [ToolFrontmatter::Edit, ToolFrontmatter::Write],
-            )
-        }) {
+        if owned_entries
+            .iter()
+            .any(|e| splits_pair(&e.carried, [ToolFrontmatter::Edit, ToolFrontmatter::Write]))
+        {
             degradations.push(Degradation::provider_wide(
                 Provider::Cursor,
                 DegradationKind::EditWriteHookNameShared,
             ));
         }
-        if owned_entries.iter().any(|e| {
-            splits_pair(
-                &e.matched_tools,
-                [ToolFrontmatter::Grep, ToolFrontmatter::Glob],
-            )
-        }) {
+        if owned_entries
+            .iter()
+            .any(|e| splits_pair(&e.carried, [ToolFrontmatter::Grep, ToolFrontmatter::Glob]))
+        {
             degradations.push(Degradation::provider_wide(
                 Provider::Cursor,
                 DegradationKind::GrepGlobHookNameShared,
@@ -288,6 +284,10 @@ impl Adapter for CursorAdapter {
         // Cursor tests a matcher as an unanchored regular expression, so `Read`
         // alone also matches `ReadLints`.
         format!("^{name}$")
+    }
+
+    fn spells_mcp_tool(&self, token: &str) -> bool {
+        has_mcp_prefix(token, "MCP:")
     }
 
     fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
@@ -718,9 +718,14 @@ fn synthesize_hooks(specs: &[&HookSpec], emit_mode: HookEmitMode) -> Result<Hook
     )
 }
 
-/// Whether `tools` names exactly one of `pair`.
-fn splits_pair(tools: &[ToolFrontmatter], pair: [ToolFrontmatter; 2]) -> bool {
-    pair.into_iter().filter(|t| tools.contains(t)).count() == 1
+/// Whether an entry that carries `carried` matches exactly one of `pair`.
+fn splits_pair(carried: &[SettingKey], pair: [ToolFrontmatter; 2]) -> bool {
+    pair.into_iter()
+        .filter(|tool| {
+            carried.contains(&SettingKey::Matcher(<&'static str>::from(tool).to_owned()))
+        })
+        .count()
+        == 1
 }
 
 fn config_dir(
@@ -2035,7 +2040,7 @@ mod tests {
             command: "/path/to/script.sh".to_string(),
             timeout: None,
             fail_closed: false,
-            matched_tools: Vec::new(),
+            carried: Vec::new(),
             agentspec_id: "audit".to_string(),
         };
         let v = CursorAdapter::entry_to_json(&e);

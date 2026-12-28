@@ -17,6 +17,7 @@ use anyhow::Result;
 pub use claude::ClaudeAdapter;
 pub use cursor::CursorAdapter;
 pub use opencode::OpenCodeAdapter;
+use strum::VariantArray;
 
 use crate::compile::{AdapterConfig, GeneratedFile, HookEmitMode};
 use crate::declarations::Declarations;
@@ -54,8 +55,8 @@ pub enum SyncDestinationMode {
 }
 
 /// Whether `adapter`'s provider gets an entry for `hook` on `event`. It gets
-/// none when every tool the hook's `matcher` names is one whose calls reach no
-/// hook there.
+/// none when everything the hook's `matcher` names is a tool whose calls reach
+/// no hook there, or another provider's name for an MCP tool.
 ///
 /// Reads the matcher alone. Whether the hook's `providers` list admits the
 /// provider is [`HookSpec::admits`].
@@ -64,6 +65,14 @@ pub fn matcher_keeps_entry(adapter: &dyn Adapter, hook: &HookSpec, event: HookEv
         .matcher
         .as_deref()
         .is_none_or(|m| hook_compile::translate_matcher(adapter, event, m).is_some())
+}
+
+/// Whether `token`, one alternative of a hook's `matcher`, is some provider's
+/// own spelling of an MCP tool or of a pattern over MCP tools.
+pub(crate) fn is_provider_mcp_name(token: &str) -> bool {
+    Provider::VARIANTS
+        .iter()
+        .any(|provider| provider.adapter().spells_mcp_tool(token))
 }
 
 pub(crate) fn resolve_config_dir(
@@ -608,6 +617,15 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     fn exact_tool_matcher(&self, name: &str) -> String {
         name.to_owned()
     }
+
+    /// Whether `token`, one alternative of a hook's `matcher`, is this provider's
+    /// own spelling of an MCP tool or of a pattern over MCP tools.
+    ///
+    /// `translate_matcher` leaves such a token out of every other provider's
+    /// matcher, where it can't match as long as that provider runs its own hooks.
+    /// A token with any other pattern syntax, such as a group, is not recognized,
+    /// and every provider gets it as written.
+    fn spells_mcp_tool(&self, token: &str) -> bool;
 
     /// Resolve a canonical subagent-type name to the string this provider
     /// expects in hook matcher values for subagent events (`SubagentStart`,

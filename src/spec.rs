@@ -267,19 +267,32 @@ pub struct HookFrontmatter {
 }
 
 impl HookFrontmatter {
-    /// The canonical tools `matcher` names on this hook's tool events, without
-    /// repeats. A provider-specific name, an MCP tool, or a pattern is not one,
-    /// and neither is a word inside a pattern's group.
-    pub fn matched_tools(&self) -> Vec<ToolFrontmatter> {
+    /// The distinct alternatives `matcher` holds on this hook's tool events, in
+    /// the order written and without empty ones. None when the hook has no
+    /// matcher or no tool event.
+    pub fn matcher_tokens(&self) -> Vec<&str> {
         let has_tool_event = self
             .events
             .iter()
             .any(|e| e.allows_matcher() && !e.is_subagent_event());
-        let mut tools = Vec::new();
+        let mut tokens = Vec::new();
         if !has_tool_event {
-            return tools;
+            return tokens;
         }
         for token in self.matcher.iter().flat_map(|m| matcher_alternatives(m)) {
+            if !token.is_empty() && !tokens.contains(&token) {
+                tokens.push(token);
+            }
+        }
+        tokens
+    }
+
+    /// The canonical tools `matcher` names on this hook's tool events, without
+    /// repeats. A provider-specific name, an MCP tool, or a pattern is not one,
+    /// and neither is a word inside a pattern's group.
+    pub fn matched_tools(&self) -> Vec<ToolFrontmatter> {
+        let mut tools = Vec::new();
+        for token in self.matcher_tokens() {
             if let Ok(tool) = token.parse::<ToolFrontmatter>()
                 && !tools.contains(&tool)
             {
@@ -723,6 +736,24 @@ mod tests {
             hook.matched_tools(),
             [ToolFrontmatter::Edit, ToolFrontmatter::Shell]
         );
+    }
+
+    #[test]
+    fn test_matcher_tokens_are_trimmed_and_listed_once() {
+        let hook = hook_on(
+            vec![HookEvent::PreToolUse],
+            "shell | MCP:create|| shell|MCP:create |mcp__(a|b)__x",
+        );
+        assert_eq!(
+            hook.matcher_tokens(),
+            ["shell", "MCP:create", "mcp__(a|b)__x"]
+        );
+
+        let subagent_only = hook_on(
+            vec![HookEvent::SubagentStart, HookEvent::SubagentStop],
+            "MCP:create",
+        );
+        assert_eq!(subagent_only.matcher_tokens(), Vec::<&str>::new());
     }
 
     #[test]

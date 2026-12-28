@@ -350,6 +350,28 @@ A script can tell the two searches apart by `pattern` in `tool_input`: a file-na
 
 **The Agents Window gives hooks no version.** A `cursor_version` of `headless` means that its background process ran the hook.
 
+### MCP tool names in matchers
+
+Each provider gives an MCP tool's calls a name of its own when it runs hooks, and that name is also what a script reads in `tool_name`:
+
+| Provider | Name | Example |
+| --- | --- | --- |
+| Claude Code | `mcp__<server>__<tool>` | `mcp__quip__search_documents` |
+| Claude Code, for a server a plugin bundles | `mcp__plugin_<plugin>_<server>__<tool>` | `mcp__plugin_work-tools_quip__search_documents` |
+| Cursor | `MCP:<tool>` | `MCP:search_documents` |
+
+[`claude-hook-mcp-matchers`](../experiments/claude-hook-mcp-matchers/) measured the Claude Code names on 2.1.356 on 2026-12-28, before a tool runs. [`cursor-hook-mcp-calls`](../experiments/cursor-hook-mcp-calls/) measured the Cursor names on 3.36.4 on the same day: before a tool runs, after it succeeds, and after a hook denies it. It measured them with the folder open only in the Agents Window, and with it open in an editor window.
+
+**A name in one provider's form is written only for that provider.** It can't match when the other provider runs its own hooks. `agentspec inspect` reports it there under `not delivered`, naming the hook, and a hook that matches nothing else gets no entry. To cover the same tool on both, name it in both forms, as in `mcp__quip__search_documents|MCP:search_documents`. The report then lists each form for the provider that leaves it out, which is expected: the hook fires on both.
+
+**A Claude Code hook meant to run inside Cursor too needs Claude Code's form.** An editor window can load Claude Code's hooks, and Cursor's code then rewrites `mcp__<server>__<tool>` to `MCP:<tool>`. That was read in the 3.36.17 app, and no probe has measured it. A name in Cursor's form is left out of Claude Code's file, so it does not cover this case.
+
+**A hook on `MCP:<tool>` runs for every server's tool of that name.** Cursor's name leaves out the server, and nothing else in the input of these three events names it, so a script cannot tell the servers apart either.
+
+**`MCP:<tool>` also matches a longer name that contains it.** Cursor's code tests a matcher as an unanchored regular expression, so `MCP:search` matches `MCP:search_all` too. `^MCP:search$` matches that one tool name.
+
+**`agentspec inspect` does not recognize every pattern as an MCP name.** It recognizes a provider's prefix followed only by letters, digits, `_`, `-`, `.`, and `*`, with an optional `^` before it and `$` after it. A pattern with other characters, such as `mcp__quip__[a-z]+`, or with a group, such as `mcp__(a|b)__x`, goes to every provider as written, and nothing reports that it can't match on one of them.
+
 ### Session-start asymmetry
 
 Cursor's `sessionStart` fires only on initial conversation creation, not on conversation resume. Claude's `SessionStart` fires on both. A single canonical `session_start` hook cannot achieve resume parity across the two providers.
