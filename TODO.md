@@ -1,4 +1,4 @@
-<!-- next: 76 -->
+<!-- next: 77 -->
 
 - #1 Consider deriving id from path instead of requiring in frontmatter
    - Currently `id` is a required `String` in all frontmatter structs; missing it causes a parse error at load time
@@ -226,3 +226,7 @@
   - Likely shape: in project mode, also register each `stop` hook's exact command on `preToolUse`, and have the `stop` shim print `{}` and run no script when the payload's event is another one. The user is then asked while the agent works, even when the project's only hook is on `stop`. The cost is one more process per tool call, and a chat with no tool call before its first stop is still never asked.
   - Cursor's hooks reference says that project hooks in the Agents Window "Run without a separate trust step", so the approval may be new or about to change. Measure again before building on it.
   - An editor window with the same folder open runs the hooks itself, so measure with the folder open only in the Agents Window. There `cursor_version` reads `headless`.
+- #76 **Try Cursor's MCP-only hook events to match one MCP server's tool.** On Cursor 3.36.4, `preToolUse`, `postToolUse`, and `postToolUseFailure` give an MCP call the name `MCP:<tool>` and nothing that names the server (`experiments/cursor-hook-mcp-calls/`), so a hook on those events can't tell two servers' tools with the same name apart.
+  - Cursor also has `beforeMCPExecution` and `afterMCPExecution`. The vendor's hooks page lists a server name in the input of both, and the 3.36.17 app's code adds `mcp_server_name` to it. No probe has measured either event.
+  - Measure first, in the Agents Window and in an editor window: whether both events carry the server's name for a project server, one in `~/.cursor/mcp.json`, and one a plugin bundles; what a `matcher` is tested against there; whether a deny on `beforeMCPExecution` blocks the call; and whether `afterMCPExecution` runs for a call that fails.
+  - If the name arrives, decide whether a canonical tool event can compile to these events for a hook on an MCP tool.
