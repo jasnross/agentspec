@@ -9,6 +9,12 @@
 //!
 //! - stdin: provider-shaped hook payload, fed through the input-translation
 //!   `jq` program inlined at codegen time to produce canonical JSON.
+//! - `--mcp <selection>`: optional, before every other argument, and only in
+//!   the shims of the three tool events. The selection is the JSON of an
+//!   [`McpSelection`](super::mcp_selection::McpSelection), and names the MCP
+//!   tool calls the entry covers. The shim removes the option before it reads
+//!   the other arguments, so argv\[1\] onward count from after it. On a call
+//!   the selection does not cover, the shim skips the script.
 //! - argv\[1\]: path to the user's hook script (must exist and be
 //!   executable).
 //! - argv\[2\]: the hook id, used for the log tag and surfaced to the
@@ -26,9 +32,12 @@
 //!   inlined at codegen time. The program is specific to the event, because
 //!   each event has its own output form. Empty when the user script emits
 //!   nothing, and on Claude Code also when its answer has no effect on the
-//!   event; Cursor then gets `{}`.
+//!   event; Cursor then gets `{}`. A skip prints `{}` on either host,
+//!   because Cursor's `failClosed` counts a hook that prints nothing as
+//!   failed. On Claude Code, an empty object carries no decision.
 //! - exit code: passthrough of the user script's exit code; never altered
-//!   by the shim itself except for the two pre-flight errors below.
+//!   by the shim itself except for the errors below. A skip runs no script,
+//!   and exits 0.
 //! - stderr: passthrough of the user script's stderr; pre-flight errors
 //!   from the shim emit `agentspec:`-prefixed messages.
 //!
@@ -43,7 +52,9 @@
 //!   exits non-zero) → exit 1
 //!   with an `agentspec:`-prefixed stderr line, before the user script is
 //!   run. Surfaces malformed provider payloads loudly rather than letting
-//!   them propagate as a silently-corrupt canonical payload.
+//!   them propagate as a silently-corrupt canonical payload. A `--mcp`
+//!   selection that is not valid JSON takes the same exit, and so does a
+//!   hook input that names no tool when the option is given.
 //! - User script stdout not valid canonical JSON (output-`jq` exits
 //!   non-zero) → exit 1 with an `agentspec:`-prefixed stderr line,
 //!   overriding the user script's own exit code. Surfaces user-script
@@ -62,8 +73,9 @@ use crate::spec::HookEvent;
 ///
 /// The returned string is a complete shell script suitable for writing to
 /// disk with executable permissions. It is self-contained: aside from `sh`
-/// and `jq` on `PATH`, and a user-supplied hook script at `$1`, the shim
-/// has no runtime dependencies.
+/// and `jq` on `PATH`, and a user-supplied hook script, the shim has no
+/// runtime dependencies. The script is the shim's first argument, after
+/// `--mcp` and its selection when those are given.
 ///
 /// Every shim carries both Claude and Cursor jq dialects and selects the
 /// correct pair at runtime via `cursor_version` field detection. The
@@ -80,6 +92,11 @@ pub fn shim_script(provider: ProviderName, event: HookEvent) -> String {
     let cursor_in = cursor_input_jq(event);
     let claude_out = output_jq_program(ProviderName::Claude, event);
     let cursor_out = output_jq_program(ProviderName::Cursor, event);
+    let (mcp_option, mcp_jq_arg, mcp_skip) = if event.is_tool_event() {
+        (MCP_OPTION, MCP_JQ_ARG, MCP_SKIP)
+    } else {
+        ("", "", "")
+    };
     let log_tag_init = r#"LOG_TAG="agentspec [$HOOK_ID]""#.to_string();
 
     // String replacement (not `format!`) so the embedded `jq` programs need
@@ -90,10 +107,13 @@ pub fn shim_script(provider: ProviderName, event: HookEvent) -> String {
     // tokens last so the placeholder substitution reaches into the
     // freshly-inserted jq program text.
     SHIM_TEMPLATE
-        .replace("__CLAUDE_INPUT_JQ__", claude_in)
-        .replace("__CURSOR_INPUT_JQ__", cursor_in)
+        .replace("__CLAUDE_INPUT_JQ__", &claude_in)
+        .replace("__CURSOR_INPUT_JQ__", &cursor_in)
         .replace("__CLAUDE_OUTPUT_JQ__", &claude_out)
         .replace("__CURSOR_OUTPUT_JQ__", &cursor_out)
+        .replace("__MCP_OPTION__", mcp_option)
+        .replace("__MCP_JQ_ARG__", mcp_jq_arg)
+        .replace("__MCP_SKIP__", mcp_skip)
         .replace("__LOG_TAG_INIT__", &log_tag_init)
         .replace("__PLUGIN_PROVIDER__", plugin_provider)
         .replace("__EVENT_SNAKE__", event_snake)
@@ -105,7 +125,7 @@ const SHIM_TEMPLATE: &str = r#"#!/usr/bin/env sh
 # schema_version: __SCHEMA_VERSION__
 # DO NOT EDIT — regenerate via `agentspec compile`.
 
-HOOK_ID="${2:-}"
+__MCP_OPTION__HOOK_ID="${2:-}"
 __LOG_TAG_INIT__
 
 _ALOG="${AGENTSPEC_HOOK_LOG:-}"
@@ -158,7 +178,7 @@ fi
 # to a log file.
 _alog "event=__EVENT_SNAKE__ provider=$_detected argc=$#"
 
-CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
+CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID"__MCP_JQ_ARG__ "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
 # jq exits 0 and prints nothing when stdin holds no value at all.
 if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
@@ -166,7 +186,7 @@ if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
     printf '%s: input translation failed (jq exited %s); provider stdin is not valid JSON or did not match the expected shape\n' "$LOG_TAG" "$JQ_INPUT_EXIT" >&2
     exit 1
 fi
-_alog "canonical_input"
+__MCP_SKIP___alog "canonical_input"
 _alog "$CANONICAL"
 
 USER_OUTPUT=$(printf '%s' "$CANONICAL" | "$SCRIPT" "$@")
@@ -193,8 +213,34 @@ fi
 exit "$USER_EXIT"
 "#;
 
-fn claude_input_jq(event: HookEvent) -> &'static str {
-    match event {
+// The three fragments that only a tool event's shim holds. One placed before
+// other text ends in a line break, so an empty one leaves no blank line.
+
+const MCP_OPTION: &str = r#"# The calls this hook's `mcp` table covers, or null for an entry without one.
+MCP=null
+if [ "$1" = "--mcp" ]; then
+    MCP="${2:-}"
+    shift
+    [ "$#" -gt 0 ] && shift
+fi
+
+"#;
+
+const MCP_JQ_ARG: &str = r#" --argjson mcp "$MCP""#;
+
+const MCP_SKIP: &str = r#"case "$CANONICAL" in
+    '{"mcp_skip":'*)
+        _alog "skipped: this hook's mcp table does not cover the called tool"
+        _alog "$CANONICAL"
+        # Cursor's failClosed counts a hook that prints nothing as failed.
+        printf '{}\n'
+        exit 0
+        ;;
+esac
+"#;
+
+fn claude_input_jq(event: HookEvent) -> String {
+    let program = match event {
         HookEvent::PreToolUse => CLAUDE_PRE_TOOL_USE_IN,
         HookEvent::PostToolUse => CLAUDE_POST_TOOL_USE_IN,
         HookEvent::PostToolUseFailure => CLAUDE_POST_TOOL_USE_FAILURE_IN,
@@ -205,11 +251,12 @@ fn claude_input_jq(event: HookEvent) -> &'static str {
         HookEvent::SubagentStart => CLAUDE_ENVELOPE_IN_SUBAGENT_START,
         HookEvent::SubagentStop => CLAUDE_ENVELOPE_IN_SUBAGENT_STOP,
         HookEvent::UserPromptSubmit => CLAUDE_USER_PROMPT_SUBMIT_IN,
-    }
+    };
+    with_mcp_check(ProviderName::Claude, event, program)
 }
 
-fn cursor_input_jq(event: HookEvent) -> &'static str {
-    match event {
+fn cursor_input_jq(event: HookEvent) -> String {
+    let program = match event {
         HookEvent::PreToolUse => CURSOR_PRE_TOOL_USE_IN,
         HookEvent::PostToolUse => CURSOR_POST_TOOL_USE_IN,
         HookEvent::PostToolUseFailure => CURSOR_POST_TOOL_USE_FAILURE_IN,
@@ -220,11 +267,22 @@ fn cursor_input_jq(event: HookEvent) -> &'static str {
         HookEvent::SubagentStart => CURSOR_ENVELOPE_IN_SUBAGENT_START,
         HookEvent::SubagentStop => CURSOR_ENVELOPE_IN_SUBAGENT_STOP,
         HookEvent::UserPromptSubmit => CURSOR_USER_PROMPT_SUBMIT_IN,
+    };
+    with_mcp_check(ProviderName::Cursor, event, program)
+}
+
+/// `program`, preceded on a tool event by the check that the entry's selection
+/// covers the call. A covered call adds its two fields to the program's result.
+fn with_mcp_check(host: ProviderName, event: HookEvent, program: &str) -> String {
+    if !event.is_tool_event() {
+        return program.to_string();
     }
+    let check = MCP_CHECK_IN.replace("__HOST__", host.wire_name());
+    format!("{check}{program}\n+ $call end")
 }
 
 #[cfg(test)]
-fn input_jq_program(provider: ProviderName, event: HookEvent) -> &'static str {
+fn input_jq_program(provider: ProviderName, event: HookEvent) -> String {
     match provider {
         ProviderName::Claude => claude_input_jq(event),
         ProviderName::Cursor => cursor_input_jq(event),
@@ -361,6 +419,25 @@ fn answer_texts_jq(reader: Option<ReasonReader>) -> String {
 // event-specific fields plus a verbatim `provider_raw`. Field set is in
 // lock-step with `CanonicalInput` and `CanonicalInputBody` in
 // `src/hooks_canonical.rs`.
+
+/// Mirrors `McpSelection::call`. It is part of the input program because a jq
+/// run of its own would add a process to every call of such a hook.
+const MCP_CHECK_IN: &str = r#"def mcp_call($host):
+  (.tool_name | if type == "string" and . != "" then . else error("the hook input names no tool") end) as $name
+  | [ $mcp.hosts[$host][]
+      | . as $candidate
+      | select($name | startswith($candidate.prefix))
+      | $name[($candidate.prefix | length):] as $tool
+      | ($candidate.tools[$tool] // (if $candidate.all then [$tool] else empty end))
+      | {server: $candidate.server, names: .} ] as $covering
+  | if ($covering | length) == 0 then
+      {mcp_skip: {received: $name, covered: $mcp.hosts[$host]}}
+    else
+      {mcp_server: $covering[0].server, mcp_tools: ([$covering[].names[]] | unique)}
+    end;
+(if $mcp == null then {} else mcp_call("__HOST__") end) as $call
+| if $call | has("mcp_skip") then $call else
+"#;
 
 const CLAUDE_PRE_TOOL_USE_IN: &str = r#"{
   schema_version: "__SCHEMA_VERSION__",
@@ -717,12 +794,16 @@ const CURSOR_USER_MESSAGE_OUT: &str = r#"{user_message: .user_facing_message}
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::process::{Command, Output, Stdio};
 
     use serde_json::Value;
 
     use super::*;
+    use crate::hooks_canonical::mcp_selection::{McpCandidate, McpSelection};
     use crate::hooks_canonical::{CanonicalInput, CanonicalOutput, PermissionDecision};
+    use crate::mcp::{McpToolName, McpToolNames};
+    use crate::spec::McpTools;
 
     // ------------------------------------------------------------------
     // Content spot-checks: cheap structural assertions that the generated
@@ -741,7 +822,7 @@ mod tests {
     fn shim_banner_names_provider_and_event() {
         let s = shim_script(ProviderName::Claude, HookEvent::PreToolUse);
         assert!(s.contains("agentspec-generated shim: claude pre_tool_use"));
-        assert!(s.contains("schema_version: 1.3.0"));
+        assert!(s.contains("schema_version: 1.4.0"));
     }
 
     #[test]
@@ -952,29 +1033,7 @@ mod tests {
         stdin: &str,
         env: &[(&str, &str)],
     ) -> (i32, String, String) {
-        let mut cmd = Command::new(shell);
-        cmd.arg(shim)
-            .arg(user_script)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        for (k, v) in env {
-            cmd.env(k, v);
-        }
-        let mut child = cmd.spawn().expect("spawn shim");
-        {
-            use std::io::Write;
-            let mut child_stdin = child.stdin.take().expect("child stdin");
-            child_stdin
-                .write_all(stdin.as_bytes())
-                .expect("write stdin");
-        }
-        let out = child.wait_with_output().expect("wait shim");
-        (
-            out.status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
+        exec_shim_argv(shell, shim, &[path_arg(user_script)], stdin, env)
     }
 
     /// Like `exec_shim_with_env`, but passes the hook id `hook-id` as
@@ -986,21 +1045,35 @@ mod tests {
         stdin: &str,
         args: &[&str],
     ) -> (i32, String, String) {
-        let mut cmd = Command::new("sh");
+        let argv = [&[path_arg(user_script), "hook-id"], args].concat();
+        exec_shim_argv("sh", shim, &argv, stdin, &[])
+    }
+
+    /// Run the shim under `shell` with exactly `argv`.
+    fn exec_shim_argv(
+        shell: &str,
+        shim: &std::path::Path,
+        argv: &[&str],
+        stdin: &str,
+        env: &[(&str, &str)],
+    ) -> (i32, String, String) {
+        let mut cmd = Command::new(shell);
         cmd.arg(shim)
-            .arg(user_script)
-            .arg("hook-id")
-            .args(args)
+            .args(argv)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
         let mut child = cmd.spawn().expect("spawn shim");
         {
             use std::io::Write;
             let mut child_stdin = child.stdin.take().expect("child stdin");
-            child_stdin
-                .write_all(stdin.as_bytes())
-                .expect("write stdin");
+            // A shim that stops before it reads its input closes the pipe.
+            if let Err(e) = child_stdin.write_all(stdin.as_bytes()) {
+                assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe, "write stdin: {e}");
+            }
         }
         let out = child.wait_with_output().expect("wait shim");
         (
@@ -1008,6 +1081,10 @@ mod tests {
             String::from_utf8_lossy(&out.stdout).into_owned(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
         )
+    }
+
+    fn path_arg(path: &std::path::Path) -> &str {
+        path.to_str().expect("test paths are UTF-8")
     }
 
     #[test]
@@ -1245,11 +1322,28 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
     // ignored; `serde_json`'s default `BTreeMap` and jq's insertion-order
     // construction differ in byte form but produce identical `Value`).
 
-    /// Run an input program, binding `$hook_id` the way the shim's input
-    /// translation does — every input program references it, and jq
-    /// rejects a program naming an unbound variable.
+    /// Run an input program for an entry without a `--mcp` option.
     fn run_input_jq(program: &str, stdin: &str, hook_id: &str) -> Value {
-        let out = run_jq(&["-c", "--arg", "hook_id", hook_id, program], stdin);
+        run_input_jq_with_mcp(program, stdin, hook_id, "null")
+    }
+
+    /// Run an input program, binding `$hook_id` and `$mcp` the way the shim's
+    /// input translation does — jq rejects a program naming an unbound
+    /// variable.
+    fn run_input_jq_with_mcp(program: &str, stdin: &str, hook_id: &str, mcp: &str) -> Value {
+        let out = run_jq(
+            &[
+                "-c",
+                "--arg",
+                "hook_id",
+                hook_id,
+                "--argjson",
+                "mcp",
+                mcp,
+                program,
+            ],
+            stdin,
+        );
         assert!(
             out.status.success(),
             "jq failed: stderr={}, program={program}",
@@ -1356,7 +1450,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             for hook_id in ["parity-hook", ""] {
                 // Rust reference impl.
                 let rust_canonical =
-                    CanonicalInput::from_provider_stdin(provider, raw, event, hook_id)
+                    CanonicalInput::from_provider_stdin(provider, raw, event, hook_id, None)
                         .unwrap_or_else(|e| {
                             panic!(
                                 "Rust failed for {provider:?}/{event:?}/{hook_id:?}, raw={raw}: {e}"
@@ -1529,7 +1623,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
                     .extend(ids.as_object().expect("ids are an object").clone());
                 let raw = payload.to_string();
                 let rust_canonical =
-                    CanonicalInput::from_provider_stdin(provider, &raw, event, "parity-hook")
+                    CanonicalInput::from_provider_stdin(provider, &raw, event, "parity-hook", None)
                         .unwrap_or_else(|e| panic!("Rust failed for {event:?} with {ids}: {e}"));
                 let rust_value: Value =
                     serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
@@ -1845,7 +1939,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             "user.sh",
             r#"#!/usr/bin/env sh
 cat > /dev/null
-printf '%s' '{"schema_version":"1.3.0","permission_decision":"deny"}'
+printf '%s' '{"schema_version":"1.4.0","permission_decision":"deny"}'
 "#,
         );
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
@@ -2071,7 +2165,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"test"}'
                 for hook_id in ["parity-hook", ""] {
                     let raw = fixture_for(fixture_provider, event);
                     let rust_canonical =
-                        CanonicalInput::from_provider_stdin_auto(raw, event, hook_id)
+                        CanonicalInput::from_provider_stdin_auto(raw, event, hook_id, None)
                             .unwrap_or_else(|e| {
                                 panic!(
                                     "Rust auto-detect failed for {fixture_provider:?}/{event:?}/{hook_id:?}: {e}"
@@ -2607,5 +2701,451 @@ printf '%s' '{"permission_decision":"allow"}'
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;
         let (code, _stdout, stderr) = exec_shim_with_stdin(&shim, &user, provider_stdin);
         assert_eq!(code, 0, "stderr={stderr}");
+    }
+
+    const TOOL_EVENTS: [HookEvent; 3] = [
+        HookEvent::PreToolUse,
+        HookEvent::PostToolUse,
+        HookEvent::PostToolUseFailure,
+    ];
+
+    /// `provider`'s fixture for `event` as a call to `tool_name`.
+    fn call_to(provider: ProviderName, event: HookEvent, tool_name: &str) -> String {
+        let mut input: Value =
+            serde_json::from_str(fixture_for(provider, event)).expect("parse fixture");
+        input["tool_name"] = tool_name.into();
+        input.to_string()
+    }
+
+    /// The selection of an entry for `tools` of the server `quip`, with one
+    /// Cursor candidate for each of `cursor_maps`.
+    fn quip_selection(tools: &McpTools, cursor_maps: &[Option<&McpToolNames>]) -> McpSelection {
+        let claude = McpCandidate::covering(
+            Some("quip".to_owned()),
+            "mcp__quip__".to_owned(),
+            None,
+            tools,
+        );
+        // Cursor's names leave out the server, so nothing covers a whole one.
+        let cursor = cursor_maps
+            .iter()
+            .filter(|_| *tools != McpTools::All)
+            .filter_map(|names| McpCandidate::covering(None, "MCP:".to_owned(), *names, tools));
+        McpSelection {
+            hosts: BTreeMap::from([
+                (ProviderName::Claude, claude.into_iter().collect()),
+                (ProviderName::Cursor, cursor.collect()),
+            ]),
+        }
+    }
+
+    fn listed(tools: &[&str]) -> McpTools {
+        McpTools::Named(tools.iter().map(|tool| (*tool).to_owned()).collect())
+    }
+
+    /// `sh`, and `dash` where it is installed.
+    fn shells() -> impl Iterator<Item = &'static str> {
+        ["sh", "dash"]
+            .into_iter()
+            .filter(|shell| *shell != "dash" || dash_available())
+    }
+
+    /// A script that saves its input and arguments beside itself, so a test can
+    /// tell whether it ran and what it saw.
+    fn write_recording_script(dir: &std::path::Path) -> std::path::PathBuf {
+        write_user_script(
+            dir,
+            "user.sh",
+            "#!/usr/bin/env sh\ncat > \"$(dirname \"$0\")/input.json\"\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/argv.txt\"\n",
+        )
+    }
+
+    /// The input `write_recording_script`'s script saved, or `None` when it did
+    /// not run. Clears it for the next run.
+    fn take_recorded_input(dir: &std::path::Path) -> Option<Value> {
+        let path = dir.join("input.json");
+        let text = std::fs::read_to_string(&path).ok()?;
+        std::fs::remove_file(&path).expect("clear recorded input");
+        Some(serde_json::from_str(&text).expect("parse recorded input"))
+    }
+
+    #[test]
+    fn parity_mcp_call_rust_vs_jq() {
+        if !jq_available() {
+            return;
+        }
+        let bundled = McpToolNames::from([
+            ("create".to_owned(), McpToolName::Real("save".to_owned())),
+            ("edit".to_owned(), McpToolName::Real("save".to_owned())),
+        ]);
+        let own = McpToolNames::from([
+            ("create".to_owned(), McpToolName::Real("save".to_owned())),
+            ("edit".to_owned(), McpToolName::Real("update".to_owned())),
+        ]);
+        let mut mapped_whole_server = quip_selection(&McpTools::All, &[]);
+        let on_claude = McpCandidate::covering(
+            Some("quip".to_owned()),
+            "mcp__quip__".to_owned(),
+            Some(&bundled),
+            &McpTools::All,
+        );
+        mapped_whole_server
+            .hosts
+            .insert(ProviderName::Claude, on_claude.into_iter().collect());
+        let selections = [
+            mapped_whole_server,
+            quip_selection(&listed(&["search", "create"]), &[None]),
+            quip_selection(&McpTools::All, &[None]),
+            quip_selection(&listed(&["edit", "create"]), &[Some(&bundled), Some(&own)]),
+        ];
+        let tool_names = [
+            "MCP:search",
+            "MCP:search_all",
+            "MCP:save",
+            "MCP:update",
+            "MCP:",
+            "mcp__quip__search",
+            "mcp__quip__search_all",
+            "mcp__quip__edit",
+            "mcp__quip__save",
+            "mcp__another__search",
+            "search",
+            "Bash",
+        ];
+        let mut covered = 0;
+        for (host, event) in all_pairs()
+            .into_iter()
+            .filter(|(_, event)| TOOL_EVENTS.contains(event))
+        {
+            let program =
+                input_jq_program(host, event).replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
+            for selection in &selections {
+                let option = selection.option_value().expect("option value");
+                for tool_name in tool_names {
+                    let raw = call_to(host, event, tool_name);
+                    let input: Value = serde_json::from_str(&raw).expect("parse input");
+                    let jq = run_input_jq_with_mcp(&program, &raw, "parity-hook", &option);
+                    let context = format!("{host:?}/{event:?}, tool={tool_name}, mcp={option}");
+                    let Some(call) = selection
+                        .call(host, &input)
+                        .expect("the input names a tool")
+                    else {
+                        assert_eq!(
+                            jq,
+                            serde_json::json!({ "mcp_skip": {
+                                "received": tool_name,
+                                "covered": selection.hosts[&host],
+                            }}),
+                            "skip parity for {context}"
+                        );
+                        continue;
+                    };
+                    covered += 1;
+                    assert_eq!(
+                        serde_json::json!({
+                            "mcp_server": jq["mcp_server"],
+                            "mcp_tools": jq["mcp_tools"],
+                        }),
+                        serde_json::to_value(&call).expect("serialize call"),
+                        "call parity for {context}"
+                    );
+                    let rust = CanonicalInput::from_provider_stdin(
+                        host,
+                        &raw,
+                        event,
+                        "parity-hook",
+                        Some(call),
+                    )
+                    .unwrap_or_else(|e| panic!("Rust failed for {context}: {e}"));
+                    assert_eq!(
+                        serde_json::to_value(&rust).expect("serialize Rust canonical"),
+                        jq,
+                        "canonical parity for {context}"
+                    );
+                }
+            }
+        }
+        assert!(covered > 0, "no case reached the covered branch");
+    }
+
+    #[test]
+    fn e2e_mcp_option_runs_the_script_on_a_covered_call() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let option = quip_selection(&listed(&["search"]), &[None])
+            .option_value()
+            .expect("option value");
+        for (host, tool_name, server) in [
+            (
+                ProviderName::Claude,
+                "mcp__quip__search",
+                Value::from("quip"),
+            ),
+            (ProviderName::Cursor, "MCP:search", Value::Null),
+        ] {
+            for event in TOOL_EVENTS {
+                let shim = write_shim(dir.path(), host, event);
+                for shell in shells() {
+                    let argv = [
+                        "--mcp",
+                        &option,
+                        path_arg(&user),
+                        "hook-id",
+                        "first arg",
+                        "--mcp",
+                    ];
+                    let (code, _stdout, stderr) =
+                        exec_shim_argv(shell, &shim, &argv, &call_to(host, event, tool_name), &[]);
+                    let context = format!("{shell}, {host:?}/{event:?}");
+                    assert_eq!(code, 0, "{context}: stderr={stderr}");
+                    let input = take_recorded_input(dir.path())
+                        .unwrap_or_else(|| panic!("the script did not run: {context}"));
+                    assert_eq!(input.get("mcp_server"), Some(&server), "{context}");
+                    assert_eq!(
+                        input["mcp_tools"],
+                        serde_json::json!(["search"]),
+                        "{context}"
+                    );
+                    assert_eq!(input["tool_name"], tool_name, "{context}");
+                    assert_eq!(input["hook_id"], "hook-id", "{context}");
+                    let argv =
+                        std::fs::read_to_string(dir.path().join("argv.txt")).expect("read argv");
+                    assert_eq!(argv, "first arg\n--mcp\n", "{context}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn e2e_mcp_option_skips_the_script_on_a_call_it_does_not_cover() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let option = quip_selection(&listed(&["search"]), &[None])
+            .option_value()
+            .expect("option value");
+        for (host, tool_name) in [
+            (ProviderName::Claude, "mcp__another__search"),
+            (ProviderName::Cursor, "MCP:search_all"),
+        ] {
+            for event in TOOL_EVENTS {
+                let shim = write_shim(dir.path(), host, event);
+                for shell in shells() {
+                    let argv = ["--mcp", &option, path_arg(&user), "hook-id"];
+                    let (code, stdout, stderr) =
+                        exec_shim_argv(shell, &shim, &argv, &call_to(host, event, tool_name), &[]);
+                    let context = format!("{shell}, {host:?}/{event:?}");
+                    assert_eq!(code, 0, "{context}: stderr={stderr}");
+                    assert_eq!(stdout, "{}\n", "{context}");
+                    assert_eq!(stderr, "", "{context}");
+                    assert_eq!(take_recorded_input(dir.path()), None, "{context}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn e2e_mcp_option_without_a_cursor_candidate_runs_only_on_claude() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        // A Claude Code plugin's shim, as Cursor would run it too.
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        let option = quip_selection(&McpTools::All, &[None])
+            .option_value()
+            .expect("option value");
+        let argv = ["--mcp", &option, path_arg(&user), "hook-id"];
+        let run = |host, tool_name| {
+            let input = call_to(host, HookEvent::PreToolUse, tool_name);
+            exec_shim_argv("sh", &shim, &argv, &input, &[])
+        };
+
+        let (code, _stdout, stderr) = run(ProviderName::Claude, "mcp__quip__search");
+        assert_eq!(code, 0, "stderr={stderr}");
+        let input = take_recorded_input(dir.path()).expect("the script ran on Claude Code");
+        assert_eq!(input["mcp_server"], "quip");
+
+        let (code, stdout, stderr) = run(ProviderName::Cursor, "MCP:search");
+        assert_eq!(code, 0, "stderr={stderr}");
+        assert_eq!(stdout, "{}\n");
+        assert_eq!(take_recorded_input(dir.path()), None);
+    }
+
+    #[test]
+    fn e2e_mcp_skip_is_logged_with_both_tool_names() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let shim = write_shim(dir.path(), ProviderName::Cursor, HookEvent::PreToolUse);
+        let selection = quip_selection(&listed(&["search"]), &[None]);
+        let option = selection.option_value().expect("option value");
+        let log_path = dir.path().join("hooks.log");
+        let (code, _stdout, stderr) = exec_shim_argv(
+            "sh",
+            &shim,
+            &["--mcp", &option, path_arg(&user), "hook-id"],
+            &call_to(
+                ProviderName::Cursor,
+                HookEvent::PreToolUse,
+                "MCP:search_all",
+            ),
+            &[("AGENTSPEC_HOOK_LOG", path_arg(&log_path))],
+        );
+        assert_eq!(code, 0, "stderr={stderr}");
+        let log = std::fs::read_to_string(&log_path).expect("read log");
+        assert!(
+            log.contains(
+                "[hook-id]: skipped: this hook's mcp table does not cover the called tool"
+            ),
+            "log={log}"
+        );
+        assert!(
+            log.contains(
+                r#"{"mcp_skip":{"received":"MCP:search_all","covered":[{"prefix":"MCP:","tools":{"search":["search"]}}]}}"#
+            ),
+            "log={log}"
+        );
+        assert!(!log.contains("user_exit"), "log={log}");
+    }
+
+    #[test]
+    fn e2e_mcp_option_is_unknown_to_a_shim_of_another_event() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        for provider in [ProviderName::Claude, ProviderName::Cursor] {
+            let shim = write_shim(dir.path(), provider, HookEvent::Stop);
+            let (code, _stdout, stderr) = exec_shim_argv(
+                "sh",
+                &shim,
+                &["--mcp", "{}", path_arg(&user), "hook-id"],
+                fixture_for(provider, HookEvent::Stop),
+                &[],
+            );
+            assert_eq!(code, 1, "{provider:?}");
+            assert!(
+                stderr.contains("hook script not found or not executable: --mcp"),
+                "{provider:?}: stderr={stderr}"
+            );
+            assert_eq!(take_recorded_input(dir.path()), None, "{provider:?}");
+        }
+    }
+
+    #[test]
+    fn e2e_mcp_option_that_is_not_json_exits_one_before_the_script_runs() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let shim = write_shim(dir.path(), ProviderName::Cursor, HookEvent::PreToolUse);
+        for (shell, option) in shells().flat_map(|shell| [(shell, "not json"), (shell, "")]) {
+            let (code, stdout, stderr) = exec_shim_argv(
+                shell,
+                &shim,
+                &["--mcp", option, path_arg(&user), "hook-id"],
+                &call_to(ProviderName::Cursor, HookEvent::PreToolUse, "MCP:search"),
+                &[],
+            );
+            assert_eq!(code, 1, "{shell}, {option:?}: stderr={stderr}");
+            assert_eq!(stdout, "", "{shell}, {option:?}");
+            assert!(
+                stderr.contains("input translation failed"),
+                "{shell}, {option:?}: stderr={stderr}"
+            );
+            assert_eq!(take_recorded_input(dir.path()), None, "{shell}, {option:?}");
+        }
+    }
+
+    #[test]
+    fn e2e_mcp_option_without_a_usable_tool_name_exits_one_before_the_script_runs() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let option = quip_selection(&listed(&["search"]), &[None])
+            .option_value()
+            .expect("option value");
+        for host in [ProviderName::Claude, ProviderName::Cursor] {
+            let shim = write_shim(dir.path(), host, HookEvent::PreToolUse);
+            for tool_name in [None, Some(Value::Null), Some(5.into()), Some("".into())] {
+                let mut input: Value =
+                    serde_json::from_str(fixture_for(host, HookEvent::PreToolUse))
+                        .expect("parse fixture");
+                let fields = input.as_object_mut().expect("fixture is an object");
+                fields.remove("tool_name");
+                if let Some(tool_name) = &tool_name {
+                    fields.insert("tool_name".to_owned(), tool_name.clone());
+                }
+                let argv = ["--mcp", &option, path_arg(&user), "hook-id"];
+                let (code, stdout, stderr) =
+                    exec_shim_argv("sh", &shim, &argv, &input.to_string(), &[]);
+                let context = format!("{host:?}, tool_name={tool_name:?}");
+                assert_eq!(code, 1, "{context}: stderr={stderr}");
+                assert_eq!(stdout, "", "{context}");
+                assert!(
+                    stderr.contains("the hook input names no tool"),
+                    "{context}: stderr={stderr}"
+                );
+                assert_eq!(take_recorded_input(dir.path()), None, "{context}");
+            }
+        }
+    }
+
+    #[test]
+    fn e2e_mcp_option_without_the_host_exits_one_before_the_script_runs() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_recording_script(dir.path());
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        let mut selection = quip_selection(&listed(&["search"]), &[None]);
+        selection.hosts.remove(&ProviderName::Cursor);
+        let option = selection.option_value().expect("option value");
+        let (code, stdout, stderr) = exec_shim_argv(
+            "sh",
+            &shim,
+            &["--mcp", &option, path_arg(&user), "hook-id"],
+            &call_to(ProviderName::Cursor, HookEvent::PreToolUse, "MCP:search"),
+            &[],
+        );
+        assert_eq!(code, 1, "stderr={stderr}");
+        assert_eq!(stdout, "");
+        assert!(
+            stderr.contains("input translation failed"),
+            "stderr={stderr}"
+        );
+        assert_eq!(take_recorded_input(dir.path()), None);
+    }
+
+    #[test]
+    fn e2e_mcp_option_alone_reports_the_missing_script() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        // An unguarded second `shift` would abort `dash` before this message.
+        for shell in shells() {
+            let (code, _stdout, stderr) = exec_shim_argv(shell, &shim, &["--mcp"], "{}", &[]);
+            assert_eq!(code, 1, "{shell}: stderr={stderr}");
+            assert!(
+                stderr.contains("hook script path missing"),
+                "{shell}: stderr={stderr}"
+            );
+        }
     }
 }

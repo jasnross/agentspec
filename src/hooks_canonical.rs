@@ -25,6 +25,7 @@
 //! bump the major version and user hook scripts may need updates.
 
 pub mod answer_route;
+pub mod mcp_selection;
 pub mod shim_template;
 
 use std::path::PathBuf;
@@ -35,6 +36,7 @@ use serde_json::{Value, json};
 use serde_with::skip_serializing_none;
 
 use self::answer_route::{AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader};
+use self::mcp_selection::McpCall;
 use crate::spec::HookEvent;
 
 // The shim embeds these three texts as jq strings inside a single-quoted shell
@@ -57,7 +59,7 @@ pub(crate) const BRACED_CONTEXT_HEADING: &str = "Context from a hook:";
 pub(crate) const CURSOR_FOLLOW_UP_LIMIT: u32 = 5;
 
 /// Version of the canonical hook payload schema emitted by this build.
-pub const SCHEMA_VERSION: &str = "1.3.0";
+pub const SCHEMA_VERSION: &str = "1.4.0";
 
 fn default_schema_version() -> String {
     SCHEMA_VERSION.to_string()
@@ -216,6 +218,13 @@ pub struct CanonicalInput {
 /// Variants carry only event-specific fields; the universal envelope is on
 /// the outer [`CanonicalInput`] struct. The serde tag (`event`) is the
 /// canonical wire-form discriminator.
+///
+/// On the three tool events, `mcp` is `None` when the script did not run
+/// through a hook's `mcp` table, and neither of its fields then appears in the
+/// JSON. Payloads from shims compiled before schema 1.4.0 have neither. A
+/// payload without a valid `mcp_tools`, or with an `mcp_server` of the wrong
+/// type, reads as `None` too, without an error. One that lacks only
+/// `mcp_server` reads as a call whose server is not known.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum CanonicalInputBody {
@@ -223,6 +232,8 @@ pub enum CanonicalInputBody {
         tool_name: String,
         tool_use_id: String,
         tool_input: Value,
+        #[serde(flatten)]
+        mcp: Option<McpCall>,
     },
     PostToolUse {
         tool_name: String,
@@ -231,12 +242,16 @@ pub enum CanonicalInputBody {
         /// Provider-shaped in v1: Claude emits an object-or-string, Cursor
         /// emits a JSON-encoded string. v2 may normalize to always-object.
         tool_response: Value,
+        #[serde(flatten)]
+        mcp: Option<McpCall>,
     },
     PostToolUseFailure {
         tool_name: String,
         tool_use_id: String,
         tool_input: Value,
         tool_response: Value,
+        #[serde(flatten)]
+        mcp: Option<McpCall>,
     },
     SessionStart {},
     SessionEnd {},
@@ -346,14 +361,23 @@ impl CanonicalInput {
     /// result. Not invoked at hook-fire time — the user's machine runs the
     /// generated shim, not this code.
     ///
-    /// `hook_id` is the id the shim receives as its argv\[2\]; an empty
-    /// string yields a `hook_id` of `None`, as the shim does when argv\[2\]
+    /// `hook_id` is the id the shim receives after the script path; an empty
+    /// string yields a `hook_id` of `None`, as the shim does when that argument
     /// is missing.
+    ///
+    /// `mcp` is the call that [`McpSelection::call`] gives for the entry's
+    /// `--mcp` option, or `None` for an entry without that option. Where
+    /// `McpSelection::call` itself gives `None` or fails, the shim runs no
+    /// script, so there is no canonical input to ask for. An event that is not a tool
+    /// event ignores `mcp`.
+    ///
+    /// [`McpSelection::call`]: mcp_selection::McpSelection::call
     pub fn from_provider_stdin(
         provider: ProviderName,
         raw: &str,
         event: HookEvent,
         hook_id: &str,
+        mcp: Option<McpCall>,
     ) -> Result<Self> {
         let value: Value =
             serde_json::from_str(raw).context("parsing provider hook stdin as JSON")?;
@@ -363,8 +387,8 @@ impl CanonicalInput {
             .filter(|id| !id.is_empty())
             .map(str::to_string);
         match provider {
-            ProviderName::Claude => from_claude(value, event, hook_id),
-            ProviderName::Cursor => from_cursor(value, event, hook_id),
+            ProviderName::Claude => from_claude(value, event, hook_id, mcp),
+            ProviderName::Cursor => from_cursor(value, event, hook_id, mcp),
         }
     }
 
@@ -373,11 +397,16 @@ impl CanonicalInput {
     /// Detects the host provider from `raw` via [`Self::detect_provider`],
     /// then translates accordingly. This is the Rust equivalent of the
     /// shim's full pipeline (detect host → select dialect → translate).
-    /// `hook_id` follows [`Self::from_provider_stdin`]'s contract: an empty
-    /// string yields a `hook_id` of `None`.
-    pub fn from_provider_stdin_auto(raw: &str, event: HookEvent, hook_id: &str) -> Result<Self> {
+    /// `hook_id` and `mcp` follow [`Self::from_provider_stdin`]'s contract: an
+    /// empty string yields a `hook_id` of `None`.
+    pub fn from_provider_stdin_auto(
+        raw: &str,
+        event: HookEvent,
+        hook_id: &str,
+        mcp: Option<McpCall>,
+    ) -> Result<Self> {
         let provider = Self::detect_provider(raw)?;
-        Self::from_provider_stdin(provider, raw, event, hook_id)
+        Self::from_provider_stdin(provider, raw, event, hook_id, mcp)
     }
 }
 
@@ -409,7 +438,12 @@ impl CanonicalOutput {
     }
 }
 
-fn from_claude(value: Value, event: HookEvent, hook_id: Option<String>) -> Result<CanonicalInput> {
+fn from_claude(
+    value: Value,
+    event: HookEvent,
+    hook_id: Option<String>,
+    mcp: Option<McpCall>,
+) -> Result<CanonicalInput> {
     let session_id = require_str(&value, "session_id", "Claude")?.to_string();
     let agent_id = value
         .get("agent_id")
@@ -420,7 +454,7 @@ fn from_claude(value: Value, event: HookEvent, hook_id: Option<String>) -> Resul
         .get("transcript_path")
         .and_then(Value::as_str)
         .map(PathBuf::from);
-    let event_specific = claude_event_body(&value, event)?;
+    let event_specific = claude_event_body(&value, event, mcp)?;
     Ok(CanonicalInput {
         schema_version: SCHEMA_VERSION.to_string(),
         provider: ProviderName::Claude,
@@ -434,7 +468,12 @@ fn from_claude(value: Value, event: HookEvent, hook_id: Option<String>) -> Resul
     })
 }
 
-fn from_cursor(value: Value, event: HookEvent, hook_id: Option<String>) -> Result<CanonicalInput> {
+fn from_cursor(
+    value: Value,
+    event: HookEvent,
+    hook_id: Option<String>,
+    mcp: Option<McpCall>,
+) -> Result<CanonicalInput> {
     let (session_id, agent_id) = cursor_ids(&value, event)?;
     let cwd: PathBuf = value
         .get("workspace_roots")
@@ -447,7 +486,7 @@ fn from_cursor(value: Value, event: HookEvent, hook_id: Option<String>) -> Resul
         .get("transcript_path")
         .and_then(Value::as_str)
         .map(PathBuf::from);
-    let event_specific = cursor_event_body(&value, event)?;
+    let event_specific = cursor_event_body(&value, event, mcp)?;
     Ok(CanonicalInput {
         schema_version: SCHEMA_VERSION.to_string(),
         provider: ProviderName::Cursor,
@@ -499,24 +538,31 @@ fn cursor_ids(value: &Value, event: HookEvent) -> Result<(String, Option<String>
     Ok((session.to_string(), agent.map(str::to_string)))
 }
 
-fn claude_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBody> {
+fn claude_event_body(
+    value: &Value,
+    event: HookEvent,
+    mcp: Option<McpCall>,
+) -> Result<CanonicalInputBody> {
     Ok(match event {
         HookEvent::PreToolUse => CanonicalInputBody::PreToolUse {
             tool_name: require_str(value, "tool_name", "Claude PreToolUse")?.to_string(),
             tool_use_id: optional_string(value, "tool_use_id"),
             tool_input: value.get("tool_input").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::PostToolUse => CanonicalInputBody::PostToolUse {
             tool_name: require_str(value, "tool_name", "Claude PostToolUse")?.to_string(),
             tool_use_id: optional_string(value, "tool_use_id"),
             tool_input: value.get("tool_input").cloned().unwrap_or(Value::Null),
             tool_response: value.get("tool_response").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::PostToolUseFailure => CanonicalInputBody::PostToolUseFailure {
             tool_name: require_str(value, "tool_name", "Claude PostToolUseFailure")?.to_string(),
             tool_use_id: optional_string(value, "tool_use_id"),
             tool_input: value.get("tool_input").cloned().unwrap_or(Value::Null),
             tool_response: value.get("tool_response").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::UserPromptSubmit => CanonicalInputBody::UserPromptSubmit {
             prompt: optional_string(value, "prompt"),
@@ -534,12 +580,17 @@ fn claude_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBo
     })
 }
 
-fn cursor_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBody> {
+fn cursor_event_body(
+    value: &Value,
+    event: HookEvent,
+    mcp: Option<McpCall>,
+) -> Result<CanonicalInputBody> {
     Ok(match event {
         HookEvent::PreToolUse => CanonicalInputBody::PreToolUse {
             tool_name: require_str(value, "tool_name", "Cursor preToolUse")?.to_string(),
             tool_use_id: optional_string(value, "tool_use_id"),
             tool_input: value.get("tool_input").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::PostToolUse => CanonicalInputBody::PostToolUse {
             tool_name: require_str(value, "tool_name", "Cursor postToolUse")?.to_string(),
@@ -549,12 +600,14 @@ fn cursor_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBo
             // canonical `tool_response` is provider-shaped in v1 (the raw
             // value also lives in `provider_raw`). v2 may normalize.
             tool_response: value.get("tool_output").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::PostToolUseFailure => CanonicalInputBody::PostToolUseFailure {
             tool_name: require_str(value, "tool_name", "Cursor postToolUseFailure")?.to_string(),
             tool_use_id: optional_string(value, "tool_use_id"),
             tool_input: value.get("tool_input").cloned().unwrap_or(Value::Null),
             tool_response: value.get("tool_output").cloned().unwrap_or(Value::Null),
+            mcp,
         },
         HookEvent::UserPromptSubmit => CanonicalInputBody::UserPromptSubmit {
             prompt: optional_string(value, "prompt"),
@@ -957,6 +1010,7 @@ mod tests {
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate Claude PreToolUse");
         assert_eq!(input.schema_version, SCHEMA_VERSION);
@@ -972,6 +1026,7 @@ mod tests {
             tool_name,
             tool_use_id,
             tool_input,
+            mcp,
         } = &input.event_specific
         else {
             panic!("expected PreToolUse, got {:?}", input.event_specific);
@@ -980,6 +1035,7 @@ mod tests {
         assert_eq!(tool_use_id, "toolu_01");
         assert_eq!(tool_input["command"], "ls");
         assert_eq!(tool_input["description"], "list");
+        assert_eq!(*mcp, None);
         assert_eq!(input.event(), HookEvent::PreToolUse);
     }
 
@@ -990,6 +1046,7 @@ mod tests {
             cursor_pre_tool_use_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate Cursor preToolUse");
         assert_eq!(input.provider, ProviderName::Cursor);
@@ -1016,6 +1073,7 @@ mod tests {
             cursor_pre_tool_use_subagent_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate Cursor subagent preToolUse");
         // Subagent: parent_agent_id → canonical session_id; conversation_id → agent_id.
@@ -1043,6 +1101,7 @@ mod tests {
             &cursor_payload(ids),
             event,
             "",
+            None,
         )
         .unwrap_or_else(|e| panic!("translate Cursor {event:?} with {ids}: {e}"));
         (input.session_id, input.agent_id)
@@ -1166,6 +1225,7 @@ mod tests {
             claude_pre_tool_use_subagent_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate Claude subagent PreToolUse");
         assert_eq!(input.session_id, "sess-abc");
@@ -1180,6 +1240,7 @@ mod tests {
             raw,
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate");
         let expected: Value = serde_json::from_str(raw).expect("parse raw");
@@ -1296,6 +1357,7 @@ mod tests {
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate");
         let serialized = serde_json::to_value(&input).expect("serialize");
@@ -1305,7 +1367,7 @@ mod tests {
     #[test]
     fn canonical_output_skip_serializing_none() {
         // With every Option None, the wire form should be just
-        // `{"schema_version": "1.3.0"}` exactly — proving
+        // `{"schema_version": "1.4.0"}` exactly — proving
         // `serde_with::skip_serializing_none` is honored on every
         // Option field.
         let out = CanonicalOutput {
@@ -1317,7 +1379,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = serde_json::to_string(&out).expect("serialize");
-        assert_eq!(json_str, r#"{"schema_version":"1.3.0"}"#);
+        assert_eq!(json_str, r#"{"schema_version":"1.4.0"}"#);
     }
 
     #[test]
@@ -1331,6 +1393,7 @@ mod tests {
                 raw,
                 HookEvent::PreToolUse,
                 "audit-bash",
+                None,
             )
             .unwrap_or_else(|e| panic!("translate {provider:?}: {e}"));
             assert_eq!(
@@ -1350,7 +1413,7 @@ mod tests {
             (ProviderName::Cursor, cursor_pre_tool_use_raw()),
         ] {
             let input =
-                CanonicalInput::from_provider_stdin(provider, raw, HookEvent::PreToolUse, "")
+                CanonicalInput::from_provider_stdin(provider, raw, HookEvent::PreToolUse, "", None)
                     .unwrap_or_else(|e| panic!("translate {provider:?}: {e}"));
             assert_eq!(input.hook_id, None, "{provider:?}");
             let serialized = serde_json::to_value(&input).expect("serialize");
@@ -1369,6 +1432,7 @@ mod tests {
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
             "audit-bash",
+            None,
         )
         .expect("translate");
         let mut value = serde_json::to_value(&input).expect("serialize");
@@ -1385,7 +1449,7 @@ mod tests {
     /// The canonical `stop_hook_active` that `raw` translates to, read from
     /// the wire form a hook script sees.
     fn stop_hook_active(provider: ProviderName, event: HookEvent, raw: &str) -> Value {
-        let input = CanonicalInput::from_provider_stdin(provider, raw, event, "")
+        let input = CanonicalInput::from_provider_stdin(provider, raw, event, "", None)
             .unwrap_or_else(|e| panic!("translate {provider:?}/{event:?}: {e}"));
         serde_json::to_value(&input).expect("serialize")["stop_hook_active"].clone()
     }
@@ -1462,6 +1526,97 @@ mod tests {
         }
     }
 
+    /// The `mcp` value of a tool event's body.
+    fn mcp_of(body: &CanonicalInputBody) -> Option<&McpCall> {
+        match body {
+            CanonicalInputBody::PreToolUse { mcp, .. }
+            | CanonicalInputBody::PostToolUse { mcp, .. }
+            | CanonicalInputBody::PostToolUseFailure { mcp, .. } => mcp.as_ref(),
+            CanonicalInputBody::SessionStart {}
+            | CanonicalInputBody::SessionEnd {}
+            | CanonicalInputBody::Stop { .. }
+            | CanonicalInputBody::PreCompact {}
+            | CanonicalInputBody::SubagentStart {}
+            | CanonicalInputBody::SubagentStop { .. }
+            | CanonicalInputBody::UserPromptSubmit { .. } => {
+                panic!("not a tool event: {body:?}")
+            }
+        }
+    }
+
+    #[test]
+    fn mcp_fields_appear_only_for_a_call_through_an_mcp_table() {
+        let call = |server: Option<&str>| McpCall {
+            mcp_server: server.map(str::to_string),
+            mcp_tools: vec!["search".to_string()],
+        };
+        for provider in [ProviderName::Claude, ProviderName::Cursor] {
+            for event in [
+                HookEvent::PreToolUse,
+                HookEvent::PostToolUse,
+                HookEvent::PostToolUseFailure,
+            ] {
+                for (mcp, server_field, tools_field) in [
+                    (None, None, None),
+                    (Some(call(None)), Some(Value::Null), Some(json!(["search"]))),
+                    (
+                        Some(call(Some("quip"))),
+                        Some(json!("quip")),
+                        Some(json!(["search"])),
+                    ),
+                ] {
+                    let input = CanonicalInput::from_provider_stdin(
+                        provider,
+                        provider_fixture(provider, event),
+                        event,
+                        "",
+                        mcp.clone(),
+                    )
+                    .unwrap_or_else(|e| panic!("translate {provider:?}/{event:?}: {e}"));
+                    let wire = serde_json::to_value(&input).expect("serialize");
+                    let context = format!("{provider:?}/{event:?} for {mcp:?}");
+                    assert_eq!(wire.get("mcp_server"), server_field.as_ref(), "{context}");
+                    assert_eq!(wire.get("mcp_tools"), tools_field.as_ref(), "{context}");
+                    let parsed: CanonicalInput = serde_json::from_value(wire)
+                        .unwrap_or_else(|e| panic!("deserialize {context}: {e}"));
+                    assert_eq!(mcp_of(&parsed.event_specific), mcp.as_ref(), "{context}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn partial_mcp_fields_deserialize_without_an_error() {
+        let input = CanonicalInput::from_provider_stdin(
+            ProviderName::Claude,
+            claude_pre_tool_use_raw(),
+            HookEvent::PreToolUse,
+            "",
+            None,
+        )
+        .expect("translate");
+        let wire = serde_json::to_value(&input).expect("serialize");
+        let unknown_server = McpCall {
+            mcp_server: None,
+            mcp_tools: vec!["search".to_string()],
+        };
+        for (fields, expected) in [
+            (json!({ "mcp_server": "quip" }), None),
+            (json!({ "mcp_server": "quip", "mcp_tools": "search" }), None),
+            (json!({ "mcp_server": 5, "mcp_tools": ["search"] }), None),
+            (json!({ "mcp_tools": ["search"] }), Some(&unknown_server)),
+        ] {
+            let mut payload = wire.clone();
+            payload
+                .as_object_mut()
+                .expect("canonical input is an object")
+                .extend(fields.as_object().expect("fields are an object").clone());
+            let parsed: CanonicalInput = serde_json::from_value(payload)
+                .unwrap_or_else(|e| panic!("deserialize with {fields}: {e}"));
+            assert_eq!(mcp_of(&parsed.event_specific), expected, "{fields}");
+        }
+    }
+
     #[test]
     fn canonical_output_default_schema_version_on_deserialize() {
         // A user script that omits `schema_version` should still
@@ -1483,6 +1638,7 @@ mod tests {
             claude_pre_tool_use_raw(),
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate");
         let serialized = serde_json::to_string(&input).expect("serialize");
@@ -1515,12 +1671,22 @@ mod tests {
             // event in this loop.
             let claude_raw = r#"{"session_id":"s","cwd":"/p"}"#;
             let cursor_raw = r#"{"conversation_id":"c","workspace_roots":["/p"]}"#;
-            let claude =
-                CanonicalInput::from_provider_stdin(ProviderName::Claude, claude_raw, event, "")
-                    .unwrap_or_else(|e| panic!("Claude {event:?} failed: {e}"));
-            let cursor =
-                CanonicalInput::from_provider_stdin(ProviderName::Cursor, cursor_raw, event, "")
-                    .unwrap_or_else(|e| panic!("Cursor {event:?} failed: {e}"));
+            let claude = CanonicalInput::from_provider_stdin(
+                ProviderName::Claude,
+                claude_raw,
+                event,
+                "",
+                None,
+            )
+            .unwrap_or_else(|e| panic!("Claude {event:?} failed: {e}"));
+            let cursor = CanonicalInput::from_provider_stdin(
+                ProviderName::Cursor,
+                cursor_raw,
+                event,
+                "",
+                None,
+            )
+            .unwrap_or_else(|e| panic!("Cursor {event:?} failed: {e}"));
             assert_eq!(claude.event(), event);
             assert_eq!(cursor.event(), event);
         }
@@ -1639,6 +1805,7 @@ mod tests {
             raw,
             HookEvent::PreToolUse,
             "",
+            None,
         )
         .expect("translate Cursor");
         let expected: Value = serde_json::from_str(raw).expect("parse raw");
@@ -2173,7 +2340,8 @@ mod tests {
                     panic!("fixture for {provider:?}/{event:?} is not valid JSON: {e}")
                 });
                 assert!(parsed.is_object(), "fixture must be a JSON object");
-                let canonical = CanonicalInput::from_provider_stdin(provider, fixture, event, "");
+                let canonical =
+                    CanonicalInput::from_provider_stdin(provider, fixture, event, "", None);
                 assert!(
                     canonical.is_ok(),
                     "fixture for {provider:?}/{event:?} should parse as canonical input: {canonical:?}",

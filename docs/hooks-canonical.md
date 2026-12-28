@@ -46,7 +46,17 @@ args = ["--strict"]
 
 The shim consumes its own positionals (the script path and the hook id) before invoking the script, so the script's positional numbering is independent of how the shim itself was invoked: an entry's `args` always start at the script's `$1`, in the order they're written in `hooks.toml`. A script that reads no positionals is unaffected by `args`, which add no field to the canonical payload. The hook id is consumed as a positional but delivered to the script as the canonical `hook_id` field, not as an argument. A script can detect whether it received arguments directly as `$#`.
 
+An entry for a server of a hook's `mcp` table puts `--mcp` and a selection before the script path. The selection is JSON that names the tool calls the entry covers. The shim consumes both, so the script's own arguments still start at `$1`. When the provider's input names no tool, the shim can't check the call, so it prints an error and exits 1 without running the script.
+
 agentspec quotes every value unconditionally before composing the provider's command string; `hooks.toml` resolves no templating inside `args`, so values are literal text, never shell syntax. Argument values are copied verbatim into the user's `settings.json` or `hooks.json` by `sync`, so they are not a place for secrets.
+
+### The hook log
+
+Set `AGENTSPEC_HOOK_LOG` to a file's path, in the environment the provider runs in, to see what each hook run did. Every hook run that reads its input appends to that file: the provider's input, the canonical input, the script's output and exit code, and any answer the provider got. A run that fails partway logs what it reached and prints its error to stderr. When `jq` is missing, or the script is missing or not executable, it logs nothing.
+
+When an entry for an `mcp` server does not cover the called tool, the shim skips the script. The log then holds a `skipped` line, followed by the tool name the shim received and the tools the entry covers.
+
+The file records each hook's full input, so it can hold private text, such as prompts and file contents.
 
 ## Canonical input fields
 
@@ -56,10 +66,10 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 
 | Field | Type | Optional | Source: Claude | Source: Cursor |
 | --- | --- | --- | --- | --- |
-| `schema_version` | `string` | no | literal `"1.3.0"` | literal `"1.3.0"` |
+| `schema_version` | `string` | no | literal `"1.4.0"` | literal `"1.4.0"` |
 | `provider` | `"claude"`/`"cursor"` | no | literal `"claude"` | literal `"cursor"` |
 | `event` | snake_case enum | no | derived from event | derived from event |
-| `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (shim argv[2]) | the invoking `hooks.toml` entry's id (shim argv[2]) |
+| `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (the shim's argument after the script path) | the invoking `hooks.toml` entry's id (the shim's argument after the script path) |
 | `session_id` | `string` | no | `session_id` | `parent_conversation_id` on `subagent_start` and `subagent_stop`; `parent_agent_id` on any other event inside a subagent; `conversation_id` otherwise |
 | `agent_id` | `string` \| `null` | yes | `agent_id` (if present) | `subagent_id` on `subagent_start`; `child_conversation_id` on `subagent_stop`, or `subagent_id` when that is missing; `conversation_id` on any other event with `parent_agent_id`; `null` otherwise |
 | `cwd` | `string` (path) | no | `cwd` | `workspace_roots[0]` |
@@ -76,9 +86,9 @@ The event discriminator `event` is set to one of the snake_case names below. Eve
 
 | Event | Event-specific canonical fields |
 | --- | --- |
-| `pre_tool_use` | `tool_name: string`, `tool_use_id: string`, `tool_input: object` |
-| `post_tool_use` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response` |
-| `post_tool_use_failure` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response` |
+| `pre_tool_use` | `tool_name: string`, `tool_use_id: string`, `tool_input: object`, optional `mcp_server` and `mcp_tools` |
+| `post_tool_use` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response`, optional `mcp_server` and `mcp_tools` |
+| `post_tool_use_failure` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response`, optional `mcp_server` and `mcp_tools` |
 | `session_start` | (envelope only) |
 | `session_end` | (envelope only) |
 | `stop` | `stop_hook_active: boolean` |
@@ -86,6 +96,8 @@ The event discriminator `event` is set to one of the snake_case names below. Eve
 | `subagent_start` | (envelope only) |
 | `subagent_stop` | `stop_hook_active: boolean` |
 | `user_prompt_submit` | `prompt: string` |
+
+**MCP tool calls.** The three tool events also carry two optional fields, `mcp_server: string | null` and `mcp_tools: string[]`. `mcp_server` is the server's name in `agentspec.toml`, or null when the provider did not say which server the call is for, as on Cursor. `mcp_tools` lists every name the called tool could be, as the hook or a `tool-names` map in `agentspec.toml` writes it, so it can hold more than one. A tool that neither names keeps its own name. Both are absent unless the script ran through a hook's `mcp` table, and in payloads from shims compiled before schema 1.4.0.
 
 `tool_use_id` is always a string but may be the empty string when the provider omits the field (rare in practice — both providers normally populate it on tool events).
 
@@ -458,7 +470,7 @@ v1 supports macOS and Linux only. Windows support is a follow-up (requires a Pow
 
 ## Schema versioning policy
 
-The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.3.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`. 1.3.0 corrected `session_id` and `agent_id` for Cursor subagents. Before it, both named the parent at a subagent's start and stop, while a tool call inside a subagent had the subagent's ID as `session_id` and no `agent_id`.
+The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.4.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`. 1.3.0 corrected `session_id` and `agent_id` for Cursor subagents. Before it, both named the parent at a subagent's start and stop, while a tool call inside a subagent had the subagent's ID as `session_id` and no `agent_id`. 1.4.0 added `mcp_server` and `mcp_tools` to the three tool events.
 
 agentspec is pre-1.0, so this schema can still change, whatever its own version number says. We try to keep existing scripts working, but a release can break them when a change needs it. We may also drop support for an older schema version rather than keep the code that supports it.
 

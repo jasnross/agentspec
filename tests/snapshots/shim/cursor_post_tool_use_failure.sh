@@ -1,7 +1,15 @@
 #!/usr/bin/env sh
 # agentspec-generated shim: cursor post_tool_use_failure
-# schema_version: 1.3.0
+# schema_version: 1.4.0
 # DO NOT EDIT — regenerate via `agentspec compile`.
+
+# The calls this hook's `mcp` table covers, or null for an entry without one.
+MCP=null
+if [ "$1" = "--mcp" ]; then
+    MCP="${2:-}"
+    shift
+    [ "$#" -gt 0 ] && shift
+fi
 
 HOOK_ID="${2:-}"
 LOG_TAG="agentspec [$HOOK_ID]"
@@ -43,8 +51,23 @@ _alog "$RAW"
 
 if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
     _detected=cursor
-    INPUT_JQ='{
-  schema_version: "1.3.0",
+    INPUT_JQ='def mcp_call($host):
+  (.tool_name | if type == "string" and . != "" then . else error("the hook input names no tool") end) as $name
+  | [ $mcp.hosts[$host][]
+      | . as $candidate
+      | select($name | startswith($candidate.prefix))
+      | $name[($candidate.prefix | length):] as $tool
+      | ($candidate.tools[$tool] // (if $candidate.all then [$tool] else empty end))
+      | {server: $candidate.server, names: .} ] as $covering
+  | if ($covering | length) == 0 then
+      {mcp_skip: {received: $name, covered: $mcp.hosts[$host]}}
+    else
+      {mcp_server: $covering[0].server, mcp_tools: ([$covering[].names[]] | unique)}
+    end;
+(if $mcp == null then {} else mcp_call("cursor") end) as $call
+| if $call | has("mcp_skip") then $call else
+{
+  schema_version: "1.4.0",
   provider: "cursor",
   event: "post_tool_use_failure",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -57,7 +80,8 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
   tool_input: .tool_input,
   tool_response: .tool_output,
   provider_raw: .
-}'
+}
++ $call end'
     OUTPUT_JQ='input as $hook | [inputs] | (if length > 1 then error("the script printed more than one JSON value") else .[] end) | (if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | (. as $output | [
     (.permission_decision | select(. != null and . != "allow" and . != "deny" and . != "ask") | "permission_decision must be \"allow\", \"deny\", or \"ask\""),
     ("schema_version", "decision_reason", "user_facing_message", "additional_context" | select($output[.] | type | . != "null" and . != "string") | . + " must be a string"),
@@ -70,8 +94,23 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
 | if $message != "" then {additional_context: $message} else {} end'
 else
     _detected=claude
-    INPUT_JQ='{
-  schema_version: "1.3.0",
+    INPUT_JQ='def mcp_call($host):
+  (.tool_name | if type == "string" and . != "" then . else error("the hook input names no tool") end) as $name
+  | [ $mcp.hosts[$host][]
+      | . as $candidate
+      | select($name | startswith($candidate.prefix))
+      | $name[($candidate.prefix | length):] as $tool
+      | ($candidate.tools[$tool] // (if $candidate.all then [$tool] else empty end))
+      | {server: $candidate.server, names: .} ] as $covering
+  | if ($covering | length) == 0 then
+      {mcp_skip: {received: $name, covered: $mcp.hosts[$host]}}
+    else
+      {mcp_server: $covering[0].server, mcp_tools: ([$covering[].names[]] | unique)}
+    end;
+(if $mcp == null then {} else mcp_call("claude") end) as $call
+| if $call | has("mcp_skip") then $call else
+{
+  schema_version: "1.4.0",
   provider: "claude",
   event: "post_tool_use_failure",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -84,7 +123,8 @@ else
   tool_input: .tool_input,
   tool_response: .tool_response,
   provider_raw: .
-}'
+}
++ $call end'
     OUTPUT_JQ='input as $hook | [inputs] | (if length > 1 then error("the script printed more than one JSON value") else .[] end) | (if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | (. as $output | [
     (.permission_decision | select(. != null and . != "allow" and . != "deny" and . != "ask") | "permission_decision must be \"allow\", \"deny\", or \"ask\""),
     ("schema_version", "decision_reason", "user_facing_message", "additional_context" | select($output[.] | type | . != "null" and . != "string") | . + " must be a string"),
@@ -106,7 +146,7 @@ fi
 # to a log file.
 _alog "event=post_tool_use_failure provider=$_detected argc=$#"
 
-CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
+CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" --argjson mcp "$MCP" "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
 # jq exits 0 and prints nothing when stdin holds no value at all.
 if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
@@ -114,6 +154,15 @@ if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
     printf '%s: input translation failed (jq exited %s); provider stdin is not valid JSON or did not match the expected shape\n' "$LOG_TAG" "$JQ_INPUT_EXIT" >&2
     exit 1
 fi
+case "$CANONICAL" in
+    '{"mcp_skip":'*)
+        _alog "skipped: this hook's mcp table does not cover the called tool"
+        _alog "$CANONICAL"
+        # Cursor's failClosed counts a hook that prints nothing as failed.
+        printf '{}\n'
+        exit 0
+        ;;
+esac
 _alog "canonical_input"
 _alog "$CANONICAL"
 

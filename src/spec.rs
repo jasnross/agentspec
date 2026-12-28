@@ -271,10 +271,7 @@ impl HookFrontmatter {
     /// the order written and without empty ones. None when the hook has no
     /// matcher or no tool event.
     pub fn matcher_tokens(&self) -> Vec<&str> {
-        let has_tool_event = self
-            .events
-            .iter()
-            .any(|e| e.allows_matcher() && !e.is_subagent_event());
+        let has_tool_event = self.events.iter().any(|e| e.is_tool_event());
         let mut tokens = Vec::new();
         if !has_tool_event {
             return tokens;
@@ -380,6 +377,14 @@ impl HookEvent {
     /// what `fail_closed` does there has not been measured.
     pub fn can_fail_closed(self) -> bool {
         matches!(self, Self::PreToolUse | Self::UserPromptSubmit)
+    }
+
+    /// Whether this event fires on a tool call.
+    pub fn is_tool_event(self) -> bool {
+        matches!(
+            self,
+            Self::PreToolUse | Self::PostToolUse | Self::PostToolUseFailure
+        )
     }
 
     /// Whether this event targets subagent lifecycle (`SubagentStart` / `SubagentStop`).
