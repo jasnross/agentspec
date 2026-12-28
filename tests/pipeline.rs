@@ -6027,6 +6027,64 @@ script = "scripts/keep-working.sh"
 }
 
 #[test]
+fn test_hook_test_cursor_subagent_hooks_receive_the_subagent_id() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+
+    let hooks_dir = dir.join("spec/hooks");
+    let scripts_dir = hooks_dir.join("scripts");
+    std::fs::create_dir_all(&scripts_dir).expect("create hooks dir");
+    std::fs::write(
+        hooks_dir.join("hooks.toml"),
+        r#"
+[hooks.start-reader]
+events = ["subagent_start"]
+script = "scripts/start-reader.sh"
+
+[hooks.stop-reader]
+events = ["subagent_stop"]
+script = "scripts/stop-reader.sh"
+"#,
+    )
+    .expect("write hooks.toml");
+    std::fs::write(
+        scripts_dir.join("start-reader.sh"),
+        "#!/bin/sh\njq -e '.agent_id == \"call-1\"' > /dev/null || exit 7\n",
+    )
+    .expect("write start-reader.sh");
+    std::fs::write(
+        scripts_dir.join("stop-reader.sh"),
+        "#!/bin/sh\njq -e '.agent_id == \"child\"' > /dev/null || exit 7\n",
+    )
+    .expect("write stop-reader.sh");
+    set_script_permissions(&scripts_dir);
+
+    for (hook, event) in [
+        ("start-reader", "subagent_start"),
+        ("stop-reader", "subagent_stop"),
+    ] {
+        let output = std::process::Command::new(agentspec())
+            .args([
+                "hook",
+                "test",
+                hook,
+                "--event",
+                event,
+                "--provider",
+                "cursor",
+            ])
+            .current_dir(&dir)
+            .output()
+            .expect("failed to run agentspec hook test");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "{hook} should have read the subagent's ID from canonical stdin:\n{stderr}"
+        );
+    }
+}
+
+#[test]
 fn test_hook_test_nonexistent_hook_errors() {
     let tmp = TempDir::new().expect("failed to create tmp dir");
     let dir = setup(&tmp);

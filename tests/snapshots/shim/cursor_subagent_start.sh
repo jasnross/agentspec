@@ -49,7 +49,7 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
   event: "subagent_start",
   hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  agent_id: .subagent_id,
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   provider_raw: .

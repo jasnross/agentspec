@@ -500,9 +500,8 @@ const CLAUDE_USER_PROMPT_SUBMIT_IN: &str = r#"{
   provider_raw: .
 }"#;
 
-// Cursor input translation — `session_id` reconstructs from
-// `parent_conversation_id` when present (subagent firings), with the child
-// id surfaced as `agent_id`. `cwd` comes from `workspace_roots[0]`. See
+// Cursor input translation — `session_id` and `agent_id` follow `cursor_ids`
+// in `src/hooks_canonical.rs`, and `cwd` comes from `workspace_roots[0]`. See
 // `from_cursor` in `src/hooks_canonical.rs` for the Rust ref impl that this
 // must match semantically (key ordering may differ) on shared fixtures.
 
@@ -511,8 +510,8 @@ const CURSOR_PRE_TOOL_USE_IN: &str = r#"{
   provider: "cursor",
   event: "pre_tool_use",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   tool_name: .tool_name,
@@ -526,8 +525,8 @@ const CURSOR_POST_TOOL_USE_IN: &str = r#"{
   provider: "cursor",
   event: "post_tool_use",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   tool_name: .tool_name,
@@ -542,8 +541,8 @@ const CURSOR_POST_TOOL_USE_FAILURE_IN: &str = r#"{
   provider: "cursor",
   event: "post_tool_use_failure",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   tool_name: .tool_name,
@@ -558,8 +557,8 @@ const CURSOR_ENVELOPE_IN_SESSION_START: &str = r#"{
   provider: "cursor",
   event: "session_start",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   provider_raw: .
@@ -570,8 +569,8 @@ const CURSOR_ENVELOPE_IN_SESSION_END: &str = r#"{
   provider: "cursor",
   event: "session_end",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   provider_raw: .
@@ -582,8 +581,8 @@ const CURSOR_ENVELOPE_IN_STOP: &str = r#"{
   provider: "cursor",
   event: "stop",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   stop_hook_active: ((.loop_count | type) == "number" and .loop_count > 0),
@@ -595,8 +594,8 @@ const CURSOR_ENVELOPE_IN_PRE_COMPACT: &str = r#"{
   provider: "cursor",
   event: "pre_compact",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   provider_raw: .
@@ -608,7 +607,7 @@ const CURSOR_ENVELOPE_IN_SUBAGENT_START: &str = r#"{
   event: "subagent_start",
   hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  agent_id: .subagent_id,
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   provider_raw: .
@@ -620,7 +619,7 @@ const CURSOR_ENVELOPE_IN_SUBAGENT_STOP: &str = r#"{
   event: "subagent_stop",
   hook_id: (if $hook_id == "" then null else $hook_id end),
   session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  agent_id: (.child_conversation_id // .subagent_id),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   stop_hook_active: ((.loop_count | type) == "number" and .loop_count > 0),
@@ -632,8 +631,8 @@ const CURSOR_USER_PROMPT_SUBMIT_IN: &str = r#"{
   provider: "cursor",
   event: "user_prompt_submit",
   hook_id: (if $hook_id == "" then null else $hook_id end),
-  session_id: (.parent_conversation_id // .conversation_id),
-  agent_id: (if .parent_conversation_id then .conversation_id else null end),
+  session_id: (.parent_agent_id // .conversation_id),
+  agent_id: (if .parent_agent_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
   prompt: (.prompt // ""),
@@ -1479,6 +1478,66 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
                 assert_eq!(parse(&rust), parse(jq), "output parity for {context}");
             } else {
                 assert_eq!(rust, jq, "output parity for {context}");
+            }
+        }
+    }
+
+    #[test]
+    fn parity_cursor_ids_rust_vs_jq() {
+        if !jq_available() {
+            return;
+        }
+        // A Grok model's launch ID holds a line break.
+        let launch = "call-1\nfc_2_0";
+        let id_fields = [
+            serde_json::json!({}),
+            serde_json::json!({ "parent_agent_id": "starter" }),
+            serde_json::json!({ "subagent_id": launch }),
+            serde_json::json!({ "subagent_id": launch, "child_conversation_id": "child" }),
+            serde_json::json!({ "parent_conversation_id": "starter" }),
+            serde_json::json!({
+                "parent_agent_id": null,
+                "subagent_id": null,
+                "child_conversation_id": null,
+            }),
+            serde_json::json!({
+                "parent_agent_id": "",
+                "subagent_id": "",
+                "child_conversation_id": "",
+            }),
+        ];
+        for (provider, event) in all_pairs() {
+            if provider != ProviderName::Cursor {
+                continue;
+            }
+            let program =
+                input_jq_program(provider, event).replace("__SCHEMA_VERSION__", SCHEMA_VERSION);
+            for ids in &id_fields {
+                let mut payload = serde_json::json!({
+                    "cursor_version": "3.36.4",
+                    "conversation_id": "conv",
+                    "workspace_roots": ["/p"],
+                    "tool_name": "Shell",
+                    "tool_use_id": "t1",
+                    "tool_input": { "command": "ls" },
+                    "tool_output": "{}",
+                    "prompt": "hello",
+                });
+                payload
+                    .as_object_mut()
+                    .expect("payload is an object")
+                    .extend(ids.as_object().expect("ids are an object").clone());
+                let raw = payload.to_string();
+                let rust_canonical =
+                    CanonicalInput::from_provider_stdin(provider, &raw, event, "parity-hook")
+                        .unwrap_or_else(|e| panic!("Rust failed for {event:?} with {ids}: {e}"));
+                let rust_value: Value =
+                    serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
+                let jq_value = run_input_jq(&program, &raw, "parity-hook");
+                assert_eq!(
+                    rust_value, jq_value,
+                    "parity mismatch for {event:?} with {ids}:\n  rust={rust_value}\n  jq={jq_value}",
+                );
             }
         }
     }

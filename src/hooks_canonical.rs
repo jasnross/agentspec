@@ -17,9 +17,11 @@
 //! ## Schema-versioning posture
 //!
 //! Every canonical payload carries a wire-form `schema_version` field set
-//! to [`SCHEMA_VERSION`]. The schema is forward-compatible by construction:
-//! a new field is optional on input, as an `Option<T>` or as a value with a
-//! default. Breaking changes — field removals, type changes, or renames —
+//! to [`SCHEMA_VERSION`]. agentspec is pre-1.0: it tries to keep existing
+//! hook scripts working, and breaks them when a change needs it. The minor
+//! version rises when a field is added or when the value an existing field
+//! holds is corrected. A new field is optional on input, as an `Option<T>`
+//! or as a value with a default. Field removals, type changes, and renames
 //! bump the major version and user hook scripts may need updates.
 
 pub mod answer_route;
@@ -191,7 +193,16 @@ pub struct CanonicalInput {
     /// when the shim was invoked without a hook id, and absent from payloads
     /// produced by shims compiled before schema 1.1.0.
     pub hook_id: Option<String>,
+    /// The conversation the hook belongs to. For a subagent, that is the
+    /// conversation that started it on Cursor, and the main session at any
+    /// depth on Claude Code. On Cursor, payloads from shims compiled before
+    /// schema 1.2.0 name the subagent itself on a tool call inside it.
     pub session_id: String,
+    /// The subagent the hook runs for, or `None` in the main conversation.
+    /// On Cursor, the ID at `subagent_start` differs from the one on the same
+    /// subagent's later events, and payloads from shims compiled before schema
+    /// 1.2.0 name the conversation that started the subagent at its start and
+    /// stop, and name none on a tool call inside it.
     pub agent_id: Option<String>,
     pub cwd: PathBuf,
     pub transcript_path: Option<PathBuf>,
@@ -424,23 +435,7 @@ fn from_claude(value: Value, event: HookEvent, hook_id: Option<String>) -> Resul
 }
 
 fn from_cursor(value: Value, event: HookEvent, hook_id: Option<String>) -> Result<CanonicalInput> {
-    // Cursor renews `conversation_id` per subagent and carries the parent
-    // link as `parent_conversation_id`. Canonical `session_id` must stay
-    // stable across the agent hierarchy, so when a subagent payload arrives
-    // we reconstruct it from `parent_conversation_id` and surface the
-    // child id as `agent_id`. Top-level (non-subagent) firings have only
-    // `conversation_id`, which becomes the `session_id` directly.
-    let parent = value.get("parent_conversation_id").and_then(Value::as_str);
-    let conv = value.get("conversation_id").and_then(Value::as_str);
-    let session_id = parent
-        .or(conv)
-        .ok_or_else(|| anyhow!("Cursor payload missing conversation_id"))?
-        .to_string();
-    let agent_id = if parent.is_some() {
-        conv.map(str::to_string)
-    } else {
-        None
-    };
+    let (session_id, agent_id) = cursor_ids(&value, event)?;
     let cwd: PathBuf = value
         .get("workspace_roots")
         .and_then(Value::as_array)
@@ -464,6 +459,44 @@ fn from_cursor(value: Value, event: HookEvent, hook_id: Option<String>) -> Resul
         event_specific,
         provider_raw: value,
     })
+}
+
+/// The canonical `session_id` and `agent_id` of a Cursor payload.
+///
+/// `agent_id` is `None` when the payload names no subagent, including a start
+/// or stop that carries only the ID of the conversation that started one.
+fn cursor_ids(value: &Value, event: HookEvent) -> Result<(String, Option<String>)> {
+    let id = |key: &str| value.get(key).and_then(Value::as_str);
+    let conversation = id("conversation_id");
+    let (session, agent) = match event {
+        // Cursor has not sent the subagent's conversation ID yet, so the ID of
+        // the tool call that launched it is the only one there is.
+        HookEvent::SubagentStart => (
+            id("parent_conversation_id").or(conversation),
+            id("subagent_id"),
+        ),
+        HookEvent::SubagentStop => (
+            id("parent_conversation_id").or(conversation),
+            id("child_conversation_id").or_else(|| id("subagent_id")),
+        ),
+        // On these events, `parent_agent_id` marks a subagent, and the event's
+        // conversation is then the subagent's own. A start and a stop carry it
+        // too, but their conversation is the starter's, so they can't share
+        // this arm.
+        HookEvent::PreToolUse
+        | HookEvent::PostToolUse
+        | HookEvent::PostToolUseFailure
+        | HookEvent::SessionStart
+        | HookEvent::SessionEnd
+        | HookEvent::Stop
+        | HookEvent::PreCompact
+        | HookEvent::UserPromptSubmit => {
+            let starter = id("parent_agent_id");
+            (starter.or(conversation), starter.and(conversation))
+        }
+    };
+    let session = session.ok_or_else(|| anyhow!("Cursor payload missing conversation_id"))?;
+    Ok((session.to_string(), agent.map(str::to_string)))
 }
 
 fn claude_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBody> {
@@ -576,8 +609,14 @@ pub fn provider_fixture(provider: ProviderName, event: HookEvent) -> &'static st
         (ProviderName::Cursor, HookEvent::UserPromptSubmit) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"prompt":"hello"}"#
         }
-        (ProviderName::Cursor, HookEvent::Stop | HookEvent::SubagentStop) => {
+        (ProviderName::Cursor, HookEvent::Stop) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"status":"completed","loop_count":0}"#
+        }
+        (ProviderName::Cursor, HookEvent::SubagentStart) => {
+            r#"{"cursor_version":"3.2","conversation_id":"conv","parent_conversation_id":"conv","subagent_id":"call-1","tool_call_id":"call-1","workspace_roots":["/p"]}"#
+        }
+        (ProviderName::Cursor, HookEvent::SubagentStop) => {
+            r#"{"cursor_version":"3.2","conversation_id":"conv","parent_conversation_id":"conv","subagent_id":"call-1","child_conversation_id":"child","workspace_roots":["/p"],"status":"completed","loop_count":0}"#
         }
         (ProviderName::Cursor, _) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"]}"#
@@ -890,7 +929,8 @@ mod tests {
         r#"{
             "cursor_version": "3.2.21",
             "conversation_id": "child-id",
-            "parent_conversation_id": "root-id",
+            "parent_agent_id": "root-id",
+            "agent_id": "child-id",
             "workspace_roots": ["/home/u/proj"],
             "hook_event_name": "preToolUse",
             "tool_name": "shell",
@@ -978,9 +1018,145 @@ mod tests {
             "",
         )
         .expect("translate Cursor subagent preToolUse");
-        // Subagent: parent → canonical session_id; conversation_id → agent_id.
+        // Subagent: parent_agent_id → canonical session_id; conversation_id → agent_id.
         assert_eq!(input.session_id, "root-id");
         assert_eq!(input.agent_id.as_deref(), Some("child-id"));
+    }
+
+    /// A Cursor payload holding `ids` beside the fields every tool event needs.
+    fn cursor_payload(ids: &Value) -> String {
+        let mut payload = json!({
+            "cursor_version": "3.36.4",
+            "workspace_roots": ["/home/u/proj"],
+            "tool_name": "Shell",
+            "tool_use_id": "tu-1",
+            "tool_input": { "command": "ls" },
+        });
+        let fields = payload.as_object_mut().expect("payload is an object");
+        fields.extend(ids.as_object().expect("ids are an object").clone());
+        payload.to_string()
+    }
+
+    fn cursor_canonical_ids(event: HookEvent, ids: &Value) -> (String, Option<String>) {
+        let input = CanonicalInput::from_provider_stdin(
+            ProviderName::Cursor,
+            &cursor_payload(ids),
+            event,
+            "",
+        )
+        .unwrap_or_else(|e| panic!("translate Cursor {event:?} with {ids}: {e}"));
+        (input.session_id, input.agent_id)
+    }
+
+    fn some_ids(session: &str, agent: &str) -> (String, Option<String>) {
+        (session.to_string(), Some(agent.to_string()))
+    }
+
+    #[test]
+    fn cursor_subagent_start_names_the_launch_id() {
+        // A Grok model's launch ID holds a line break.
+        let launch = "call-7c1d-2\nfc_9a4e_0";
+        let ids = json!({
+            "conversation_id": "main-id",
+            "parent_conversation_id": "main-id",
+            "parent_agent_id": "main-id",
+            "subagent_id": launch,
+            "tool_call_id": launch,
+        });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::SubagentStart, &ids),
+            some_ids("main-id", launch)
+        );
+    }
+
+    #[test]
+    fn cursor_subagent_start_without_launch_id_has_no_agent_id() {
+        let ids = json!({
+            "conversation_id": "main-id",
+            "parent_conversation_id": "main-id",
+            "parent_agent_id": "main-id",
+        });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::SubagentStart, &ids),
+            ("main-id".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn cursor_subagent_stop_names_the_child_conversation() {
+        let mut ids = json!({
+            "conversation_id": "main-id",
+            "parent_conversation_id": "main-id",
+            "parent_agent_id": "main-id",
+            "subagent_id": "call-1",
+            "child_conversation_id": "child-id",
+        });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::SubagentStop, &ids),
+            some_ids("main-id", "child-id")
+        );
+        ids.as_object_mut()
+            .expect("ids are an object")
+            .remove("child_conversation_id");
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::SubagentStop, &ids),
+            some_ids("main-id", "call-1")
+        );
+    }
+
+    #[test]
+    fn cursor_inner_subagent_tool_call_names_the_outer_subagent() {
+        let ids = json!({
+            "conversation_id": "inner-id",
+            "agent_id": "inner-id",
+            "parent_agent_id": "outer-id",
+        });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::PreToolUse, &ids),
+            some_ids("outer-id", "inner-id")
+        );
+    }
+
+    #[test]
+    fn cursor_session_end_in_a_subagent_names_the_subagent() {
+        // A `sessionEnd` captured inside a subagent on Cursor 3.36.4 carried
+        // `parent_agent_id` and no `agent_id`.
+        let ids = json!({ "conversation_id": "child-id", "parent_agent_id": "main-id" });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::SessionEnd, &ids),
+            some_ids("main-id", "child-id")
+        );
+    }
+
+    #[test]
+    fn cursor_tool_call_ignores_parent_conversation_id() {
+        let ids = json!({ "conversation_id": "conv-id", "parent_conversation_id": "other-id" });
+        assert_eq!(
+            cursor_canonical_ids(HookEvent::PreToolUse, &ids),
+            ("conv-id".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn cursor_event_without_subagent_fields_has_no_agent_id() {
+        for event in [
+            HookEvent::PreToolUse,
+            HookEvent::PostToolUse,
+            HookEvent::PostToolUseFailure,
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::Stop,
+            HookEvent::PreCompact,
+            HookEvent::SubagentStart,
+            HookEvent::SubagentStop,
+            HookEvent::UserPromptSubmit,
+        ] {
+            assert_eq!(
+                cursor_canonical_ids(event, &json!({ "conversation_id": "main-id" })),
+                ("main-id".to_string(), None),
+                "{event:?}"
+            );
+        }
     }
 
     #[test]

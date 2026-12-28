@@ -60,13 +60,13 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 | `provider` | `"claude"`/`"cursor"` | no | literal `"claude"` | literal `"cursor"` |
 | `event` | snake_case enum | no | derived from event | derived from event |
 | `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (shim argv[2]) | the invoking `hooks.toml` entry's id (shim argv[2]) |
-| `session_id` | `string` | no | `session_id` | `parent_conversation_id` if present, else `conversation_id` |
-| `agent_id` | `string` \| `null` | yes | `agent_id` (if present) | `conversation_id` (when subagent — i.e. when `parent_conversation_id` is set) |
+| `session_id` | `string` | no | `session_id` | `parent_conversation_id` on `subagent_start` and `subagent_stop`; `parent_agent_id` on any other event inside a subagent; `conversation_id` otherwise |
+| `agent_id` | `string` \| `null` | yes | `agent_id` (if present) | `subagent_id` on `subagent_start`; `child_conversation_id` on `subagent_stop`, or `subagent_id` when that is missing; `conversation_id` on any other event with `parent_agent_id`; `null` otherwise |
 | `cwd` | `string` (path) | no | `cwd` | `workspace_roots[0]` |
 | `transcript_path` | `string` \| `null` | yes | `transcript_path` | `transcript_path` (may be absent on first prompt of a new conversation) |
 | `provider_raw` | object | no | full provider stdin verbatim | full provider stdin verbatim |
 
-**Subagent identity model.** Claude shares `session_id` across the agent hierarchy and adds an `agent_id` overlay for subagent firings. Cursor renews `conversation_id` per subagent and carries the parent link as `parent_conversation_id`. The canonical model reconstructs a stable `session_id` from the parent link (when present) and surfaces the subagent's own id as `agent_id` — so the same canonical fields work under both providers' subagent semantics.
+**Subagent identity model.** `agent_id` names the subagent a hook runs for, and is `null` in the main conversation. `session_id` names the conversation the hook belongs to. For a subagent, that is the conversation that started it on Cursor, and the main session on Claude Code, however deeply the subagent is nested. Claude Code sends both. Cursor gives each subagent a conversation of its own, so the shim works both out from the fields in the table. [Subagent IDs on Cursor](#subagent-ids-on-cursor) lists where the result differs from Claude Code's.
 
 **Hook identity.** `hook_id` names the `hooks.toml` entry whose command invoked the shim, so one script registered under several entries can tell them apart. It is the same under both providers, because agentspec writes it into the hook command rather than reading it from the provider payload. It is `null` when the shim is invoked without a hook id; every command agentspec compiles supplies one. Payloads produced by shims compiled before schema 1.1.0 omit the field entirely, so a script reading it should treat `null` and absent alike, for example `jq -r '.hook_id // empty'`.
 
@@ -365,6 +365,23 @@ if [ "$SOURCE" = "resume" ]; then
 fi
 ```
 
+### Subagent IDs on Cursor
+
+Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends on a subagent's start, stop, and tool calls, and how often those hooks ran, was measured on Cursor 3.36.4 on 2026-12-28 by [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/). The shim reads every other event inside a subagent the way it reads a tool call, which that probe did not cover. What Claude Code sends was measured on Claude Code 2.1.356 on the same day, in one session with subagents nested three deep.
+
+- **At `subagent_start`, `agent_id` differs from the `agent_id` on the same subagent's tool calls and `subagent_stop`.** Cursor has not sent the subagent's conversation ID yet, so the start carries its launch ID, which is the ID of the tool call that launched it. On Claude Code, one `agent_id` covers all of these events.
+- **A script pairs a start with its stop by the launch ID.** The command below works on both providers. `gsub` is there because the launch ID can hold a line break.
+
+  ```sh
+  LAUNCH=$(printf '%s' "$INPUT" | jq -r '(.provider_raw.subagent_id // .agent_id) | gsub("\n"; "-")')
+  ```
+
+- **A script can't match a start to that subagent's tool calls until the stop.** Nothing in a tool call's payload reliably names the launch ID. The stop carries both IDs.
+- **When a subagent starts another subagent, the inner one's `session_id` is the outer one's ID, not the main conversation's.** Claude Code gave the main session's ID at all three depths.
+- **`subagent_start` hooks can run twice for one subagent, with the same IDs both times.** This happened when an editor window had the project open, and not when only the Agents Window did. A script that counts starts should skip an `agent_id` it has already seen.
+- **`subagent_stop` hooks did not run when only the Agents Window had the project open.** A script there can't rely on a stop for every start.
+- **A Cursor version that doesn't send `parent_agent_id` makes a subagent's tool calls look like a main conversation's.** `agent_id` is then `null`, and `session_id` is the subagent's own ID.
+
 ### Hooks that fail closed
 
 `fail_closed = true` on a `[hooks.<id>]` entry renders as `"onFailure": "block"` on Claude Code v2.1.295 or later. Older versions ignore the key, so a failing hook is expected to let the action through there.
@@ -419,21 +436,25 @@ v1 supports macOS and Linux only. Windows support is a follow-up (requires a Pow
 
 ## Schema versioning policy
 
-The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.2.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`.
+The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.2.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`, and corrected `session_id` and `agent_id` for Cursor subagents. Before it, both named the parent at a subagent's start and stop, while a tool call inside a subagent had the subagent's ID as `session_id` and no `agent_id`.
 
-- **Minor bumps** add new optional fields. Existing scripts continue to work unchanged.
-- **Major bumps** remove or rename fields. Scripts that read removed fields will see them as absent (canonical input) or as parse errors (canonical output, which has `deny_unknown_fields`); they must be updated for the new major version.
-- **Deprecations** are announced one minor version before removal, with the deprecated field still emitted alongside its replacement during the deprecation window.
+agentspec is pre-1.0, so this schema can still change, whatever its own version number says. We try to keep existing scripts working, but a release can break them when a change needs it. We may also drop support for an older schema version rather than keep the code that supports it.
+
+- **Minor bumps** add a field, or correct the value an existing field holds. A script that relied on the old value may need a change.
+- **Major bumps** remove or rename fields. Scripts that read removed fields will see them as absent (canonical input) or as parse errors (canonical output, which has `deny_unknown_fields`).
+- **Deprecations** are announced before a field is removed when we can, but a field can also be removed without one.
 
 Scripts that want to gate on schema version can read it directly:
 
 ```sh
 VERSION=$(printf '%s' "$INPUT" | jq -r '.schema_version')
 case "$VERSION" in
-    1.*) ... ;;  # v1.x compatible
+    1.*) ... ;;  # no field removed or renamed since 1.0
     *)   echo "unsupported schema version: $VERSION" >&2; exit 1 ;;
 esac
 ```
+
+A script that depends on the exact value of a field should also check the minor version, because a minor bump can correct that value.
 
 ## Migration from provider-specific scripts
 
