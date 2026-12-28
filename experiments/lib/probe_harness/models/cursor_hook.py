@@ -9,7 +9,7 @@ from typing import Annotated, Any
 
 from pydantic import MISSING, Discriminator, Field
 
-from probe_harness.models.raw import ProviderModel, RawJson, tag
+from probe_harness.models.raw import ExpectedAbsent, ProviderModel, RawJson, tag
 
 
 class CursorHookPayload(ProviderModel):
@@ -131,6 +131,31 @@ class CursorSubagentPayload(ProviderModel):
     def runs(self, command: str) -> bool:
         """Whether this is a shell command about to run, holding <command>."""
         return _runs(self, command)
+
+
+class CursorMcpPayload(ProviderModel):
+    """A payload of the three tool events."""
+
+    hook_event_name: str
+    conversation_id: str
+    cursor_version: str
+    tool_name: str
+    tool_input: RawJson
+    # The app's code can set it for an MCP call, but no call `cursor-hook-mcp-calls` captured on
+    # Cursor 3.36.4 carries it.
+    mcp_server_name: str | MISSING = MISSING
+    mcp_server_plugin: Annotated[
+        str | MISSING,
+        ExpectedAbsent("the app's code has the field, and nothing found in it fills the field in"),
+    ] = MISSING
+
+
+class CursorMcpEnvelope(ProviderModel):
+    """What `cursor-hook-mcp-calls`' hook writes per invocation: the case its `hooks.json`
+    entry names, around the payload."""
+
+    case: str
+    payload: CursorMcpPayload
 
 
 def cursor_version(versions: Iterable[str]) -> str | None:

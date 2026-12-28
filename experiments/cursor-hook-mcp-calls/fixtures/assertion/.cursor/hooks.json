@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}} any"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:alpha$",
+        "command": "{{CAPTURE_SCRIPT}} exact"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:",
+        "command": "{{CAPTURE_SCRIPT}} server"
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}} any"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:alpha$",
+        "command": "{{CAPTURE_SCRIPT}} exact"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:",
+        "command": "{{CAPTURE_SCRIPT}} server"
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}} any"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:alpha$",
+        "command": "{{CAPTURE_SCRIPT}} exact"
+      },
+      {
+        "type": "command",
+        "matcher": "^MCP:",
+        "command": "{{CAPTURE_SCRIPT}} server"
+      }
+    ]
+  }
+}

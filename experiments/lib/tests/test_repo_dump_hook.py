@@ -1,9 +1,10 @@
 """The Cursor packages' capture hooks, `fixtures/capture/dump-hook.sh`.
 
 Each hook is templated into a workspace the way the runner templates it, then driven with
-hand-written payloads. `cursor-hook-tool-names` has its own hook, which wraps each payload in
-the case its first argument names and takes a lock before it appends. `cursor-subagent-identity`
-has its own hook too, which takes the same lock and appends the payload as it is.
+hand-written payloads. `cursor-hook-tool-names` and `cursor-hook-mcp-calls` have hooks of their
+own, which wrap each payload in the case their first argument names and take a lock before they
+append. The second also blocks one call. `cursor-subagent-identity` has its own hook too, which
+takes the same lock and appends the payload as it is.
 """
 
 import json
@@ -19,8 +20,16 @@ from probe_harness.workspace import template_file
 
 from tests.conftest import EXPERIMENTS_DIR
 
-CASE_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-hook-tool-names"
 LOCKING_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-subagent-identity"
+MCP_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-hook-mcp-calls"
+
+DENY = {"permission": "deny", "user_message": "The probe blocked this call."}
+
+
+@pytest.fixture(params=["cursor-hook-tool-names", "cursor-hook-mcp-calls"])
+def case_hook_package(request: pytest.FixtureRequest) -> Path:
+    """Each package whose hook wraps its payload in a case."""
+    return EXPERIMENTS_DIR / str(request.param)
 
 
 def install_hook(package: Path, ws: Path, *, jq: str, payloads: Path) -> Path:
@@ -163,10 +172,12 @@ def test_the_capture_hook_echoes_when_its_payloads_path_is_unwritable(
     assert load_stream(result.stdout) == [{}]
 
 
-def test_the_case_hook_wraps_the_payload_in_its_case(tmp_path: Path) -> None:
+def test_the_case_hook_wraps_the_payload_in_its_case(
+    tmp_path: Path, case_hook_package: Path
+) -> None:
     ws = tmp_path / "casews"
     payloads = ws / "capture" / "payloads.jsonl"
-    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    hook = install_hook(case_hook_package, ws, jq=system_jq(), payloads=payloads)
 
     result = run_hook(hook, '{"tool_name":"Read"}', "read")
     assert result.returncode == 0
@@ -179,10 +190,12 @@ def test_the_case_hook_wraps_the_payload_in_its_case(tmp_path: Path) -> None:
     assert [p.name for p in payloads.parent.iterdir() if p.is_dir()] == []
 
 
-def test_the_case_hook_writes_a_non_object_payload_as_unparsed(tmp_path: Path) -> None:
+def test_the_case_hook_writes_a_non_object_payload_as_unparsed(
+    tmp_path: Path, case_hook_package: Path
+) -> None:
     ws = tmp_path / "casews-unparsed"
     payloads = ws / "capture" / "payloads.jsonl"
-    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    hook = install_hook(case_hook_package, ws, jq=system_jq(), payloads=payloads)
 
     for payload in ("not json at all", "[1]"):
         result = run_hook(hook, payload, "any")
@@ -194,12 +207,14 @@ def test_the_case_hook_writes_a_non_object_payload_as_unparsed(tmp_path: Path) -
     ]
 
 
-def test_concurrent_case_hooks_never_interleave_their_lines(tmp_path: Path) -> None:
+def test_concurrent_case_hooks_never_interleave_their_lines(
+    tmp_path: Path, case_hook_package: Path
+) -> None:
     # Every entry matching one tool call fires at once, and one broken line makes the judge
     # refuse the whole capture. The payloads are large so that an append takes several writes.
     ws = tmp_path / "casews-concurrent"
     payloads = ws / "capture" / "payloads.jsonl"
-    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    hook = install_hook(case_hook_package, ws, jq=system_jq(), payloads=payloads)
     payload = json.dumps({"tool_input": "x" * 60_000})
     cases = [f"case-{n}" for n in range(24)]
 
@@ -211,10 +226,12 @@ def test_concurrent_case_hooks_never_interleave_their_lines(tmp_path: Path) -> N
     assert sorted(line["case"] for line in lines) == sorted(cases)
 
 
-def test_a_leftover_lock_delays_the_case_hook_but_never_blocks_it(tmp_path: Path) -> None:
+def test_a_leftover_lock_delays_the_case_hook_but_never_blocks_it(
+    tmp_path: Path, case_hook_package: Path
+) -> None:
     ws = tmp_path / "casews-locked"
     payloads = ws / "capture" / "payloads.jsonl"
-    hook = install_hook(CASE_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    hook = install_hook(case_hook_package, ws, jq=system_jq(), payloads=payloads)
     lock = payloads.with_name("payloads.jsonl.lock")
     lock.mkdir()
 
@@ -315,3 +332,42 @@ def test_a_leftover_lock_delays_the_locking_hook_without_losing_its_line(tmp_pat
     assert load_stream(payloads.read_text(encoding="utf-8")) == [{"a": 1}]
     # The lock belongs to another hook, so this one must not release it.
     assert lock.is_dir()
+
+
+def mcp_payload(event: str, note: str) -> dict[str, object]:
+    return {"hook_event_name": event, "tool_name": "MCP:alpha", "tool_input": {"note": note}}
+
+
+def test_the_mcp_hook_denies_only_the_call_its_fixtures_describe(tmp_path: Path) -> None:
+    ws = tmp_path / "mcpws"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(MCP_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    calls = [
+        ("any", mcp_payload("preToolUse", "probe-note-deny"), DENY),
+        ("exact", mcp_payload("preToolUse", "probe-note-deny"), {}),
+        ("server", mcp_payload("preToolUse", "probe-note-deny"), {}),
+        ("any", mcp_payload("postToolUseFailure", "probe-note-deny"), {}),
+        ("any", mcp_payload("preToolUse", "probe-note-one"), {}),
+        ("any", {"hook_event_name": "preToolUse", "tool_input": "probe-note-deny"}, {}),
+    ]
+
+    for case, payload, answer in calls:
+        result = run_hook(hook, json.dumps(payload), case)
+        assert result.returncode == 0
+        assert load_stream(result.stdout) == [answer], (case, payload)
+
+    # A denied call is captured like any other.
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [
+        {"case": case, "payload": payload} for case, payload, _ in calls
+    ]
+    assert not payloads.with_name("payloads.jsonl.lock").exists()
+
+
+def test_the_mcp_hook_still_answers_and_exits_0_when_jq_is_missing(tmp_path: Path) -> None:
+    ws = tmp_path / "mcpws-nojq"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(MCP_HOOK_PACKAGE, ws, jq="/nonexistent/jq", payloads=payloads)
+
+    result = run_hook(hook, json.dumps(mcp_payload("preToolUse", "probe-note-deny")), "any")
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]

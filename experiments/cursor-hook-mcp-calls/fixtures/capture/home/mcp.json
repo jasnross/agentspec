@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "probe-home": {
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{CAPTURE}}/probe-home.stamp",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more",
+        "--argument",
+        "note"
+      ]
+    }
+  }
+}

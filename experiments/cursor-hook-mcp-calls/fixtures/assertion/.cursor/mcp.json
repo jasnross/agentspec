@@ -1,0 +1,46 @@
+{
+  "mcpServers": {
+    "probe-one": {
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{CAPTURE}}/probe-one.stamp",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more",
+        "--argument",
+        "note"
+      ]
+    },
+    "probe-two": {
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{CAPTURE}}/probe-two.stamp",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more",
+        "--argument",
+        "note"
+      ]
+    },
+    "probe three": {
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{CAPTURE}}/probe-three.stamp",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more",
+        "--argument",
+        "note"
+      ]
+    }
+  }
+}

@@ -1,0 +1,2355 @@
+{
+  "origin": "capture",
+  "input": [
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 2994,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 2994,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 2994,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1306,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1306,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1306,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 1136,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 1136,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 1136,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_output": "",
+        "duration": 845,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_output": "",
+        "duration": 845,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 859,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 859,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 859,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 829,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 829,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 829,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 749,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 749,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 749,
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-agents-window-done"
+        },
+        "tool_use_id": "3b6796ea-c705-41d6-91b3-c210ee0ffe82",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "generation_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-agents-window-done"
+        },
+        "tool_output": "",
+        "duration": 5141,
+        "tool_use_id": "3b6796ea-c705-41d6-91b3-c210ee0ffe82",
+        "session_id": "f3306d8c-5391-4fca-9694-2b6a5d81093d",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 36378,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 36378,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-approve"
+        },
+        "tool_output": "",
+        "duration": 36378,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1370,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1370,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-one"
+        },
+        "tool_output": "",
+        "duration": 1370,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 2036,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 2036,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-two"
+        },
+        "tool_output": "",
+        "duration": 2036,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_output": "",
+        "duration": 862,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha_more",
+        "tool_input": {
+          "note": "probe-note-more"
+        },
+        "tool_output": "",
+        "duration": 862,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 701,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 701,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-space"
+        },
+        "tool_output": "",
+        "duration": 701,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 942,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 942,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-home"
+        },
+        "tool_output": "",
+        "duration": 942,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 2491,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 2491,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-plugin"
+        },
+        "tool_output": "",
+        "duration": 2491,
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "tool_use_id": "",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "server",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "exact",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "MCP:alpha",
+        "tool_input": {
+          "note": "probe-note-deny"
+        },
+        "error_message": "",
+        "failure_type": "",
+        "duration": 0,
+        "tool_use_id": "",
+        "is_interrupt": false,
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUseFailure",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-editor-window-done"
+        },
+        "tool_use_id": "6a9067d5-f4d2-4fcd-a525-833058ed90db",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    },
+    {
+      "case": "any",
+      "payload": {
+        "conversation_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "generation_id": "f3a9d0a8-6f8a-4380-9241-ce594082bc89",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-editor-window-done"
+        },
+        "tool_output": "",
+        "duration": 2383,
+        "tool_use_id": "6a9067d5-f4d2-4fcd-a525-833058ed90db",
+        "session_id": "74f2ddb9-55b1-45e3-ad29-3fd61208a159",
+        "hook_event_name": "postToolUse",
+        "cursor_version": "3.36.4",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-hook-mcp-calls/2026-12-28T175121-assertion/project"
+        ],
+        "user_email": "",
+        "transcript_path": null
+      }
+    }
+  ],
+  "results": {
+    "assertion": {
+      "agents_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUseFailure": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-home": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-more": {
+            "tool": ["MCP:alpha_more"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "server"],
+              "preToolUse": ["any", "server"]
+            }
+          },
+          "probe-note-one": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-space": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-two": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      },
+      "editor_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUseFailure": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-home": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-more": {
+            "tool": ["MCP:alpha_more"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "server"],
+              "preToolUse": ["any", "server"]
+            }
+          },
+          "probe-note-one": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-space": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-two": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      }
+    },
+    "wait_for": true,
+    "capture_version": "3.36.4"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "probe-plug": {
+      "command": "{{PYTHON}}",
+      "args": [
+        "{{FX_SERVER}}",
+        "--stamp",
+        "{{CAPTURE}}/probe-plug.stamp",
+        "--tool",
+        "alpha",
+        "--tool",
+        "alpha_more",
+        "--argument",
+        "note"
+      ]
+    }
+  }
+}

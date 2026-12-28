@@ -1,0 +1,138 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "manual",
+  "depth": null,
+  "question": "Under which tool and server names do MCP calls reach Cursor's three tool-event hooks, and which of them do a matcher for one tool and a matcher for every MCP tool select?",
+  "version_source": {
+    "kind": "capture"
+  },
+  "assertion": {
+    "expected": {
+      "agents_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUseFailure": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-home": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-more": {
+            "tool": ["MCP:alpha_more"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "server"],
+              "preToolUse": ["any", "server"]
+            }
+          },
+          "probe-note-one": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-space": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-two": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      },
+      "editor_window": {
+        "calls": {
+          "probe-note-deny": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUseFailure": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-home": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-more": {
+            "tool": ["MCP:alpha_more"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "server"],
+              "preToolUse": ["any", "server"]
+            }
+          },
+          "probe-note-one": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-plugin": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-space": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          },
+          "probe-note-two": {
+            "tool": ["MCP:alpha"],
+            "server": [null],
+            "fired": {
+              "postToolUse": ["any", "exact", "server"],
+              "preToolUse": ["any", "exact", "server"]
+            }
+          }
+        },
+        "matched_other": [],
+        "plugin_field": []
+      }
+    }
+  }
+}

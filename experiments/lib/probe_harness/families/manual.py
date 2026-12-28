@@ -6,12 +6,14 @@ answer is read from the capture or from a person.
 The workspace separates two halves deliberately:
 
     <ws>/project/   provider config only; this is what the operator opens
-    <ws>/capture/   the hook script and its payloads
+    <ws>/capture/   the hook script, its payloads, and anything else the operator or the
+                    provider runs from outside the project
 
 The capture sits outside the opened project because a probe whose oracle is the agent's
 answer can otherwise be defeated by the agent reading the apparatus: a marker string in a
-capture script inside the project is findable with a filesystem search. Nothing is written
-outside <ws>, which makes a collision with a real `agentspec sync` target impossible.
+capture script inside the project is findable with a filesystem search. The harness itself
+writes nothing outside <ws>, so arranging a run can never collide with a real `agentspec sync`
+target. A package's own script, which the operator runs, may write elsewhere.
 
 Each line of `capture/payloads.jsonl` is parsed on its own, against the definition's
 `payload` model, into a `CaptureLine`: a payload, the hook's `{"unparsed": …}` fallback, or
@@ -68,6 +70,9 @@ FAMILY_TOOLS = ("jq",)
 CAPTURE_DIR = "capture"
 
 STUBS_DIR = Path(__file__).resolve().parents[2] / "stubs"
+
+# The stub MCP server, which a package's fixtures name as `{{FX_SERVER}}`.
+FX_SERVER = STUBS_DIR / "fx_server.py"
 
 # The one key of `dump-hook.sh`'s fallback line for a payload that was not JSON.
 UNPARSED_KEY = "unparsed"
@@ -321,26 +326,41 @@ def _materialize(package: Path, ws: Path, variant: str) -> None:
     project = ws / "project"
     project.mkdir()
 
-    capture_script = ws / "capture" / "dump-hook.sh"
-    template_file(
-        package / "fixtures" / CAPTURE_DIR / "dump-hook.sh",
-        capture_script,
+    capture = ws / CAPTURE_DIR
+    shared = {
+        "CAPTURE": str(capture),
+        "PYTHON": sys.executable,
+        "FX_SERVER": str(FX_SERVER),
+    }
+    _template_tree(
+        package / "fixtures" / CAPTURE_DIR,
+        capture,
         JQ=shutil.which("jq") or "jq",
-        PAYLOADS=str(ws / "capture" / "payloads.jsonl"),
+        PAYLOADS=str(capture / "payloads.jsonl"),
         # What a hook that must answer sources; see its header.
         HOOK_LIB=str(STUBS_DIR / "cursor-answer-hook.sh"),
+        **shared,
     )
+    capture_script = capture / "dump-hook.sh"
+    if not capture_script.is_file():
+        console.say(f"{package.name} has no fixtures/{CAPTURE_DIR}/dump-hook.sh")
+        raise SystemExit(1)
     _make_executable(capture_script)
 
-    fixtures = package / "fixtures" / variant
+    _template_tree(
+        package / "fixtures" / variant, project, CAPTURE_SCRIPT=str(capture_script), **shared
+    )
+
+
+def _template_tree(fixtures: Path, dest: Path, **pairs: str) -> None:
+    """Template every regular file under <fixtures> into the same place under <dest>."""
     for src in sorted(fixtures.rglob("*")):
         # Regular files only: a fixture tree is repo-controlled, so a symlink would be a
         # mistake rather than a feature.
         if src.is_symlink() or not src.is_file():
             continue
-        rel = src.relative_to(fixtures)
-        dst = project / rel
-        template_file(src, dst, CAPTURE_SCRIPT=str(capture_script))
+        dst = dest / src.relative_to(fixtures)
+        template_file(src, dst, **pairs)
 
         # Templating writes a fresh file, so carry the executable bit across, or a fixture
         # the provider is meant to run becomes a hook that silently never fires.
@@ -349,7 +369,7 @@ def _materialize(package: Path, ws: Path, variant: str) -> None:
 
         # A workspace path carrying a quote or backslash would yield config the provider
         # silently ignores. Fail here, where the cause is obvious.
-        if rel.suffix == ".json" and not _parses(dst):
+        if src.suffix == ".json" and not _parses(dst):
             console.say(f"generated {dst} is not valid JSON — check the workspace path")
             raise SystemExit(1)
 

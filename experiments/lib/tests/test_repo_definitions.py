@@ -9,10 +9,13 @@ their hook commands could not carry.
 import ast
 import json
 import re
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from probe_harness.families import DEFINITION_TYPES
+from probe_harness.families.base import GateFailure
 from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe
@@ -20,6 +23,7 @@ from probe_harness.families.manual import ManualProbe
 from probe_harness.families.opencode_debug import OpenCodeDebugProbe
 from probe_harness.families.opencode_fake import OpenCodeFakeProbe
 from probe_harness.loader import load_definition
+from probe_harness.models.cursor_hook import CursorMcpEnvelope
 
 from tests.conftest import EXPERIMENTS_DIR, Cli
 
@@ -58,8 +62,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_forty_seven_packages() -> None:
-    assert len(_packages()) == 47
+def test_the_tree_holds_all_forty_eight_packages() -> None:
+    assert len(_packages()) == 48
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)
@@ -90,6 +94,7 @@ def test_no_definition_defines_a_public_name_beyond_probe_and_fixture_paths(
 # The packages that refuse a workspace root their hook commands could not carry.
 SHELL_COMMAND_PACKAGES = [
     "cursor-hook-command-argv",
+    "cursor-hook-mcp-calls",
     "cursor-hook-tool-names",
     "cursor-post-tool-context",
     "cursor-pre-compact-output",
@@ -166,6 +171,107 @@ def test_a_plain_workspace_root_is_accepted(cli: Cli, tmp_path: Path, name: str)
     )
     assert "workspace root contains" not in result.output
     assert "Workspace ready" in result.output
+
+
+MCP_CALL_NOTES = ("deny", "home", "more", "one", "plugin", "space", "two")
+
+
+def _mcp_line(
+    conversation: str, version: str, event: str, tool_input: dict[str, str]
+) -> CursorMcpEnvelope:
+    """A line of the entry with no matcher, as `cursor-hook-mcp-calls`' hook writes it."""
+    return CursorMcpEnvelope.model_validate(
+        {
+            "case": "any",
+            "payload": {
+                "hook_event_name": event,
+                "conversation_id": conversation,
+                "cursor_version": version,
+                "tool_name": "MCP:alpha" if "note" in tool_input else "Shell",
+                "tool_input": tool_input,
+            },
+        }
+    )
+
+
+def _mcp_chat(
+    conversation: str,
+    version: str,
+    window: str,
+    notes: Sequence[str] = MCP_CALL_NOTES,
+    failed: Sequence[str] = ("deny",),
+) -> list[CursorMcpEnvelope]:
+    """A chat that makes the calls with <notes>, of which those in <failed> fail, then runs its
+    window's last command."""
+    done = {"command": f"echo probe-{window}-window-done"}
+    return [
+        *(
+            _mcp_line(conversation, version, event, {"note": f"probe-note-{note}"})
+            for note in notes
+            for event in ("preToolUse", "postToolUseFailure" if note in failed else "postToolUse")
+        ),
+        _mcp_line(conversation, version, "preToolUse", done),
+        _mcp_line(conversation, version, "postToolUse", done),
+    ]
+
+
+def _mcp_calls_probe() -> ManualProbe[Any]:
+    definition = load_definition(EXPERIMENTS_DIR / "cursor-hook-mcp-calls", DEFINITION_TYPES)
+    assert isinstance(definition, ManualProbe)
+    return definition
+
+
+def test_cursor_hook_mcp_calls_judges_each_window() -> None:
+    judge = _mcp_calls_probe().functions.judge
+    assert judge is not None
+    agents_window = _mcp_chat("c1", "headless", "agents")
+    editor_window = _mcp_chat("c2", "3.36.4", "editor")
+    judge((*agents_window, *editor_window))
+
+    # One stray line is enough: the other part of the app ran some of that chat's hooks.
+    taken_over = _mcp_line("c1", "3.36.4", "preToolUse", {"command": "echo hello"})
+    with pytest.raises(GateFailure, match="the Agents Window's chat"):
+        judge((*agents_window, taken_over, *editor_window))
+    background = _mcp_line("c2", "headless", "preToolUse", {"command": "echo hello"})
+    with pytest.raises(GateFailure, match="the editor window's chat"):
+        judge((*agents_window, *editor_window, background))
+
+    # An editor chat that ran both last commands is taken for both chats.
+    both = [*editor_window, *_mcp_chat("c2", "3.36.4", "agents", notes=())]
+    with pytest.raises(GateFailure, match="also given the first chat's last command"):
+        judge((*agents_window, *both))
+
+
+def test_cursor_hook_mcp_calls_refuses_a_chat_that_lacks_a_call() -> None:
+    judge = _mcp_calls_probe().functions.judge
+    assert judge is not None
+    skipped = [note for note in MCP_CALL_NOTES if note != "two"]
+    agents_window = _mcp_chat("c1", "headless", "agents")
+    editor_window = _mcp_chat("c2", "3.36.4", "editor")
+
+    with pytest.raises(GateFailure, match=r"editor window's chat .* calls: probe-note-two\."):
+        judge((*agents_window, *_mcp_chat("c2", "3.36.4", "editor", skipped)))
+    with pytest.raises(GateFailure, match=r"Agents Window's chat .* calls: probe-note-two\."):
+        judge((*_mcp_chat("c1", "headless", "agents", skipped), *editor_window))
+    # A whole attempt in a new chat replaces the one that left a call out.
+    judge((*_mcp_chat("c0", "headless", "agents", skipped), *agents_window, *editor_window))
+
+
+def test_cursor_hook_mcp_calls_refuses_a_chat_whose_call_did_not_finish() -> None:
+    judge = _mcp_calls_probe().functions.judge
+    assert judge is not None
+    agents_window = _mcp_chat("c1", "headless", "agents")
+    failed = _mcp_chat("c2", "3.36.4", "editor", failed=("deny", "home"))
+
+    with pytest.raises(GateFailure, match=r"editor window's chat .* finished: probe-note-home\."):
+        judge((*agents_window, *failed))
+
+
+def test_cursor_hook_mcp_calls_waits_for_both_last_commands_to_finish() -> None:
+    wait_for = _mcp_calls_probe().wait_for
+    lines = [*_mcp_chat("c1", "headless", "agents"), *_mcp_chat("c2", "3.36.4", "editor")]
+    assert wait_for(lines)
+    assert not wait_for(lines[:-1])
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)

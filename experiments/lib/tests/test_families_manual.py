@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -213,6 +214,82 @@ def test_a_dry_run_with_a_matching_capture_writes_no_record(tree: Path) -> None:
     assert json.loads(stdout)["status"] == "confirmed"
     results = package / "results"
     assert not results.exists() or not any(results.iterdir())
+
+
+def test_every_capture_fixture_reaches_the_capture_directory(tree: Path) -> None:
+    package = _put_manual(tree, "manual-stub")
+    fixtures = package / "fixtures" / "capture"
+    script = fixtures / "setup.sh"
+    script.write_text("#!/bin/sh\necho '{{CAPTURE}} {{JQ}}'\n", encoding="utf-8")
+    script.chmod(0o755)
+    (fixtures / "home" / ".config").mkdir(parents=True)
+    (fixtures / "home" / ".config" / "mcp.json").write_text(
+        '{"command": "{{PYTHON}}", "args": ["{{FX_SERVER}}"]}\n', encoding="utf-8"
+    )
+    # The hook runs whatever its own bit, since a copy of the tree can lose it.
+    (fixtures / "dump-hook.sh").chmod(0o644)
+    (package / "fixtures" / "assertion" / "mcp.json").write_text(
+        '{"args": ["{{FX_SERVER}}", "{{CAPTURE}}/one.stamp"]}\n', encoding="utf-8"
+    )
+
+    ws = manual.arrange_human_workspace(package, "manual-stub", "assertion")
+
+    capture = ws / "capture"
+    jq = shutil.which("jq")
+    assert (capture / "setup.sh").read_text(encoding="utf-8") == (
+        f"#!/bin/sh\necho '{capture} {jq}'\n"
+    )
+    config = capture / "home" / ".config" / "mcp.json"
+    server = json.loads(config.read_text(encoding="utf-8"))
+    assert server["command"] == sys.executable
+    assert Path(server["args"][0]).is_file()
+    project_config = json.loads((ws / "project" / "mcp.json").read_text(encoding="utf-8"))
+    assert project_config["args"] == [server["args"][0], f"{capture}/one.stamp"]
+    assert os.access(capture / "setup.sh", os.X_OK)
+    assert os.access(capture / "dump-hook.sh", os.X_OK)
+    assert not os.access(config, os.X_OK)
+
+
+def test_a_capture_fixture_that_is_not_json_is_refused(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    package = _put_manual(tree, "manual-stub")
+    (package / "fixtures" / "capture" / "mcp.json").write_text("{not json\n", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc:
+        manual.arrange_human_workspace(package, "manual-stub", "assertion")
+    assert exc.value.code == 1
+    assert "capture/mcp.json is not valid JSON" in capsys.readouterr().err
+
+
+def test_a_package_without_a_capture_hook_is_refused(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    package = _put_manual(tree, "manual-stub")
+    (package / "fixtures" / "capture" / "dump-hook.sh").unlink()
+
+    with pytest.raises(SystemExit) as exc:
+        manual.arrange_human_workspace(package, "manual-stub", "assertion")
+    assert exc.value.code == 1
+    assert "manual-stub has no fixtures/capture/dump-hook.sh" in capsys.readouterr().err
+
+
+def _manual_variants() -> list[tuple[str, str]]:
+    """Every committed manual package with each of its variants."""
+    found: list[tuple[str, str]] = []
+    for path in sorted(EXPERIMENTS_DIR.glob("*/probe.json")):
+        definition, _ = load_package(path.parent)
+        if isinstance(definition, ManualProbe):
+            found += [(path.parent.name, variant) for variant in definition.variants]
+    return found
+
+
+@pytest.mark.parametrize(("name", "variant"), _manual_variants())
+def test_every_manual_package_arranges(name: str, variant: str) -> None:
+    # `template_file` refuses a placeholder no pair fills, so this fails when a package uses
+    # one that the family does not pass.
+    ws = manual.arrange_human_workspace(EXPERIMENTS_DIR / name, name, variant)
+    assert os.access(ws / "capture" / "dump-hook.sh", os.X_OK)
 
 
 MANUAL_WITH_VARIANT_PY = MANUAL_PROBE_PY.format(variants='("assertion", "discriminator")')
