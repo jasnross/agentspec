@@ -18,9 +18,9 @@
 //!
 //! Every canonical payload carries a wire-form `schema_version` field set
 //! to [`SCHEMA_VERSION`]. The schema is forward-compatible by construction:
-//! new fields land as `Option<T>` defaulting to `None`. Breaking changes —
-//! field removals, type changes, or renames — bump the major version and
-//! user hook scripts may need updates.
+//! a new field is optional on input, as an `Option<T>` or as a value with a
+//! default. Breaking changes — field removals, type changes, or renames —
+//! bump the major version and user hook scripts may need updates.
 
 pub mod shim_template;
 
@@ -34,7 +34,7 @@ use serde_with::skip_serializing_none;
 use crate::spec::HookEvent;
 
 /// Version of the canonical hook payload schema emitted by this build.
-pub const SCHEMA_VERSION: &str = "1.1.0";
+pub const SCHEMA_VERSION: &str = "1.2.0";
 
 fn default_schema_version() -> String {
     SCHEMA_VERSION.to_string()
@@ -194,10 +194,23 @@ pub enum CanonicalInputBody {
     },
     SessionStart {},
     SessionEnd {},
-    Stop {},
+    Stop {
+        /// True when a stop hook has already kept the agent working. Payloads
+        /// from shims compiled before schema 1.2.0 omit the key, which reads
+        /// as false.
+        #[serde(default)]
+        stop_hook_active: bool,
+    },
     PreCompact {},
     SubagentStart {},
-    SubagentStop {},
+    SubagentStop {
+        /// True when a stop hook has already kept the subagent working. Payloads
+        /// from shims compiled before schema 1.2.0 omit the key, which reads
+        /// as false. On Cursor it follows `loop_count`, which was 0 when
+        /// measured; see `docs/hooks-canonical.md`.
+        #[serde(default)]
+        stop_hook_active: bool,
+    },
     UserPromptSubmit {
         prompt: String,
     },
@@ -212,10 +225,10 @@ impl CanonicalInputBody {
             Self::PostToolUseFailure { .. } => HookEvent::PostToolUseFailure,
             Self::SessionStart {} => HookEvent::SessionStart,
             Self::SessionEnd {} => HookEvent::SessionEnd,
-            Self::Stop {} => HookEvent::Stop,
+            Self::Stop { .. } => HookEvent::Stop,
             Self::PreCompact {} => HookEvent::PreCompact,
             Self::SubagentStart {} => HookEvent::SubagentStart,
-            Self::SubagentStop {} => HookEvent::SubagentStop,
+            Self::SubagentStop { .. } => HookEvent::SubagentStop,
             Self::UserPromptSubmit { .. } => HookEvent::UserPromptSubmit,
         }
     }
@@ -423,10 +436,14 @@ fn claude_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBo
         },
         HookEvent::SessionStart => CanonicalInputBody::SessionStart {},
         HookEvent::SessionEnd => CanonicalInputBody::SessionEnd {},
-        HookEvent::Stop => CanonicalInputBody::Stop {},
+        HookEvent::Stop => CanonicalInputBody::Stop {
+            stop_hook_active: claude_stop_hook_active(value),
+        },
         HookEvent::PreCompact => CanonicalInputBody::PreCompact {},
         HookEvent::SubagentStart => CanonicalInputBody::SubagentStart {},
-        HookEvent::SubagentStop => CanonicalInputBody::SubagentStop {},
+        HookEvent::SubagentStop => CanonicalInputBody::SubagentStop {
+            stop_hook_active: claude_stop_hook_active(value),
+        },
     })
 }
 
@@ -457,10 +474,14 @@ fn cursor_event_body(value: &Value, event: HookEvent) -> Result<CanonicalInputBo
         },
         HookEvent::SessionStart => CanonicalInputBody::SessionStart {},
         HookEvent::SessionEnd => CanonicalInputBody::SessionEnd {},
-        HookEvent::Stop => CanonicalInputBody::Stop {},
+        HookEvent::Stop => CanonicalInputBody::Stop {
+            stop_hook_active: cursor_stop_hook_active(value),
+        },
         HookEvent::PreCompact => CanonicalInputBody::PreCompact {},
         HookEvent::SubagentStart => CanonicalInputBody::SubagentStart {},
-        HookEvent::SubagentStop => CanonicalInputBody::SubagentStop {},
+        HookEvent::SubagentStop => CanonicalInputBody::SubagentStop {
+            stop_hook_active: cursor_stop_hook_active(value),
+        },
     })
 }
 
@@ -485,6 +506,9 @@ pub fn provider_fixture(provider: ProviderName, event: HookEvent) -> &'static st
         (ProviderName::Claude, HookEvent::UserPromptSubmit) => {
             r#"{"session_id":"sess","cwd":"/p","prompt":"hello"}"#
         }
+        (ProviderName::Claude, HookEvent::Stop | HookEvent::SubagentStop) => {
+            r#"{"session_id":"sess","cwd":"/p","stop_hook_active":false}"#
+        }
         (ProviderName::Claude, _) => r#"{"session_id":"sess","cwd":"/p"}"#,
         (ProviderName::Cursor, HookEvent::PreToolUse) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"tool_name":"Shell","tool_use_id":"t1","tool_input":{"command":"ls"}}"#
@@ -498,10 +522,25 @@ pub fn provider_fixture(provider: ProviderName, event: HookEvent) -> &'static st
         (ProviderName::Cursor, HookEvent::UserPromptSubmit) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"prompt":"hello"}"#
         }
+        (ProviderName::Cursor, HookEvent::Stop | HookEvent::SubagentStop) => {
+            r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"],"status":"completed","loop_count":0}"#
+        }
         (ProviderName::Cursor, _) => {
             r#"{"cursor_version":"3.2","conversation_id":"conv","workspace_roots":["/p"]}"#
         }
     }
+}
+
+fn claude_stop_hook_active(value: &Value) -> bool {
+    value.get("stop_hook_active") == Some(&Value::Bool(true))
+}
+
+/// Cursor counts the times a hook has kept the agent working, starting at 0.
+fn cursor_stop_hook_active(value: &Value) -> bool {
+    value
+        .get("loop_count")
+        .and_then(Value::as_f64)
+        .is_some_and(|count| count > 0.0)
 }
 
 fn require_str<'a>(value: &'a Value, key: &str, ctx: &str) -> Result<&'a str> {
@@ -881,7 +920,7 @@ mod tests {
     #[test]
     fn canonical_output_skip_serializing_none() {
         // With every Option None, the wire form should be just
-        // `{"schema_version": "1.1.0"}` exactly — proving
+        // `{"schema_version": "1.2.0"}` exactly — proving
         // `serde_with::skip_serializing_none` is honored on every
         // Option field.
         let out = CanonicalOutput {
@@ -893,7 +932,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = serde_json::to_string(&out).expect("serialize");
-        assert_eq!(json_str, r#"{"schema_version":"1.1.0"}"#);
+        assert_eq!(json_str, r#"{"schema_version":"1.2.0"}"#);
     }
 
     #[test]
@@ -956,6 +995,86 @@ mod tests {
         let parsed: CanonicalInput =
             serde_json::from_value(value).expect("deserialize payload without hook_id");
         assert_eq!(parsed.hook_id, None);
+    }
+
+    /// The canonical `stop_hook_active` that `raw` translates to, read from
+    /// the wire form a hook script sees.
+    fn stop_hook_active(provider: ProviderName, event: HookEvent, raw: &str) -> Value {
+        let input = CanonicalInput::from_provider_stdin(provider, raw, event, "")
+            .unwrap_or_else(|e| panic!("translate {provider:?}/{event:?}: {e}"));
+        serde_json::to_value(&input).expect("serialize")["stop_hook_active"].clone()
+    }
+
+    #[test]
+    fn stop_hook_active_tells_a_repeat_from_a_first_stop() {
+        let cases = [
+            (
+                ProviderName::Claude,
+                r#"{"session_id":"s","cwd":"/p","stop_hook_active":true}"#,
+            ),
+            (
+                ProviderName::Cursor,
+                r#"{"conversation_id":"c","workspace_roots":["/p"],"loop_count":1}"#,
+            ),
+        ];
+        for (provider, repeat) in cases {
+            for event in [HookEvent::Stop, HookEvent::SubagentStop] {
+                let first = provider_fixture(provider, event);
+                assert_eq!(
+                    stop_hook_active(provider, event, first),
+                    json!(false),
+                    "first stop, {provider:?}/{event:?}"
+                );
+                assert_eq!(
+                    stop_hook_active(provider, event, repeat),
+                    json!(true),
+                    "repeat stop, {provider:?}/{event:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn stop_hook_active_is_false_without_cursor_loop_count() {
+        let raw = r#"{"conversation_id":"c","workspace_roots":["/p"]}"#;
+        for event in [HookEvent::Stop, HookEvent::SubagentStop] {
+            assert_eq!(
+                stop_hook_active(ProviderName::Cursor, event, raw),
+                json!(false),
+                "{event:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn canonical_input_deserializes_without_stop_hook_active() {
+        // A shim compiled before schema 1.2.0 emits no `stop_hook_active` key.
+        for event in ["stop", "subagent_stop"] {
+            let payload = json!({
+                "schema_version": "1.0.0",
+                "provider": "claude",
+                "event": event,
+                "session_id": "s",
+                "agent_id": null,
+                "cwd": "/p",
+                "transcript_path": null,
+                "provider_raw": {},
+            });
+            let parsed: CanonicalInput = serde_json::from_value(payload)
+                .expect("deserialize payload without stop_hook_active");
+            assert!(
+                matches!(
+                    parsed.event_specific,
+                    CanonicalInputBody::Stop {
+                        stop_hook_active: false
+                    } | CanonicalInputBody::SubagentStop {
+                        stop_hook_active: false
+                    }
+                ),
+                "{event}: {:?}",
+                parsed.event_specific
+            );
+        }
     }
 
     #[test]

@@ -5812,6 +5812,50 @@ script = "scripts/id-reader.sh"
 }
 
 #[test]
+fn test_hook_test_stop_script_sees_first_stop_on_both_providers() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+
+    let hooks_dir = dir.join("spec/hooks");
+    let scripts_dir = hooks_dir.join("scripts");
+    std::fs::create_dir_all(&scripts_dir).expect("create hooks dir");
+    std::fs::write(
+        hooks_dir.join("hooks.toml"),
+        r#"
+[hooks.first-stop]
+events = ["stop"]
+script = "scripts/first-stop.sh"
+"#,
+    )
+    .expect("write hooks.toml");
+    std::fs::write(
+        scripts_dir.join("first-stop.sh"),
+        "#!/bin/sh\njq -e '.stop_hook_active == false' > /dev/null || exit 7\n",
+    )
+    .expect("write first-stop.sh");
+    set_script_permissions(&scripts_dir);
+
+    for provider in ["claude", "cursor"] {
+        let output = std::process::Command::new(agentspec())
+            .args(["hook", "test", "first-stop", "--provider", provider])
+            .stdin(std::process::Stdio::null())
+            .current_dir(&dir)
+            .output()
+            .expect("failed to run agentspec hook test");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "script should have read stop_hook_active as false on {provider}:\n{stderr}"
+        );
+        // Claude Code's own field of this name sits deeper, in `provider_raw`.
+        assert!(
+            stderr.contains("\n  \"stop_hook_active\": false"),
+            "Canonical Input section should show stop_hook_active: {stderr}"
+        );
+    }
+}
+
+#[test]
 fn test_hook_test_nonexistent_hook_errors() {
     let tmp = TempDir::new().expect("failed to create tmp dir");
     let dir = setup(&tmp);

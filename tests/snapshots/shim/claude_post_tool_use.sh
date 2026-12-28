@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # agentspec-generated shim: claude post_tool_use
-# schema_version: 1.1.0
+# schema_version: 1.2.0
 # DO NOT EDIT — regenerate via `agentspec compile`.
 
 HOOK_ID="${2:-}"
@@ -44,7 +44,7 @@ _alog "$RAW"
 if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
     _detected=cursor
     INPUT_JQ='{
-  schema_version: "1.1.0",
+  schema_version: "1.2.0",
   provider: "cursor",
   event: "post_tool_use",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -68,7 +68,7 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
 else
     _detected=claude
     INPUT_JQ='{
-  schema_version: "1.1.0",
+  schema_version: "1.2.0",
   provider: "claude",
   event: "post_tool_use",
   hook_id: (if $hook_id == "" then null else $hook_id end),

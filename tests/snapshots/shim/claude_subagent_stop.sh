@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # agentspec-generated shim: claude subagent_stop
-# schema_version: 1.1.0
+# schema_version: 1.2.0
 # DO NOT EDIT — regenerate via `agentspec compile`.
 
 HOOK_ID="${2:-}"
@@ -44,7 +44,7 @@ _alog "$RAW"
 if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
     _detected=cursor
     INPUT_JQ='{
-  schema_version: "1.1.0",
+  schema_version: "1.2.0",
   provider: "cursor",
   event: "subagent_stop",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -52,6 +52,7 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
+  stop_hook_active: ((.loop_count | type) == "number" and .loop_count > 0),
   provider_raw: .
 }'
     OUTPUT_JQ='(if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | {
@@ -64,7 +65,7 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
 else
     _detected=claude
     INPUT_JQ='{
-  schema_version: "1.1.0",
+  schema_version: "1.2.0",
   provider: "claude",
   event: "subagent_stop",
   hook_id: (if $hook_id == "" then null else $hook_id end),
@@ -72,6 +73,7 @@ else
   agent_id: .agent_id,
   cwd: .cwd,
   transcript_path: .transcript_path,
+  stop_hook_active: (.stop_hook_active == true),
   provider_raw: .
 }'
     OUTPUT_JQ='(if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | {

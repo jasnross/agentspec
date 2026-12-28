@@ -295,7 +295,8 @@ const CLAUDE_POST_TOOL_USE_FAILURE_IN: &str = r#"{
   provider_raw: .
 }"#;
 
-// Envelope-only Claude events. Differ only in the `event` literal — keep
+// Claude events with no tool or prompt fields. The two stop events add
+// `stop_hook_active`; the others differ only in the `event` literal. Keep
 // distinct constants so the snapshot diff is per-event when changes land.
 
 const CLAUDE_ENVELOPE_IN_SESSION_START: &str = r#"{
@@ -331,6 +332,7 @@ const CLAUDE_ENVELOPE_IN_STOP: &str = r#"{
   agent_id: .agent_id,
   cwd: .cwd,
   transcript_path: .transcript_path,
+  stop_hook_active: (.stop_hook_active == true),
   provider_raw: .
 }"#;
 
@@ -367,6 +369,7 @@ const CLAUDE_ENVELOPE_IN_SUBAGENT_STOP: &str = r#"{
   agent_id: .agent_id,
   cwd: .cwd,
   transcript_path: .transcript_path,
+  stop_hook_active: (.stop_hook_active == true),
   provider_raw: .
 }"#;
 
@@ -469,6 +472,7 @@ const CURSOR_ENVELOPE_IN_STOP: &str = r#"{
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
+  stop_hook_active: ((.loop_count | type) == "number" and .loop_count > 0),
   provider_raw: .
 }"#;
 
@@ -505,6 +509,7 @@ const CURSOR_ENVELOPE_IN_SUBAGENT_STOP: &str = r#"{
   agent_id: (if .parent_conversation_id then .conversation_id else null end),
   cwd: .workspace_roots[0],
   transcript_path: .transcript_path,
+  stop_hook_active: ((.loop_count | type) == "number" and .loop_count > 0),
   provider_raw: .
 }"#;
 
@@ -580,7 +585,7 @@ mod tests {
     fn shim_banner_names_provider_and_event() {
         let s = shim_script(ProviderName::Claude, HookEvent::PreToolUse);
         assert!(s.contains("agentspec-generated shim: claude pre_tool_use"));
-        assert!(s.contains("schema_version: 1.1.0"));
+        assert!(s.contains("schema_version: 1.2.0"));
     }
 
     #[test]
@@ -1111,19 +1116,59 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
         v
     }
 
+    /// Stop payloads the fixtures do not cover: a repeat stop, and a marker
+    /// that is absent or of the wrong type.
+    fn stop_payloads() -> Vec<(ProviderName, HookEvent, &'static str)> {
+        let payloads = [
+            (
+                ProviderName::Claude,
+                r#"{"session_id":"s","cwd":"/p","stop_hook_active":true}"#,
+            ),
+            (
+                ProviderName::Claude,
+                r#"{"session_id":"s","cwd":"/p","stop_hook_active":"true"}"#,
+            ),
+            (ProviderName::Claude, r#"{"session_id":"s","cwd":"/p"}"#),
+            (
+                ProviderName::Cursor,
+                r#"{"conversation_id":"c","workspace_roots":["/p"],"loop_count":2}"#,
+            ),
+            (
+                ProviderName::Cursor,
+                r#"{"conversation_id":"c","workspace_roots":["/p"],"loop_count":"2"}"#,
+            ),
+            (
+                ProviderName::Cursor,
+                r#"{"conversation_id":"c","workspace_roots":["/p"],"loop_count":-1}"#,
+            ),
+            (
+                ProviderName::Cursor,
+                r#"{"conversation_id":"c","workspace_roots":["/p"]}"#,
+            ),
+        ];
+        [HookEvent::Stop, HookEvent::SubagentStop]
+            .into_iter()
+            .flat_map(|event| payloads.map(|(provider, raw)| (provider, event, raw)))
+            .collect()
+    }
+
     #[test]
     fn parity_input_rust_vs_jq() {
         if !jq_available() {
             return;
         }
-        for (provider, event) in all_pairs() {
+        let fixtures = all_pairs()
+            .into_iter()
+            .map(|(provider, event)| (provider, event, fixture_for(provider, event)));
+        for (provider, event, raw) in fixtures.chain(stop_payloads()) {
             for hook_id in ["parity-hook", ""] {
-                let raw = fixture_for(provider, event);
                 // Rust reference impl.
                 let rust_canonical =
                     CanonicalInput::from_provider_stdin(provider, raw, event, hook_id)
                         .unwrap_or_else(|e| {
-                            panic!("Rust failed for {provider:?}/{event:?}/{hook_id:?}: {e}")
+                            panic!(
+                                "Rust failed for {provider:?}/{event:?}/{hook_id:?}, raw={raw}: {e}"
+                            )
                         });
                 let rust_value: Value =
                     serde_json::to_value(&rust_canonical).expect("serialize Rust canonical");
@@ -1135,7 +1180,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
 
                 assert_eq!(
                     rust_value, jq_value,
-                    "parity mismatch for {provider:?}/{event:?}, hook_id={hook_id:?}:\n  rust={rust_value}\n  jq={jq_value}",
+                    "parity mismatch for {provider:?}/{event:?}, hook_id={hook_id:?}, raw={raw}:\n  rust={rust_value}\n  jq={jq_value}",
                 );
             }
         }
@@ -1313,7 +1358,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             "user.sh",
             r#"#!/usr/bin/env sh
 cat > /dev/null
-printf '%s' '{"schema_version":"1.1.0","permission_decision":"deny"}'
+printf '%s' '{"schema_version":"1.2.0","permission_decision":"deny"}'
 "#,
         );
         let provider_stdin = r#"{"session_id":"s","cwd":"/p","tool_name":"Bash","tool_input":{}}"#;

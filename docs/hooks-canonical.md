@@ -56,7 +56,7 @@ Every canonical input payload contains the same **envelope** fields, plus event-
 
 | Field | Type | Optional | Source: Claude | Source: Cursor |
 | --- | --- | --- | --- | --- |
-| `schema_version` | `string` | no | literal `"1.1.0"` | literal `"1.1.0"` |
+| `schema_version` | `string` | no | literal `"1.2.0"` | literal `"1.2.0"` |
 | `provider` | `"claude"`/`"cursor"` | no | literal `"claude"` | literal `"cursor"` |
 | `event` | snake_case enum | no | derived from event | derived from event |
 | `hook_id` | `string` \| `null` | yes | the invoking `hooks.toml` entry's id (shim argv[2]) | the invoking `hooks.toml` entry's id (shim argv[2]) |
@@ -79,10 +79,33 @@ The event discriminator `event` is set to one of the snake_case names below. Eve
 | `pre_tool_use` | `tool_name: string`, `tool_use_id: string`, `tool_input: object` |
 | `post_tool_use` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response` |
 | `post_tool_use_failure` | `tool_name`, `tool_use_id`, `tool_input`, `tool_response` |
+| `session_start` | (envelope only) |
+| `session_end` | (envelope only) |
+| `stop` | `stop_hook_active: boolean` |
+| `pre_compact` | (envelope only) |
+| `subagent_start` | (envelope only) |
+| `subagent_stop` | `stop_hook_active: boolean` |
+| `user_prompt_submit` | `prompt: string` |
 
-`tool_use_id` is always a string but may be the empty string when the provider omits the field (rare in practice — both providers normally populate it on tool events). | `session_start` | (envelope only) | | `session_end` | (envelope only) | | `stop` | (envelope only) | | `pre_compact` | (envelope only) | | `subagent_start` | (envelope only) | | `subagent_stop` | (envelope only) | | `user_prompt_submit` | `prompt: string` |
+`tool_use_id` is always a string but may be the empty string when the provider omits the field (rare in practice — both providers normally populate it on tool events).
 
 `tool_response` is provider-shaped in v1 (Claude emits an object; Cursor emits a JSON-encoded string). See [Documented Limitations](#documented-limitations).
+
+**Repeat stops.** `stop_hook_active` is `true` when a stop hook has already kept the agent, or the subagent, working. A stop hook should check it before it keeps the agent working again. Claude Code limits how many times in a row a hook can do that, but the count restarts at each tool call, so the limit may never end the loop.
+
+- On Claude Code, the value is the payload's own `stop_hook_active`.
+- On Cursor, it is `true` when the payload's `loop_count` is above 0, on both events. `provider_raw.loop_count` holds the exact count, which returns to 0 after the user's next message.
+- On Cursor's `subagent_stop`, it was `false` when measured on Cursor 3.36.4 on 2026-12-27, where a hook could not keep the subagent working. The run was one foreground subagent of Cursor's own kind, in an editor window: [`cursor-subagent-stop-follow-up`](../experiments/cursor-subagent-stop-follow-up/).
+- Payloads produced by shims compiled before schema 1.2.0 omit the field. A missing value means `false`.
+
+```sh
+#!/usr/bin/env sh
+INPUT=$(cat)
+if [ "$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false')" = "true" ]; then
+    exit 0  # A stop hook already kept the agent working, so let it stop.
+fi
+# Checks that may keep the agent working go here.
+```
 
 ## Canonical output fields
 
@@ -283,7 +306,7 @@ v1 supports macOS and Linux only. Windows support is a follow-up (requires a Pow
 
 ## Schema versioning policy
 
-The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.1.0"`. 1.1.0 added `hook_id` to the envelope.
+The canonical schema is SemVer-tracked via the `schema_version` field emitted on every canonical payload. Today: `"1.2.0"`. 1.1.0 added `hook_id` to the envelope. 1.2.0 added `stop_hook_active` to `stop` and `subagent_stop`.
 
 - **Minor bumps** add new optional fields. Existing scripts continue to work unchanged.
 - **Major bumps** remove or rename fields. Scripts that read removed fields will see them as absent (canonical input) or as parse errors (canonical output, which has `deny_unknown_fields`); they must be updated for the new major version.
