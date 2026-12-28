@@ -201,7 +201,7 @@ On `stop`, a deny and added context do the same thing: the agent goes on, with t
 When a folder is open in the Agents Window and in no editor window, Cursor 3.36.4 did not run two kinds of hook:
 
 - **A `stop` hook in the project's `hooks.json`.** Cursor runs a command from that file only once the user has approved that exact command, and it can ask only while the agent is working. A command that appears only on `stop` is skipped. agentspec gives each event its own command, so a hook synced with `mode = "project"` should be skipped too, which is inferred and not measured with agentspec's own output. Hooks synced with `mode = "user"` should need no approval, by the app's code.
-- **A `subagent_stop` hook.** The event did not fire.
+- **A `subagent_stop` hook.** The event did not fire, so a script there can't rely on a stop for every start. It did fire for both subagents of the same task in an editor window: [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/).
 
 #### Context from a slow `session_start` hook on Cursor
 
@@ -379,7 +379,7 @@ Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends o
 - **A script can't match a start to that subagent's tool calls until the stop.** Nothing in a tool call's payload reliably names the launch ID. The stop carries both IDs.
 - **When a subagent starts another subagent, the inner one's `session_id` is the outer one's ID, not the main conversation's.** Claude Code gave the main session's ID at all three depths.
 - **`subagent_start` hooks can run twice for one subagent, with the same IDs both times.** This happened when an editor window had the project open, and not when only the Agents Window did. A script that counts starts should skip an `agent_id` it has already seen.
-- **`subagent_stop` hooks did not run when only the Agents Window had the project open.** A script there can't rely on a stop for every start.
+- **A start may have no `subagent_stop`.** These hooks are among those that [do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window).
 - **A Cursor version that doesn't send `parent_agent_id` makes a subagent's tool calls look like a main conversation's.** `agent_id` is then `null`, and `session_id` is the subagent's own ID.
 
 ### Hooks that fail closed
