@@ -102,18 +102,8 @@ class CursorAnswerLine(ProviderModel):
         return self.answered and self.payload.hook_event_name == event
 
     def runs(self, text: str = "") -> bool:
-        """Whether this is a shell command about to run, holding <text>.
-
-        Only the shell tool's input has a `command`, which tells the command itself from a
-        subagent's prompt that dictates it.
-        """
-        payload = self.payload
-        return (
-            payload.hook_event_name == "preToolUse"
-            and payload.tool_input is not MISSING
-            and "command" in payload.tool_input.keys()  # noqa: SIM118
-            and any(text in value for value in payload.tool_input.strings())
-        )
+        """Whether this is a shell command about to run, holding <text>."""
+        return _runs(self.payload, text)
 
 
 class CursorSubagentPayload(ProviderModel):
@@ -139,17 +129,8 @@ class CursorSubagentPayload(ProviderModel):
     child_conversation_id: str | MISSING = MISSING
 
     def runs(self, command: str) -> bool:
-        """Whether this is a shell command about to run whose text holds <command>.
-
-        Only the shell tool's input has a `command`, which tells the command itself from a
-        subagent's prompt that dictates it.
-        """
-        return (
-            self.hook_event_name == "preToolUse"
-            and self.tool_input is not MISSING
-            and "command" in self.tool_input.keys()  # noqa: SIM118
-            and any(command in text for text in self.tool_input.strings())
-        )
+        """Whether this is a shell command about to run, holding <command>."""
+        return _runs(self, command)
 
 
 def cursor_version(versions: Iterable[str]) -> str | None:
@@ -211,6 +192,20 @@ def reported(
         return True
     answers = [_unquoted(answer) for answer in (f"{report} none", *others)]
     return False if any(a in command for command in commands for a in answers) else None
+
+
+def _runs(payload: CursorAnswerPayload | CursorSubagentPayload, text: str) -> bool:
+    """Whether <payload> is a shell command about to run, holding <text>.
+
+    Only the shell tool's input has a `command`, which tells the command itself from a
+    subagent's prompt that dictates it.
+    """
+    return (
+        payload.hook_event_name == "preToolUse"
+        and payload.tool_input is not MISSING
+        and "command" in payload.tool_input.keys()  # noqa: SIM118
+        and any(text in value for value in payload.tool_input.strings())
+    )
 
 
 def _unquoted(text: str) -> str:
