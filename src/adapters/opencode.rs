@@ -15,6 +15,7 @@ use super::{
 };
 use crate::compile::{AdapterConfig, GeneratedFile};
 use crate::declarations::Declarations;
+use crate::hooks_canonical::answer_route::AnswerRoute;
 use crate::mcp::{
     McpServer, McpServers, McpToolNames, OpenCodeMcpServer, is_mcp_name, real_tool_name,
     resolve_named_tools,
@@ -391,6 +392,10 @@ impl Adapter for OpenCodeAdapter {
         }
         errors.extend(mcp_name_overlaps(mcp));
         errors
+    }
+
+    fn answer_route(&self, _event: HookEvent) -> Option<AnswerRoute> {
+        None
     }
 
     /// Unreachable rather than meaningful: `OpenCode` emits no hooks — its

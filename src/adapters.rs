@@ -20,6 +20,7 @@ pub use opencode::OpenCodeAdapter;
 
 use crate::compile::{AdapterConfig, GeneratedFile, HookEmitMode};
 use crate::declarations::Declarations;
+use crate::hooks_canonical::answer_route::AnswerRoute;
 use crate::mcp::{McpServer, McpServers, McpToolNames};
 use crate::plan::{FileKind, ForwardPatch, ReversePatch, expand_tilde};
 use crate::presets::ProviderPresetsMap;
@@ -709,6 +710,30 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
         true
     }
 
+    /// What this provider does with a hook script's answers on `event`: the
+    /// form a deny and added context take, who reads a deny's reason, and what
+    /// `ask` does. `None` for a provider that emits no hooks.
+    ///
+    /// Capability accessor. The shim generator writes a hook's output from
+    /// it, so a wrong value makes a deny do nothing or a hook count as failed.
+    ///
+    /// The values are probe-backed. Claude's come from
+    /// `experiments/claude-hook-deny-forms`,
+    /// `experiments/claude-hook-added-context`, and
+    /// `experiments/claude-pre-compact-text`. Cursor's come from
+    /// `experiments/cursor-gate-19-output-json`,
+    /// `experiments/cursor-gate-21-plain-stdout`,
+    /// `experiments/cursor-prompt-block-output`,
+    /// `experiments/cursor-stop-follow-up`,
+    /// `experiments/cursor-subagent-stop-follow-up`,
+    /// `experiments/cursor-post-tool-context`,
+    /// `experiments/cursor-subagent-deny-output`,
+    /// `experiments/cursor-subagent-start-context`,
+    /// `experiments/cursor-pre-compact-output`, and
+    /// `experiments/cursor-session-end-output`. A value no probe covers is
+    /// marked where the adapter sets it.
+    fn answer_route(&self, event: HookEvent) -> Option<AnswerRoute>;
+
     /// Render the command a provider would receive for this hook, using the
     /// `Bundled` anchor. `Bundled` is the one mode whose anchor is a literal
     /// `${<PLUGIN_ROOT>}` rather than a resolved path, so the preview needs
@@ -762,11 +787,13 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet, HashMap};
     use std::path::{Path, PathBuf};
 
+    use clap::ValueEnum as _;
     use indexmap::IndexMap;
     use strum::VariantArray as _;
 
     use super::{CompileCtx, Degradation, DegradationKind, SyncDestinationMode};
     use crate::declarations::Declarations;
+    use crate::hooks_canonical::answer_route::{AskForm, ContextForm, DenyForm, ReasonReader};
     use crate::mcp::{ClaudeMcpServer, McpServer, McpServers};
     use crate::plan::FileKind;
     use crate::presets::{
@@ -1048,6 +1075,68 @@ mod tests {
                     assert!(messages.is_empty(), "{provider}: {messages:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn test_answer_route_covers_every_event_of_a_hook_emitting_provider() {
+        for provider in Provider::VARIANTS {
+            let adapter = provider.adapter();
+            let emits_hooks = !adapter.carriable(FileKind::Hooks).is_empty();
+            for event in HookEvent::value_variants() {
+                assert_eq!(
+                    adapter.answer_route(*event).is_some(),
+                    emits_hooks,
+                    "{provider:?}/{event:?}"
+                );
+            }
+        }
+        assert!(
+            Provider::OpenCode
+                .adapter()
+                .answer_route(HookEvent::Stop)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_answer_route_names_a_reason_reader_exactly_when_a_deny_acts() {
+        for provider in Provider::VARIANTS {
+            for event in HookEvent::value_variants() {
+                let Some(route) = provider.adapter().answer_route(*event) else {
+                    continue;
+                };
+                assert_eq!(
+                    route.reason_reader.is_some(),
+                    route.deny != DenyForm::Ignored,
+                    "{provider:?}/{event:?}: {route:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_answer_route_uses_only_its_own_providers_forms() {
+        for event in HookEvent::value_variants() {
+            let route = Provider::Claude.adapter().answer_route(*event);
+            let route = route.expect("Claude emits hooks");
+            assert!(
+                matches!(
+                    route.deny,
+                    DenyForm::Permission | DenyForm::Block | DenyForm::Ignored
+                ) && route.context != ContextForm::FollowUp
+                    && route.ask != AskForm::AsDeny
+                    && route.reason_reader != Some(ReasonReader::Both)
+                    && !route.shows_user_message,
+                "Claude/{event:?} uses a Cursor form: {route:?}"
+            );
+
+            let route = Provider::Cursor.adapter().answer_route(*event);
+            let route = route.expect("Cursor emits hooks");
+            assert!(
+                route.deny != DenyForm::Block && route.context != ContextForm::SummaryInstructions,
+                "Cursor/{event:?} uses a Claude form: {route:?}"
+            );
         }
     }
 

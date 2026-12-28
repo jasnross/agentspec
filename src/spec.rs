@@ -358,9 +358,8 @@ impl HookEvent {
 
     /// Whether `fail_closed` is accepted on this event.
     ///
-    /// `PreCompact` is excluded though a failure can block compaction: the
-    /// shim's Claude output has no documented `PreCompact` form, so a working
-    /// hook that prints anything may count as failed.
+    /// `PreCompact` is excluded though a failure can block compaction, because
+    /// what `fail_closed` does there has not been measured.
     pub fn can_fail_closed(self) -> bool {
         matches!(self, Self::PreToolUse | Self::UserPromptSubmit)
     }

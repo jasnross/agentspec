@@ -182,9 +182,9 @@ Ignoring a script that a `hooks.toml` entry declares fails the load, naming the 
 
 #### Canonical payload format
 
-Hook scripts receive **canonical JSON** on stdin and emit canonical JSON on stdout — a provider-neutral wire format that produces semantically identical behavior under Claude Code and Cursor. agentspec generates a per-event POSIX shell shim (one per `(provider, HookEvent)` pair) that translates between each provider's native shape and the canonical shape; scripts never see raw provider stdin.
+Hook scripts receive **canonical JSON** on stdin and emit canonical JSON on stdout — a provider-neutral wire format, so one script runs under both Claude Code and Cursor. What a deny or added context does can still differ by event and provider: see [What each answer does, by event](docs/hooks-canonical.md#what-each-answer-does-by-event). agentspec generates a per-event POSIX shell shim (one per `(provider, HookEvent)` pair) that translates between each provider's native shape and the canonical shape; scripts never see raw provider stdin.
 
-`jq` is a runtime prerequisite. Install via `brew install jq` / `apt install jq` / your package manager of choice. If `jq` is missing at hook-fire time, the shim prints a clear `agentspec: jq is required …` error and exits 1.
+`jq` is a runtime prerequisite. Install via `brew install jq` / `apt install jq` / your package manager of choice. If `jq` is missing at hook-fire time, the shim prints a clear `agentspec [<hook id>]: jq is required …` error and exits 1.
 
 See [`docs/hooks-canonical.md`](docs/hooks-canonical.md) for the full canonical schema reference (per-event input/output field tables, `provider_raw` escape hatch, documented limitations, schema-versioning policy, and migration examples).
 

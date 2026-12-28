@@ -20,6 +20,9 @@ use crate::compile::{
     PluginManifest as SpecPluginManifest,
 };
 use crate::declarations::Declarations;
+use crate::hooks_canonical::answer_route::{
+    AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader,
+};
 use crate::hooks_merge::{merge_owned, remove_owned};
 use crate::mcp::{
     ClaudeMcpServer, McpServer, McpServers, McpToolNames, is_mcp_name, real_tool_name,
@@ -440,6 +443,51 @@ impl Adapter for ClaudeAdapter {
 
     fn plugin_manifest_dir(&self) -> Option<&'static str> {
         Some(PLUGIN_MANIFEST_DIR)
+    }
+
+    /// No probe covers `ask` on `PreToolUse` or who reads a deny's reason. Both
+    /// follow Claude Code's hooks reference, except that it does not say who
+    /// reads the reason on `PreCompact`. `User` there is inferred from what it
+    /// says about a hook that blocks `/compact` with exit code 2.
+    fn answer_route(&self, event: HookEvent) -> Option<AnswerRoute> {
+        Some(match event {
+            HookEvent::PreToolUse => AnswerRoute {
+                deny: DenyForm::Permission,
+                reason_reader: Some(ReasonReader::Agent),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Permission,
+                shows_user_message: false,
+            },
+            HookEvent::UserPromptSubmit => AnswerRoute {
+                deny: DenyForm::Block,
+                reason_reader: Some(ReasonReader::User),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::Stop
+            | HookEvent::SubagentStop
+            | HookEvent::PostToolUse
+            | HookEvent::PostToolUseFailure => AnswerRoute {
+                deny: DenyForm::Block,
+                reason_reader: Some(ReasonReader::Agent),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::PreCompact => AnswerRoute {
+                deny: DenyForm::Block,
+                reason_reader: Some(ReasonReader::User),
+                context: ContextForm::SummaryInstructions,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::SubagentStart | HookEvent::SessionStart => AnswerRoute {
+                context: ContextForm::AdditionalContext,
+                ..AnswerRoute::IGNORED
+            },
+            HookEvent::SessionEnd => AnswerRoute::IGNORED,
+        })
     }
 
     fn hook_command_preview(

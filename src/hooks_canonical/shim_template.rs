@@ -23,7 +23,10 @@
 //!   independent of how many positionals the shim itself takes.
 //! - stdout: provider-shaped hook output, synthesized from the user
 //!   script's canonical stdout via the output-translation `jq` program
-//!   inlined at codegen time. Empty when the user script emits nothing.
+//!   inlined at codegen time. The program is specific to the event, because
+//!   each event has its own output form. Empty when the user script emits
+//!   nothing, and on Claude Code also when its answer has no effect on the
+//!   event; Cursor then gets `{}`.
 //! - exit code: passthrough of the user script's exit code; never altered
 //!   by the shim itself except for the two pre-flight errors below.
 //! - stderr: passthrough of the user script's stderr; pre-flight errors
@@ -36,7 +39,8 @@
 //!
 //! ## Translation-failure exits
 //!
-//! - Provider stdin not valid JSON (input-`jq` exits non-zero) → exit 1
+//! - Provider stdin empty or not valid JSON (input-`jq` prints nothing or
+//!   exits non-zero) → exit 1
 //!   with an `agentspec:`-prefixed stderr line, before the user script is
 //!   run. Surfaces malformed provider payloads loudly rather than letting
 //!   them propagate as a silently-corrupt canonical payload.
@@ -46,7 +50,11 @@
 //!   output-format bugs loudly rather than letting them appear as "hook
 //!   silently emitted nothing" to the provider runtime.
 
-use crate::hooks_canonical::{ProviderName, SCHEMA_VERSION};
+use super::answer_route::{AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader};
+use super::{
+    BRACED_CONTEXT_HEADING, CURSOR_FOLLOW_UP_LIMIT, ProviderName, SCHEMA_VERSION,
+    STOP_DENY_WITHOUT_REASON, TOOL_DENY_WITHOUT_REASON, answer_route_for,
+};
 use crate::spec::HookEvent;
 
 /// Render a complete POSIX shell shim for the given (`provider`, `event`)
@@ -70,8 +78,8 @@ pub fn shim_script(provider: ProviderName, event: HookEvent) -> String {
     let event_snake = event.snake_case();
     let claude_in = claude_input_jq(event);
     let cursor_in = cursor_input_jq(event);
-    let claude_out = claude_output_jq(event);
-    let cursor_out = cursor_output_jq();
+    let claude_out = output_jq_program(ProviderName::Claude, event);
+    let cursor_out = output_jq_program(ProviderName::Cursor, event);
     let log_tag_init = r#"LOG_TAG="agentspec [$HOOK_ID]""#.to_string();
 
     // String replacement (not `format!`) so the embedded `jq` programs need
@@ -152,7 +160,8 @@ _alog "event=__EVENT_SNAKE__ provider=$_detected argc=$#"
 
 CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
-if [ "$JQ_INPUT_EXIT" -ne 0 ]; then
+# jq exits 0 and prints nothing when stdin holds no value at all.
+if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
     _alog "error: input translation failed"
     printf '%s: input translation failed (jq exited %s); provider stdin is not valid JSON or did not match the expected shape\n' "$LOG_TAG" "$JQ_INPUT_EXIT" >&2
     exit 1
@@ -167,7 +176,7 @@ _alog "$USER_OUTPUT"
 _alog "user_exit=$USER_EXIT"
 
 if [ -n "$USER_OUTPUT" ]; then
-    PROVIDER_OUTPUT=$(printf '%s' "$USER_OUTPUT" | jq -c "$OUTPUT_JQ" 2>&1)
+    PROVIDER_OUTPUT=$({ printf '%s\n' "$RAW"; printf '%s\n' "$USER_OUTPUT"; } | jq -crn "$OUTPUT_JQ" 2>&1)
     JQ_OUTPUT_EXIT=$?
     if [ "$JQ_OUTPUT_EXIT" -ne 0 ]; then
         _alog "error: output translation failed: $PROVIDER_OUTPUT"
@@ -176,7 +185,9 @@ if [ -n "$USER_OUTPUT" ]; then
     fi
     _alog "provider_output"
     _alog "$PROVIDER_OUTPUT"
-    printf '%s\n' "$PROVIDER_OUTPUT"
+    if [ -n "$PROVIDER_OUTPUT" ]; then
+        printf '%s\n' "$PROVIDER_OUTPUT"
+    fi
 fi
 
 exit "$USER_EXIT"
@@ -220,23 +231,126 @@ fn input_jq_program(provider: ProviderName, event: HookEvent) -> &'static str {
     }
 }
 
+/// Binds the hook input to `$hook` and yields the script's one answer, or
+/// nothing for output that is only whitespace. A provider reads one object, so
+/// a deny printed beside another value could be lost.
+const READ_HOOK_AND_OUTPUT: &str = r#"input as $hook | [inputs] | (if length > 1 then error("the script printed more than one JSON value") else .[] end) | "#;
+
 const CANONICAL_OUTPUT_VALIDATE: &str = r#"(if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | "#;
 
-fn claude_output_jq(event: HookEvent) -> String {
-    let transform = CLAUDE_OUT.replace("__EVENT_PASCAL__", event.pascal_case());
-    format!("{CANONICAL_OUTPUT_VALIDATE}{transform}")
-}
+/// Rejects a value the canonical schema does not allow, as `CanonicalOutput`'s
+/// types do. Unchecked, a misspelled `deny` would have no effect and no error.
+const CANONICAL_OUTPUT_VALIDATE_VALUES: &str = r#"(. as $output | [
+    (.permission_decision | select(. != null and . != "allow" and . != "deny" and . != "ask") | "permission_decision must be \"allow\", \"deny\", or \"ask\""),
+    ("schema_version", "decision_reason", "user_facing_message", "additional_context" | select($output[.] | type | . != "null" and . != "string") | . + " must be a string"),
+    (.updated_input | select(type != "null" and type != "object") | "updated_input must be an object")
+  ] as $invalid | if ($invalid | length) > 0 then error("invalid canonical output values: " + ($invalid | join("; "))) else . end) | "#;
 
-fn cursor_output_jq() -> String {
-    format!("{CANONICAL_OUTPUT_VALIDATE}{CURSOR_OUT}")
-}
-
-#[cfg(test)]
+/// The program that turns a hook's input and its script's output, read from
+/// one stream in that order, into what `provider` receives on `event`.
 fn output_jq_program(provider: ProviderName, event: HookEvent) -> String {
-    match provider {
-        ProviderName::Claude => claude_output_jq(event),
-        ProviderName::Cursor => cursor_output_jq(),
+    let route = answer_route_for(provider, event);
+    let transform = match provider {
+        ProviderName::Claude => claude_output_jq(event, route),
+        ProviderName::Cursor => cursor_output_jq(route),
+    };
+    format!(
+        "{READ_HOOK_AND_OUTPUT}{CANONICAL_OUTPUT_VALIDATE}{CANONICAL_OUTPUT_VALIDATE_VALUES}{transform}"
+    )
+}
+
+/// Mirrors `to_claude_stdout`.
+fn claude_output_jq(event: HookEvent, route: AnswerRoute) -> String {
+    let deny_fields = match route.deny {
+        DenyForm::Permission => {
+            return CLAUDE_PERMISSION_OUT.replace("__EVENT_PASCAL__", event.pascal_case());
+        }
+        DenyForm::Block => CLAUDE_BLOCK_FIELDS,
+        DenyForm::StopPrompt | DenyForm::FollowUp | DenyForm::AsContext | DenyForm::Ignored => "",
+    };
+    let context_field = match route.context {
+        ContextForm::SummaryInstructions => {
+            let texts = answer_texts_jq(route.reason_reader);
+            let transform =
+                CLAUDE_SUMMARY_OUT.replace("__BRACED_CONTEXT_HEADING__", BRACED_CONTEXT_HEADING);
+            return format!("{texts}{transform}");
+        }
+        ContextForm::AdditionalContext => CLAUDE_CONTEXT_FIELD,
+        ContextForm::FollowUp | ContextForm::Ignored => "",
+    };
+    if deny_fields.is_empty() && context_field.is_empty() {
+        return "empty".to_string();
     }
+    let texts = answer_texts_jq(route.reason_reader);
+    let context_field = context_field.replace("__EVENT_PASCAL__", event.pascal_case());
+    let deny = if deny_fields.is_empty() {
+        ""
+    } else {
+        "| (.permission_decision == \"deny\") as $deny\n"
+    };
+    format!(
+        "{texts}{deny}| {{\n{deny_fields}{context_field}  }}\n| with_entries(select(.value != null)) | select(length > 0)"
+    )
+}
+
+/// Mirrors `to_cursor_stdout`.
+fn cursor_output_jq(route: AnswerRoute) -> String {
+    if route.reason_reader == Some(ReasonReader::Both) {
+        return CURSOR_PERMISSION_OUT.to_string();
+    }
+    let texts = answer_texts_jq(route.reason_reader);
+    match route.deny {
+        DenyForm::Permission => {
+            let decision = match route.ask {
+                AskForm::Permission => ".permission_decision",
+                AskForm::AsDeny => {
+                    r#"(if .permission_decision == "ask" then "deny" else .permission_decision end)"#
+                }
+                AskForm::Ignored => {
+                    r#"(if .permission_decision == "ask" then null else .permission_decision end)"#
+                }
+            };
+            let transform = CURSOR_ONE_SLOT_PERMISSION_OUT.replace("__DECISION__", decision);
+            format!("{texts}{transform}")
+        }
+        DenyForm::StopPrompt => format!("{texts}{CURSOR_STOP_PROMPT_OUT}"),
+        DenyForm::FollowUp => {
+            let message = CURSOR_MESSAGE.replace("__WITHOUT_REASON__", STOP_DENY_WITHOUT_REASON);
+            let transform =
+                CURSOR_FOLLOW_UP_OUT.replace("__LIMIT__", &CURSOR_FOLLOW_UP_LIMIT.to_string());
+            format!("{texts}{message}{transform}")
+        }
+        DenyForm::AsContext => {
+            let message = CURSOR_MESSAGE.replace("__WITHOUT_REASON__", TOOL_DENY_WITHOUT_REASON);
+            format!("{texts}{message}{CURSOR_AS_CONTEXT_OUT}")
+        }
+        DenyForm::Block | DenyForm::Ignored => match route.context {
+            ContextForm::AdditionalContext => format!("{texts}{CURSOR_CONTEXT_OUT}"),
+            ContextForm::SummaryInstructions | ContextForm::FollowUp | ContextForm::Ignored => {
+                if route.shows_user_message {
+                    CURSOR_USER_MESSAGE_OUT.to_string()
+                } else {
+                    "{}".to_string()
+                }
+            }
+        },
+    }
+}
+
+/// Bind `$reason`, chosen by who reads it, and `$context`. An empty string
+/// counts as no text. A route that ignores a deny gets no `$reason`.
+fn answer_texts_jq(reader: Option<ReasonReader>) -> String {
+    let order = match reader {
+        Some(ReasonReader::Agent) => Some(".decision_reason, .user_facing_message"),
+        Some(ReasonReader::User) => Some(".user_facing_message, .decision_reason"),
+        Some(ReasonReader::Both) | None => None,
+    };
+    let reason = order
+        .map(|order| format!("(first(({order}) | text) // null) as $reason\n| "))
+        .unwrap_or_default();
+    format!(
+        "def text: select(. != null and . != \"\");\n{reason}(first(.additional_context | text) // null) as $context\n"
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -529,19 +643,18 @@ const CURSOR_USER_PROMPT_SUBMIT_IN: &str = r#"{
 // ---------------------------------------------------------------------------
 // Output-translation jq programs.
 //
-// The output shape is event-uniform within a provider: Claude wraps every
-// event in `hookSpecificOutput` with `hookEventName` set to the event's
-// PascalCase form; Cursor flattens fields at the top level. Both filter
-// null fields via `with_entries(select(.value != null))` so absent canonical
-// fields don't pollute provider stdout.
+// Each event has its own form on each provider, which `answer_route` names, so
+// a program is built per `(ProviderName, HookEvent)` pair from the parts below.
+// Every part mirrors a branch of `to_claude_stdout` or `to_cursor_stdout` in
+// `src/hooks_canonical.rs`, and the parity tests hold the two together. An
+// answer the event cannot carry out is left out, and null fields are dropped,
+// so the provider never sees a field it would ignore or reject.
 //
-// On Claude, `(.decision_reason // .user_facing_message)` implements the
-// documented fallback: Claude has one reason slot
-// (`permissionDecisionReason`), `decision_reason` is the primary, and
-// `user_facing_message` falls back when it's absent. Matches
-// `to_claude_stdout` in `src/hooks_canonical.rs`.
+// A part that starts with `|` follows the bindings of `answer_texts_jq`.
 
-const CLAUDE_OUT: &str = r#"{
+// `(.decision_reason // .user_facing_message)`: Claude Code has one reason slot
+// here, read by the agent. An empty string counts as a reason.
+const CLAUDE_PERMISSION_OUT: &str = r#"{
   hookSpecificOutput: ({
     hookEventName: "__EVENT_PASCAL__",
     permissionDecision: .permission_decision,
@@ -549,9 +662,22 @@ const CLAUDE_OUT: &str = r#"{
     additionalContext: .additional_context,
     updatedInput: .updated_input
   } | with_entries(select(.value != null)))
-}"#;
+} | select((.hookSpecificOutput | length) > 1)"#;
 
-const CURSOR_OUT: &str = r"{
+const CLAUDE_BLOCK_FIELDS: &str = r#"    decision: (if $deny then "block" else null end),
+    reason: (if $deny then $reason else null end),
+"#;
+
+const CLAUDE_CONTEXT_FIELD: &str = r#"    hookSpecificOutput: (if $context then {hookEventName: "__EVENT_PASCAL__", additionalContext: $context} else null end)
+"#;
+
+const CLAUDE_SUMMARY_OUT: &str = r#"| if .permission_decision == "deny" then
+    {decision: "block", reason: $reason} | with_entries(select(.value != null))
+  elif $context == null then empty
+  elif ([$context | explode[] | select(. > 32)][0] == 123) then "__BRACED_CONTEXT_HEADING__\n" + $context
+  else $context end"#;
+
+const CURSOR_PERMISSION_OUT: &str = r"{
   permission: .permission_decision,
   agent_message: .decision_reason,
   user_message: .user_facing_message,
@@ -559,9 +685,40 @@ const CURSOR_OUT: &str = r"{
   updated_input: .updated_input
 } | with_entries(select(.value != null))";
 
+const CURSOR_ONE_SLOT_PERMISSION_OUT: &str = r#"| __DECISION__ as $decision
+| {
+    permission: $decision,
+    user_message: (if $decision == "deny" then $reason else null end)
+  }
+| with_entries(select(.value != null))"#;
+
+const CURSOR_STOP_PROMPT_OUT: &str = r#"| (.permission_decision == "deny") as $deny
+| {
+    continue: (if $deny then false else null end),
+    user_message: (if $deny then $reason else null end),
+    additional_context: $context
+  }
+| with_entries(select(.value != null))"#;
+
+const CURSOR_MESSAGE: &str = r#"| ([(if .permission_decision == "deny" then $reason // "__WITHOUT_REASON__" else null end), $context]
+    | map(select(. != null)) | join("\n\n")) as $message
+"#;
+
+// The type check comes first because `null < 5` is true in jq.
+const CURSOR_FOLLOW_UP_OUT: &str = r#"| if $message != "" and $hook.status == "completed" and ($hook.loop_count | type) == "number" and $hook.loop_count < __LIMIT__
+  then {followup_message: $message} else {} end"#;
+
+const CURSOR_AS_CONTEXT_OUT: &str =
+    r#"| if $message != "" then {additional_context: $message} else {} end"#;
+
+const CURSOR_CONTEXT_OUT: &str = r"| if $context then {additional_context: $context} else {} end";
+
+const CURSOR_USER_MESSAGE_OUT: &str = r#"{user_message: .user_facing_message}
+| with_entries(select(.value != null and .value != ""))"#;
+
 #[cfg(test)]
 mod tests {
-    use std::process::{Command, Stdio};
+    use std::process::{Command, Output, Stdio};
 
     use serde_json::Value;
 
@@ -786,7 +943,17 @@ mod tests {
         stdin: &str,
         env: &[(&str, &str)],
     ) -> (i32, String, String) {
-        let mut cmd = Command::new("sh");
+        exec_shim_under("sh", shim, user_script, stdin, env)
+    }
+
+    fn exec_shim_under(
+        shell: &str,
+        shim: &std::path::Path,
+        user_script: &std::path::Path,
+        stdin: &str,
+        env: &[(&str, &str)],
+    ) -> (i32, String, String) {
+        let mut cmd = Command::new(shell);
         cmd.arg(shim)
             .arg(user_script)
             .stdin(Stdio::piped())
@@ -1000,6 +1167,30 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
     }
 
     #[test]
+    fn e2e_empty_provider_stdin_exits_one_before_the_script_runs() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Claude, HookEvent::PreToolUse);
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\ntouch \"$(dirname \"$0\")/ran\"\nprintf '%s' '{\"permission_decision\":\"deny\"}'\n",
+        );
+        for stdin in ["", " \n"] {
+            let (code, stdout, stderr) = exec_shim_with_stdin(&shim, &user, stdin);
+            assert_eq!(code, 1, "{stdin:?}: stdout={stdout} stderr={stderr}");
+            assert_eq!(stdout, "", "{stdin:?}");
+            assert!(
+                stderr.contains("input translation failed"),
+                "{stdin:?}: stderr={stderr}"
+            );
+            assert!(!dir.path().join("ran").exists(), "{stdin:?}: script ran");
+        }
+    }
+
+    #[test]
     fn e2e_user_script_emits_invalid_json_exits_one() {
         if !jq_available() {
             return;
@@ -1055,22 +1246,30 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
     // ignored; `serde_json`'s default `BTreeMap` and jq's insertion-order
     // construction differ in byte form but produce identical `Value`).
 
-    fn run_jq(program: &str, stdin: &str) -> Value {
-        run_jq_with_args(&[], program, stdin)
-    }
-
-    /// Like `run_jq`, but binds `$hook_id` the way the shim's input
+    /// Run an input program, binding `$hook_id` the way the shim's input
     /// translation does — every input program references it, and jq
     /// rejects a program naming an unbound variable.
     fn run_input_jq(program: &str, stdin: &str, hook_id: &str) -> Value {
-        run_jq_with_args(&["--arg", "hook_id", hook_id], program, stdin)
+        let out = run_jq(&["-c", "--arg", "hook_id", hook_id, program], stdin);
+        assert!(
+            out.status.success(),
+            "jq failed: stderr={}, program={program}",
+            String::from_utf8_lossy(&out.stderr),
+        );
+        serde_json::from_slice(&out.stdout).expect("parse jq output")
     }
 
-    fn run_jq_with_args(args: &[&str], program: &str, stdin: &str) -> Value {
+    /// Run an output program over the stream the shim's output step feeds it.
+    fn run_output_jq(program: &str, hook_input: &str, script_output: &str) -> Output {
+        run_jq(
+            &["-crn", program],
+            &format!("{hook_input}\n{script_output}\n"),
+        )
+    }
+
+    fn run_jq(args: &[&str], stdin: &str) -> Output {
         let mut child = Command::new("jq")
-            .arg("-c")
             .args(args)
-            .arg(program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -1081,13 +1280,7 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
             let mut s = child.stdin.take().expect("jq stdin");
             s.write_all(stdin.as_bytes()).expect("write");
         }
-        let out = child.wait_with_output().expect("wait jq");
-        assert!(
-            out.status.success(),
-            "jq failed: stderr={}, program={program}",
-            String::from_utf8_lossy(&out.stderr),
-        );
-        serde_json::from_slice(&out.stdout).expect("parse jq output")
+        child.wait_with_output().expect("wait jq")
     }
 
     fn fixture_for(provider: ProviderName, event: HookEvent) -> &'static str {
@@ -1186,61 +1379,213 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"blocked"}'
         }
     }
 
+    /// Script outputs that take every branch of the two implementations.
+    fn canonical_outputs() -> Vec<CanonicalOutput> {
+        type Texts = (
+            Option<&'static str>,
+            Option<&'static str>,
+            Option<&'static str>,
+        );
+        let output =
+            |decision, (for_agent, for_user, context): Texts, updated_input| CanonicalOutput {
+                schema_version: SCHEMA_VERSION.to_string(),
+                permission_decision: decision,
+                decision_reason: for_agent.map(str::to_string),
+                user_facing_message: for_user.map(str::to_string),
+                additional_context: context.map(str::to_string),
+                updated_input,
+            };
+        let deny = Some(PermissionDecision::Deny);
+        let (agent, user) = (Some("for agent"), Some("for user"));
+        [
+            (None, (None, None, None)),
+            (None, (None, None, Some("ctx"))),
+            (None, (None, None, Some(""))),
+            (None, (None, None, Some("two\nlines, \"quoted\" and it's"))),
+            (None, (None, None, Some("{ braced }"))),
+            (None, (None, None, Some(" \n\t{ braced }"))),
+            (None, (None, user, None)),
+            (deny, (None, None, None)),
+            (deny, (agent, None, None)),
+            (deny, (None, user, None)),
+            (deny, (agent, user, None)),
+            (deny, (agent, None, Some("ctx"))),
+            (deny, (None, None, Some("ctx"))),
+            (deny, (Some(""), Some(""), Some(""))),
+            (deny, (Some(""), user, None)),
+            (Some(PermissionDecision::Allow), (None, None, None)),
+            (Some(PermissionDecision::Allow), (agent, None, Some("ctx"))),
+            (Some(PermissionDecision::Ask), (None, None, None)),
+            (Some(PermissionDecision::Ask), (agent, user, Some("ctx"))),
+        ]
+        .into_iter()
+        .map(|(decision, texts)| output(decision, texts, None))
+        .chain([output(
+            deny,
+            (agent, user, Some("ctx")),
+            Some(serde_json::json!({"command": "ls -al"})),
+        )])
+        .collect()
+    }
+
+    /// Hook inputs that decide a follow-up both ways: the fixture, a repeat
+    /// stop at the limit, an aborted stop, and one without the two fields.
+    fn hook_inputs(provider: ProviderName, event: HookEvent) -> [Value; 4] {
+        let fixture: Value =
+            serde_json::from_str(fixture_for(provider, event)).expect("parse fixture");
+        let with = |status: &str, loop_count: u32| {
+            let mut input = fixture.clone();
+            input["status"] = status.into();
+            input["loop_count"] = loop_count.into();
+            input
+        };
+        let mut without = fixture.clone();
+        let fields = without.as_object_mut().expect("fixture is an object");
+        fields.remove("status");
+        fields.remove("loop_count");
+        [
+            fixture.clone(),
+            with("completed", CURSOR_FOLLOW_UP_LIMIT),
+            with("aborted", 0),
+            without,
+        ]
+    }
+
+    /// Hold `provider`'s output program for `event` to the Rust reference over
+    /// every sample answer. Text is compared as text, because `pre_compact`
+    /// prints plain text on Claude Code; two objects are compared as values,
+    /// because the order of their keys may differ.
+    fn assert_output_parity(provider: ProviderName, event: HookEvent, hook_input: &Value) {
+        let program = output_jq_program(provider, event);
+        for out in canonical_outputs() {
+            let rust = out
+                .to_provider_stdout(provider, event, hook_input)
+                .expect("Rust to_provider_stdout");
+            let wire = serde_json::to_string(&out).expect("serialize canonical out");
+            let run = run_output_jq(&program, &hook_input.to_string(), &wire);
+            assert!(
+                run.status.success(),
+                "jq failed for {provider:?}/{event:?}: stderr={}, program={program}",
+                String::from_utf8_lossy(&run.stderr),
+            );
+            let jq = String::from_utf8(run.stdout).expect("jq prints UTF-8");
+            let jq = jq.strip_suffix('\n').unwrap_or(&jq);
+            let context = format!("{provider:?}/{event:?}, input={hook_input}, output={wire}");
+            if rust.starts_with('{') && jq.starts_with('{') {
+                let parse = |text: &str| -> Value {
+                    serde_json::from_str(text)
+                        .unwrap_or_else(|e| panic!("{text:?} is not JSON for {context}: {e}"))
+                };
+                assert_eq!(parse(&rust), parse(jq), "output parity for {context}");
+            } else {
+                assert_eq!(rust, jq, "output parity for {context}");
+            }
+        }
+    }
+
     #[test]
     fn parity_output_rust_vs_jq() {
         if !jq_available() {
             return;
         }
-        let canonical_outputs = [
-            // Empty (envelope-only) — Cursor produces {}, Claude
-            // produces {hookSpecificOutput: {hookEventName: "..."}}.
-            CanonicalOutput {
-                schema_version: SCHEMA_VERSION.to_string(),
-                permission_decision: None,
-                decision_reason: None,
-                user_facing_message: None,
-                additional_context: None,
-                updated_input: None,
-            },
-            // Deny with reason.
-            CanonicalOutput {
-                schema_version: SCHEMA_VERSION.to_string(),
-                permission_decision: Some(PermissionDecision::Deny),
-                decision_reason: Some("blocked".into()),
-                user_facing_message: None,
-                additional_context: None,
-                updated_input: None,
-            },
-            // Deny with both reasons + additional_context + updated_input.
-            CanonicalOutput {
-                schema_version: SCHEMA_VERSION.to_string(),
-                permission_decision: Some(PermissionDecision::Deny),
-                decision_reason: Some("for model".into()),
-                user_facing_message: Some("for user".into()),
-                additional_context: Some("ctx".into()),
-                updated_input: Some(serde_json::json!({"command": "ls -al"})),
-            },
-        ];
-        for (provider, event) in [
-            (ProviderName::Claude, HookEvent::PreToolUse),
-            (ProviderName::Cursor, HookEvent::PreToolUse),
-            (ProviderName::Claude, HookEvent::UserPromptSubmit),
-            (ProviderName::Cursor, HookEvent::UserPromptSubmit),
-        ] {
-            let program = output_jq_program(provider, event);
-            for out in &canonical_outputs {
-                let canonical_wire = serde_json::to_string(out).expect("serialize canonical out");
-                let rust_text = out
-                    .to_provider_stdout(provider, event)
-                    .expect("Rust to_provider_stdout");
-                let rust_value: Value = serde_json::from_str(&rust_text).expect("parse Rust out");
-                let jq_value = run_jq(&program, &canonical_wire);
-                assert_eq!(
-                    rust_value, jq_value,
-                    "output parity mismatch for {provider:?}/{event:?}:\n  rust={rust_value}\n  jq={jq_value}",
-                );
+        for (provider, event) in all_pairs() {
+            for hook_input in hook_inputs(provider, event) {
+                assert_output_parity(provider, event, &hook_input);
             }
         }
+    }
+
+    /// Both implementations write some route values together, so they read
+    /// only part of the route. A combination missing here would be dropped
+    /// without a sign, and by both, so no parity test would notice.
+    #[test]
+    fn every_route_is_one_the_programs_carry_out_in_full() {
+        for (provider, event) in all_pairs() {
+            let route = answer_route_for(provider, event);
+            let forms = (route.deny, route.context, route.ask);
+            let carried_out = match (provider, route.reason_reader) {
+                (ProviderName::Claude, _) => matches!(
+                    forms,
+                    (
+                        DenyForm::Permission,
+                        ContextForm::AdditionalContext,
+                        AskForm::Permission
+                    ) | (
+                        DenyForm::Block,
+                        ContextForm::AdditionalContext | ContextForm::SummaryInstructions,
+                        AskForm::Ignored
+                    ) | (
+                        DenyForm::Ignored,
+                        ContextForm::AdditionalContext | ContextForm::Ignored,
+                        AskForm::Ignored
+                    )
+                ),
+                (ProviderName::Cursor, Some(ReasonReader::Both)) => matches!(
+                    forms,
+                    (
+                        DenyForm::Permission,
+                        ContextForm::AdditionalContext,
+                        AskForm::Permission
+                    )
+                ),
+                (ProviderName::Cursor, _) => matches!(
+                    forms,
+                    (DenyForm::Permission, ContextForm::Ignored, _)
+                        | (
+                            DenyForm::StopPrompt | DenyForm::AsContext | DenyForm::Ignored,
+                            ContextForm::AdditionalContext,
+                            AskForm::Ignored
+                        )
+                        | (DenyForm::FollowUp, ContextForm::FollowUp, AskForm::Ignored)
+                        | (DenyForm::Ignored, ContextForm::Ignored, AskForm::Ignored)
+                ),
+            };
+            let user_message_carried_out = !route.shows_user_message
+                || forms == (DenyForm::Ignored, ContextForm::Ignored, AskForm::Ignored);
+            assert!(
+                carried_out && user_message_carried_out,
+                "{provider:?}/{event:?}: teach both implementations {route:?} first"
+            );
+        }
+    }
+
+    #[test]
+    fn jq_programs_hold_no_single_quote() {
+        // Each program sits in a single-quoted shell string.
+        for (provider, event) in all_pairs() {
+            assert!(!input_jq_program(provider, event).contains('\''));
+            assert!(!output_jq_program(provider, event).contains('\''));
+        }
+    }
+
+    #[test]
+    fn canonical_output_has_exactly_six_fields() {
+        let fields = [
+            "schema_version",
+            "permission_decision",
+            "decision_reason",
+            "user_facing_message",
+            "additional_context",
+            "updated_input",
+        ];
+        let every_field_set = CanonicalOutput {
+            schema_version: SCHEMA_VERSION.to_string(),
+            permission_decision: Some(PermissionDecision::Deny),
+            decision_reason: Some("for agent".into()),
+            user_facing_message: Some("for user".into()),
+            additional_context: Some("ctx".into()),
+            updated_input: Some(serde_json::json!({})),
+        };
+        let wire = serde_json::to_value(&every_field_set).expect("serialize");
+        let mut keys: Vec<&String> = wire.as_object().expect("an object").keys().collect();
+        let mut sorted = fields;
+        keys.sort();
+        sorted.sort_unstable();
+        assert_eq!(keys, sorted);
+        assert!(
+            CANONICAL_OUTPUT_VALIDATE.contains(&serde_json::json!(fields).to_string()),
+            "the shim accepts a different set: {CANONICAL_OUTPUT_VALIDATE}"
+        );
     }
 
     #[test]
@@ -1285,6 +1630,89 @@ printf '%s' '{"permmission_decision":"deny"}'
         assert_eq!(code, 1, "stderr={stderr}");
         assert!(stderr.contains("unrecognized"), "stderr={stderr}");
         assert!(stderr.contains("permmission_decision"), "stderr={stderr}");
+    }
+
+    #[test]
+    fn e2e_invalid_value_rejected_on_every_event() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            r#"#!/usr/bin/env sh
+cat > /dev/null
+printf '%s' '{"permission_decision":"block","additional_context":5}'
+"#,
+        );
+        for (provider, event) in all_pairs() {
+            let shim = write_shim(dir.path(), provider, event);
+            let (code, stdout, stderr) =
+                exec_shim_with_stdin(&shim, &user, fixture_for(provider, event));
+            assert_eq!(code, 1, "{provider:?}/{event:?}: stderr={stderr}");
+            assert_eq!(stdout, "", "{provider:?}/{event:?}");
+            assert!(
+                stderr.contains(
+                    r#"invalid canonical output values: permission_decision must be "allow", "deny", or "ask"; additional_context must be a string"#
+                ),
+                "{provider:?}/{event:?}: stderr={stderr}"
+            );
+        }
+    }
+
+    #[test]
+    fn e2e_more_than_one_value_rejected_on_every_event() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\ncat > /dev/null\necho '{}'\necho '{\"permission_decision\":\"deny\"}'\n",
+        );
+        for (provider, event) in all_pairs() {
+            let shim = write_shim(dir.path(), provider, event);
+            let (code, stdout, stderr) =
+                exec_shim_with_stdin(&shim, &user, fixture_for(provider, event));
+            assert_eq!(code, 1, "{provider:?}/{event:?}: stderr={stderr}");
+            assert_eq!(stdout, "", "{provider:?}/{event:?}");
+            assert!(
+                stderr.contains("the script printed more than one JSON value"),
+                "{provider:?}/{event:?}: stderr={stderr}"
+            );
+        }
+    }
+
+    #[test]
+    fn e2e_whitespace_output_counts_as_no_answer() {
+        if !jq_available() {
+            return;
+        }
+        for provider in [ProviderName::Claude, ProviderName::Cursor] {
+            let stdout = shim_stdout(
+                provider,
+                HookEvent::Stop,
+                fixture_for(provider, HookEvent::Stop),
+                " \n\t \n",
+            );
+            assert_eq!(stdout, "", "{provider:?}");
+        }
+    }
+
+    #[test]
+    fn e2e_null_fields_count_as_absent() {
+        if !jq_available() {
+            return;
+        }
+        let stdout = shim_stdout(
+            ProviderName::Claude,
+            HookEvent::Stop,
+            fixture_for(ProviderName::Claude, HookEvent::Stop),
+            r#"{"schema_version":null,"permission_decision":null,"decision_reason":null,"user_facing_message":null,"additional_context":null,"updated_input":null}"#,
+        );
+        assert_eq!(stdout, "");
     }
 
     #[test]
@@ -1382,30 +1810,33 @@ printf '%s' '{"schema_version":"1.2.0","permission_decision":"deny"}'
                 r#"{"permission_decision":"deny","extra_debug":"foo"}"#,
                 "extra field",
             ),
+            (r#"{"permission_decision":"block"}"#, "unknown decision"),
+            (r#"{"permission_decision":"Deny"}"#, "misspelled decision"),
+            (r#"{"permission_decision":true}"#, "non-string decision"),
+            (
+                r#"{"permission_decision":"deny","decision_reason":5}"#,
+                "non-string reason",
+            ),
+            (
+                r#"{"decision_reason":false,"user_facing_message":"u"}"#,
+                "false reason",
+            ),
+            (r#"{"user_facing_message":["u"]}"#, "non-string message"),
+            (r#"{"additional_context":{"a":1}}"#, "non-string context"),
+            (r#"{"schema_version":1}"#, "non-string version"),
+            (r#"{"updated_input":"ls -al"}"#, "string input"),
+            (r#"{"updated_input":false}"#, "false input"),
+            (
+                "{}\n{\"permission_decision\":\"deny\"}",
+                "more than one value",
+            ),
         ];
         let program = output_jq_program(ProviderName::Claude, HookEvent::PreToolUse);
         for (input, label) in invalid_outputs {
             let rust_result = serde_json::from_str::<CanonicalOutput>(input);
             assert!(rust_result.is_err(), "Rust should reject {label}: {input}");
 
-            let jq_result = Command::new("jq")
-                .arg("-c")
-                .arg(&program)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .and_then(|mut child| {
-                    use std::io::Write;
-                    child
-                        .stdin
-                        .take()
-                        .expect("jq stdin")
-                        .write_all(input.as_bytes())
-                        .expect("write");
-                    child.wait_with_output()
-                })
-                .expect("run jq");
+            let jq_result = run_output_jq(&program, "{}", input);
             assert!(
                 !jq_result.status.success(),
                 "jq should reject {label}: {input} (stderr={})",
@@ -1610,47 +2041,152 @@ printf '%s' '{"permission_decision":"deny","decision_reason":"test"}'
         if !jq_available() {
             return;
         }
-        let canonical_outputs = [
-            CanonicalOutput {
-                schema_version: SCHEMA_VERSION.to_string(),
-                permission_decision: Some(PermissionDecision::Deny),
-                decision_reason: Some("blocked".into()),
-                user_facing_message: None,
-                additional_context: None,
-                updated_input: None,
-            },
-            CanonicalOutput {
-                schema_version: SCHEMA_VERSION.to_string(),
-                permission_decision: Some(PermissionDecision::Deny),
-                decision_reason: Some("for model".into()),
-                user_facing_message: Some("for user".into()),
-                additional_context: Some("ctx".into()),
-                updated_input: Some(serde_json::json!({"command": "ls -al"})),
-            },
-        ];
-        let events = [
-            HookEvent::PreToolUse,
-            HookEvent::PostToolUse,
-            HookEvent::SessionStart,
-            HookEvent::UserPromptSubmit,
-        ];
-        for event in events {
-            for detected in [ProviderName::Claude, ProviderName::Cursor] {
-                let program = output_jq_program(detected, event);
-                for out in &canonical_outputs {
-                    let canonical_wire = serde_json::to_string(out).expect("serialize");
-                    let rust_text = out
-                        .to_provider_stdout(detected, event)
-                        .expect("Rust to_provider_stdout");
-                    let rust_value: Value =
-                        serde_json::from_str(&rust_text).expect("parse Rust out");
-                    let jq_value = run_jq(&program, &canonical_wire);
-                    assert_eq!(
-                        rust_value, jq_value,
-                        "cross-host output parity mismatch: detected={detected:?}, event={event:?}",
-                    );
-                }
+        for (host, event) in all_pairs() {
+            // The shim picks the program by the app it detects, whichever
+            // provider it was compiled for.
+            for compiled_for in [ProviderName::Claude, ProviderName::Cursor] {
+                let shim = shim_script(compiled_for, event);
+                let branch = shim
+                    .split_once(&format!("    _detected={}\n", host.wire_name()))
+                    .and_then(|(_, rest)| rest.split_once("    _detected=").or(Some((rest, ""))))
+                    .map(|(branch, _)| branch)
+                    .unwrap_or_default();
+                let program = output_jq_program(host, event);
+                assert!(
+                    branch.contains(&format!("OUTPUT_JQ='{program}'\n")),
+                    "the {compiled_for:?} shim for {event:?} runs another program under {host:?}"
+                );
             }
+            for hook_input in hook_inputs(host, event) {
+                let detected = CanonicalInput::detect_provider(&hook_input.to_string())
+                    .unwrap_or_else(|e| panic!("detect_provider failed: {e}"));
+                assert_eq!(detected, host, "{hook_input}");
+                assert_output_parity(detected, event, &hook_input);
+            }
+        }
+    }
+
+    /// The stdout of `provider`'s shim for `event` when its script prints
+    /// `answer`, checked to have exited 0.
+    fn shim_stdout(
+        provider: ProviderName,
+        event: HookEvent,
+        hook_input: &str,
+        answer: &str,
+    ) -> String {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), provider, event);
+        std::fs::write(dir.path().join("answer.json"), answer).expect("write answer");
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\ncat > /dev/null\ncat \"$(dirname \"$0\")/answer.json\"\n",
+        );
+        let (code, stdout, stderr) = exec_shim_with_stdin(&shim, &user, hook_input);
+        assert_eq!(code, 0, "stderr={stderr}");
+        stdout
+    }
+
+    #[test]
+    fn e2e_claude_stop_deny_prints_decision() {
+        if !jq_available() {
+            return;
+        }
+        let stdout = shim_stdout(
+            ProviderName::Claude,
+            HookEvent::Stop,
+            fixture_for(ProviderName::Claude, HookEvent::Stop),
+            r#"{"permission_decision":"deny","decision_reason":"run the tests"}"#,
+        );
+        assert_eq!(
+            stdout,
+            "{\"decision\":\"block\",\"reason\":\"run the tests\"}\n"
+        );
+    }
+
+    #[test]
+    fn e2e_claude_answer_without_effect_prints_nothing() {
+        if !jq_available() {
+            return;
+        }
+        let stdout = shim_stdout(
+            ProviderName::Claude,
+            HookEvent::Stop,
+            fixture_for(ProviderName::Claude, HookEvent::Stop),
+            r#"{"permission_decision":"allow"}"#,
+        );
+        assert_eq!(stdout, "");
+    }
+
+    #[test]
+    fn e2e_claude_shim_under_cursor_prints_a_follow_up() {
+        if !jq_available() {
+            return;
+        }
+        let stdout = shim_stdout(
+            ProviderName::Claude,
+            HookEvent::Stop,
+            fixture_for(ProviderName::Cursor, HookEvent::Stop),
+            r#"{"permission_decision":"deny","decision_reason":"run the tests"}"#,
+        );
+        assert_eq!(stdout, "{\"followup_message\":\"run the tests\"}\n");
+    }
+
+    #[test]
+    fn e2e_cursor_subagent_stop_deny_prints_an_empty_object() {
+        if !jq_available() {
+            return;
+        }
+        let stdout = shim_stdout(
+            ProviderName::Cursor,
+            HookEvent::SubagentStop,
+            fixture_for(ProviderName::Cursor, HookEvent::SubagentStop),
+            r#"{"permission_decision":"deny","decision_reason":"run the tests"}"#,
+        );
+        assert_eq!(stdout, "{}\n");
+    }
+
+    #[test]
+    fn e2e_claude_pre_compact_context_arrives_unchanged() {
+        if !jq_available() {
+            return;
+        }
+        let context = "Keep the ticket IDs.\n\n  - it's \"quoted\"\n  - back\\slash and 100%";
+        let stdout = shim_stdout(
+            ProviderName::Claude,
+            HookEvent::PreCompact,
+            fixture_for(ProviderName::Claude, HookEvent::PreCompact),
+            &serde_json::json!({"additional_context": context}).to_string(),
+        );
+        assert_eq!(stdout, format!("{context}\n"));
+    }
+
+    #[test]
+    fn e2e_large_cursor_stop_payload_still_gives_a_follow_up() {
+        if !jq_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shim = write_shim(dir.path(), ProviderName::Cursor, HookEvent::Stop);
+        let user = write_user_script(
+            dir.path(),
+            "user.sh",
+            "#!/usr/bin/env sh\ncat > /dev/null\nprintf '%s' '{\"permission_decision\":\"deny\",\"decision_reason\":\"why\"}'\n",
+        );
+        let mut hook_input: Value =
+            serde_json::from_str(fixture_for(ProviderName::Cursor, HookEvent::Stop))
+                .expect("parse fixture");
+        // Linux limits one command argument to 128 KiB.
+        hook_input["text"] = "x".repeat(1_000_000).into();
+        let shells = ["sh", "dash"];
+        for shell in shells
+            .into_iter()
+            .filter(|shell| *shell != "dash" || dash_available())
+        {
+            let (code, stdout, stderr) =
+                exec_shim_under(shell, &shim, &user, &hook_input.to_string(), &[]);
+            assert_eq!(code, 0, "{shell}: stderr={stderr}");
+            assert_eq!(stdout, "{\"followup_message\":\"why\"}\n", "{shell}");
         }
     }
 

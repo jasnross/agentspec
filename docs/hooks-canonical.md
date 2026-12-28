@@ -6,7 +6,7 @@ agentspec's hook system uses a provider-neutral wire format on stdin and stdout,
 
 Claude Code and Cursor each have their own hook payload shape — different field names (`session_id` vs. `conversation_id`), different output dialects (nested `hookSpecificOutput.permissionDecision` vs. flat `permission`), and divergent semantics for subagent firings. A hook script written against one provider's shape doesn't port to the other without explicit translation.
 
-agentspec wraps every user hook script with a per-event POSIX shell shim that translates between the provider's native shape and a single canonical shape. The user's script sees canonical JSON on stdin and emits canonical JSON on stdout. Identical scripts produce semantically identical behavior under both providers, modulo a small set of documented limitations covered below.
+agentspec wraps every user hook script with a per-event POSIX shell shim that translates between the provider's native shape and a single canonical shape. The user's script sees canonical JSON on stdin and emits canonical JSON on stdout. One script runs under both providers. What its answer does can still differ by event and provider, and [What each answer does, by event](#what-each-answer-does-by-event) lists the differences.
 
 The shim is generated at agentspec-compile time, ships as plain `#!/usr/bin/env sh` + `jq`, and has no Rust-binary runtime dependency on the user's machine. Every shim carries both Claude and Cursor jq dialects and auto-detects the host at runtime, so a plugin compiled for one provider works correctly when running inside the other (cross-host scenarios).
 
@@ -26,7 +26,7 @@ The shim invokes [`jq`](https://jqlang.org/) three times per hook firing — onc
 If `jq` is not on `PATH` when the shim fires, the shim prints the following stderr message and exits 1 before the user's script runs:
 
 ```
-agentspec: jq is required for canonical hook translation but was not found on PATH. Install jq (e.g., `brew install jq`, `apt install jq`) and reload the hook host.
+agentspec [my-hook]: jq is required for canonical hook translation but was not found on PATH. Install jq (e.g., `brew install jq`, `apt install jq`) and reload the hook host.
 ```
 
 The hook host (Claude Code / Cursor) sees the non-zero exit and surfaces the error.
@@ -111,26 +111,126 @@ fi
 
 Hook scripts emit canonical JSON on stdout to influence the host runtime. All fields are optional — a hook with no output (empty stdout) is the "no opinion" signal.
 
-| Field | Type | Routed to (Claude) | Routed to (Cursor) |
-| --- | --- | --- | --- |
-| `schema_version` | `string` | (informational; not consumed) | (informational; not consumed) |
-| `permission_decision` | `"allow"` / `"deny"` / `"ask"` | `hookSpecificOutput.permissionDecision` | `permission` |
-| `decision_reason` | `string` | `hookSpecificOutput.permissionDecisionReason` | `agent_message` |
-| `user_facing_message` | `string` | `hookSpecificOutput.permissionDecisionReason` (fallback when `decision_reason` absent — Claude lacks the UI/model split) | `user_message` |
-| `additional_context` | `string` | `hookSpecificOutput.additionalContext` | `additional_context` |
-| `updated_input` | object (tool-event only) | `hookSpecificOutput.updatedInput` | `updated_input` |
+| Field | Type | What it is |
+| --- | --- | --- |
+| `schema_version` | `string` | The schema version the script was written for. Informational: neither provider gets it. |
+| `permission_decision` | `"allow"` / `"deny"` / `"ask"` | The script's decision. What it stops depends on the event. |
+| `decision_reason` | `string` | The reason for a deny, meant for the agent. |
+| `user_facing_message` | `string` | The reason for a deny, meant for the user. |
+| `additional_context` | `string` | Text for the agent, with or without a decision. |
+| `updated_input` | object | A replacement for the tool's input. |
 
-**Empty-output semantics.** A script that writes nothing to stdout (or only whitespace) produces no provider-shaped output — the shim skips the output-translation jq pass entirely when stdout is empty. Scripts that want to opt out of any decision should simply not write to stdout.
+**Empty-output semantics.** A script that writes nothing to stdout (or only whitespace) produces no provider-shaped output — the shim skips the output-translation jq pass entirely when stdout is empty. Scripts that want to opt out of any decision should simply not write to stdout. An answer that the event cannot carry out is left out of the provider's output. On Claude Code that can leave no output at all, while Cursor then gets `{}`. The [table below](#what-each-answer-does-by-event) says which answers those are.
 
-**Malformed-output handling.** If a script writes non-empty stdout that isn't valid canonical JSON, the output-translation jq fails and the shim exits 1 with an `agentspec: output translation failed …` stderr message. This intentionally overrides the script's own exit code: a hook bug should be loudly visible to the user, not silently hidden as "no decision".
+**Malformed-output handling.** If a script writes non-empty stdout that isn't valid canonical JSON, the output-translation jq fails and the shim exits 1 with an `agentspec [my-hook]: output translation failed …` stderr message. This intentionally overrides the script's own exit code: a hook bug should be loudly visible to the user, not silently hidden as "no decision".
+
+A script prints one JSON object. The shim rejects more than one value, because a deny printed beside another object could be lost.
 
 The shim also rejects output containing unrecognized field names or non-object types. The six recognized canonical output fields are: `schema_version`, `permission_decision`, `decision_reason`, `user_facing_message`, `additional_context`, `updated_input`. Any other field name causes validation to fail with an error naming the specific unrecognized fields:
 
 ```
-agentspec: output translation failed (jq exited 5): jq: error (at <stdin>:0): unrecognized canonical output fields: hookSpecificOutput, hookEventName
+agentspec [my-hook]: output translation failed (jq exited 5): jq: error (at <stdin>:2): unrecognized canonical output fields: hookEventName, hookSpecificOutput
 ```
 
-This catches common mistakes such as emitting provider-shaped JSON (e.g., Claude's `hookSpecificOutput` wrapper) or typos in canonical field names (e.g., `permmission_decision`). The validation mirrors the Rust-side `deny_unknown_fields` attribute on `CanonicalOutput`.
+The shim checks values too, on every event. `permission_decision` must be `"allow"`, `"deny"`, or `"ask"`. `updated_input` must be an object, and the other fields must be strings. A `null` counts as an absent field. For a script that prints Claude Code's own `"block"`:
+
+```
+agentspec [my-hook]: output translation failed (jq exited 5): jq: error (at <stdin>:2): invalid canonical output values: permission_decision must be "allow", "deny", or "ask"
+```
+
+This catches common mistakes such as emitting provider-shaped JSON (e.g., Claude's `hookSpecificOutput` wrapper), typos in canonical field names (e.g., `permmission_decision`), and a misspelled decision that would otherwise do nothing. The validation mirrors the types of the Rust-side `CanonicalOutput` and its `deny_unknown_fields` attribute.
+
+### What each answer does, by event
+
+A script prints the same fields on every event, and the shim writes the form that the provider accepts on that event. This table says what a deny, `additional_context`, and `ask` then do:
+
+| Event | Deny on Claude Code | Deny on Cursor | Added context on Claude Code | Added context on Cursor | `ask` on Claude Code | `ask` on Cursor |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pre_tool_use` | Blocks the call | Blocks the call | Reaches the agent | Sent, not measured | Asks the user | Sent, not measured |
+| `user_prompt_submit` | Blocks the prompt | Blocks the prompt | Reaches the agent | Reaches the agent | Ignored | Ignored |
+| `stop` | Keeps the agent working | Keeps the agent working | Keeps the agent working | Keeps the agent working | Ignored | Ignored |
+| `subagent_stop` | Keeps the subagent working | Ignored | Keeps the subagent working | Ignored | Ignored | Ignored |
+| `post_tool_use` | Reason reaches the agent | Reason reaches the agent | Reaches the agent | Reaches the agent | Ignored | Ignored |
+| `post_tool_use_failure` | Reason reaches the agent | Reason reaches the agent | Reaches the agent | Reaches the agent | Ignored | Ignored |
+| `pre_compact` | Stops compaction | Ignored | Becomes instructions for the summary | Ignored | Ignored | Ignored |
+| `subagent_start` | Ignored | Blocks the subagent | Reaches the subagent | Ignored | Ignored | Treated as a deny |
+| `session_start` | Ignored | Ignored | Reaches the agent | Reaches the agent | Ignored | Ignored |
+| `session_end` | Ignored | Ignored | Ignored | Ignored | Ignored | Ignored |
+
+An ignored answer is left out of the provider's output, and the action goes ahead.
+
+**Print a deny rather than exit with code 2.** The shim passes exit codes through, and Cursor ignores exit code 2 on `stop`, by the app's code. agentspec has not measured this.
+
+**`allow` and `updated_input` have an effect only on `pre_tool_use`,** except that Cursor also gets an `allow` on `subagent_start`. Elsewhere, `allow` means "no objection", and nothing is written for it.
+
+**Which message a deny shows.** Before a tool call on Cursor, `decision_reason` and `user_facing_message` each have a field of their own. Everywhere else the provider has one place for the reason, and the shim picks by who reads it. When the preferred field is missing or empty, it uses the other one. On Claude Code's `pre_tool_use`, an empty `decision_reason` counts as a reason and is sent as it is.
+
+| Who reads the reason | Where | Comes first |
+| --- | --- | --- |
+| The user | `user_prompt_submit` on both providers, `pre_compact` on Claude Code | `user_facing_message` |
+| The agent | Every other event that acts on a deny | `decision_reason` |
+
+- A deny with no reason still takes effect. On Cursor's `stop`, the agent is told "A hook asked you to keep working and gave no reason." After a tool call on Cursor, it is told "A hook objected to this tool call and gave no reason."
+- An `ask` on `pre_tool_use` carries its reason in the same way. By Claude Code's reference, the user can read it in the permission prompt, and the shim still puts `decision_reason` first there.
+- On Cursor's `subagent_start`, the reason reaches the agent and is not shown to the user, although Cursor names the field `user_message`.
+- On Cursor's `pre_compact`, `user_facing_message` is sent with or without a deny. Cursor's reference says that the user sees it when compaction starts, and agentspec has not measured this.
+
+**`ask` before a tool call on Cursor.** Cursor's reference says that it accepts `ask` on `preToolUse` without enforcing it. agentspec has not measured this, so a hook that must stop a call should deny it.
+
+**Added context on Claude Code's `pre_compact`** reaches the summary request as plain text. When the text starts with a brace, the shim puts the line `Context from a hook:` before it, because Claude Code would otherwise try to read it as JSON. A deny there stops compaction, so context printed beside it is left out.
+
+#### Keeping the agent working after a stop
+
+On `stop`, a deny and added context do the same thing: the agent goes on, with the text to act on.
+
+- **On Claude Code, a hook that always denies may never let the agent stop.** Claude Code ends the turn after 8 continuations in a row, or the number in `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, but that count restarts each time the agent calls a tool, by its hooks reference. This is the main reason for a script to check [`stop_hook_active`](#per-event-tail).
+- **On Cursor, the agent goes on only after a completed run, and at most 5 times in a row.** The shim sends the text only when the hook input's `status` is `completed` and its `loop_count` is below 5, so pressing Stop always stops the agent.
+- **On Cursor, the text appears as a user message.** Cursor submits it as the next one. When a script prints a deny and added context, the message holds the reason, a blank line, and then the context.
+- **On Cursor, only one `stop` hook is heard.** When several answer the same stop, Cursor delivers the message of the last one in `hooks.json` and drops the others. Combine hooks that answer on the same stop into one.
+- **On Cursor's `subagent_stop`, both answers are ignored.** Cursor's reference says that a `followup_message` continues a completed subagent. On Cursor 3.36.4, in an editor window, Cursor accepted the message and the subagent did not go on. The run was one chat with a foreground subagent of Cursor's own kind.
+
+#### Hooks that do not run in Cursor's Agents Window
+
+When a folder is open in the Agents Window and in no editor window, Cursor 3.36.4 did not run two kinds of hook:
+
+- **A `stop` hook in the project's `hooks.json`.** Cursor runs a command from that file only once the user has approved that exact command, and it can ask only while the agent is working. A command that appears only on `stop` is skipped. agentspec gives each event its own command, so a hook synced with `mode = "project"` should be skipped too, which is inferred and not measured with agentspec's own output. Hooks synced with `mode = "user"` should need no approval, by the app's code.
+- **A `subagent_stop` hook.** The event did not fire.
+
+#### Context from a slow `session_start` hook on Cursor
+
+In the Agents Window, context from a `session_start` hook arrives only when it is ready by the time the first prompt's `user_prompt_submit` hooks finish. Context from a slower hook can be lost. This was seen in chats on Cursor 3.35.11, and no probe in this repository covers it.
+
+#### What was measured
+
+The Claude Code results were measured on 2.1.356 on 2026-12-27, against a local stand-in for the Messages API:
+
+- [`claude-hook-deny-forms`](../experiments/claude-hook-deny-forms/): what a deny does on each event
+- [`claude-hook-added-context`](../experiments/claude-hook-added-context/): which events deliver added context
+- [`claude-pre-compact-text`](../experiments/claude-pre-compact-text/): what a `pre_compact` hook's text becomes
+- [`claude-stop-hook-active`](../experiments/claude-stop-hook-active/): when `stop_hook_active` is true
+- [`claude-hook-answers-live-api`](../experiments/claude-hook-answers-live-api/): whether added context and a deny's reason reach the model in five of the same cases against the real API, with the same results
+
+The Cursor results were measured on 3.36.4 on 2026-12-27, on one model, Grok 4.7. They come from the Agents Window, except the two marked as from an editor window. The two kinds of window can behave differently.
+
+- [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/): a deny blocks the prompt, and the app shows the reason
+- [`cursor-stop-follow-up`](../experiments/cursor-stop-follow-up/): a follow-up on `stop`, and the two fields that decide it
+- [`cursor-stop-several-hooks`](../experiments/cursor-stop-several-hooks/): whose message arrives when two `stop` hooks answer, and which hooks need approval
+- [`cursor-subagent-stop-follow-up`](../experiments/cursor-subagent-stop-follow-up/): a follow-up on `subagent_stop` does nothing, in an editor window
+- [`cursor-post-tool-context`](../experiments/cursor-post-tool-context/): text after a tool call, whether it succeeded or failed
+- [`cursor-subagent-deny-output`](../experiments/cursor-subagent-deny-output/): a deny blocks the subagent, and who sees the reason
+- [`cursor-subagent-start-context`](../experiments/cursor-subagent-start-context/): added context on `subagent_start` is ignored
+- [`cursor-pre-compact-output`](../experiments/cursor-pre-compact-output/): both answers on `pre_compact` are ignored
+- [`cursor-session-end-output`](../experiments/cursor-session-end-output/): both answers on `session_end` are ignored, in an editor window
+
+These results rest on other evidence:
+
+- On Cursor, a deny before a tool call was measured only together with exit code 2, which also blocks: [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/).
+- On Cursor, added context on `user_prompt_submit` was seen in chats on 3.35.11, with no probe in this repository.
+- On Cursor, added context and a deny on `session_start`, and `ask` on `subagent_start`, follow Cursor's reference or its app's code.
+- On Claude Code, `ask` on `pre_tool_use` follows Claude Code's reference. So does which agent gets the text on the two subagent events, and that the user reads the reason on `user_prompt_submit`. The probes show only whether a text reached a request.
+- On Claude Code's `pre_compact`, the reference says that the user reads the message of a hook that blocks a manual `/compact` with exit code 2. It does not say who reads the reason of a deny.
+
+On both providers, only compaction that the user starts by hand was measured, not the kind the app starts itself.
 
 ## The `provider_raw` escape hatch
 
@@ -260,7 +360,7 @@ fi
 
 `fail_closed = true` on a `[hooks.<id>]` entry renders as `"onFailure": "block"` on Claude Code v2.1.295 or later. Older versions ignore the key, so a failing hook is expected to let the action through there.
 
-`agentspec validate` accepts the option on `pre_tool_use` and `user_prompt_submit`. A failure on `stop`, `subagent_stop`, and the other events cannot stop anything. A failure on `pre_compact` can block compaction, and that event is refused anyway: the shim wraps all non-empty output in `hookSpecificOutput`, which the Claude Code hooks reference does not list for `PreCompact`, so a working hook that prints anything may count as failed.
+`agentspec validate` accepts the option on `pre_tool_use` and `user_prompt_submit`. A failure on `stop`, `subagent_stop`, and the other events cannot stop anything. A failure on `pre_compact` can block compaction, and that event is refused anyway, because what `fail_closed` does there has not been measured.
 
 Cursor has a per-script `failClosed` setting, and agentspec does not render it. Cursor counts a hook's empty output as a failure, while a canonical hook allows an action by printing nothing (see the empty-output semantics above), so rendering it could block every allowed action. `agentspec inspect` reports `fail_closed` as not delivered on Cursor.
 
@@ -268,10 +368,14 @@ Cursor has a per-script `failClosed` setting, and agentspec does not render it. 
 
 These output fields are not bridgeable from canonical:
 
-- **Cursor-only**: `followup_message`, `loop_limit`, `env`, `updated_mcp_tool_output`. Use the provider discriminator + Cursor's native output schema if needed; the shim does not block extra fields written to stdout, but the canonical-output translation does NOT route them.
-- **Claude-only**: `defer`, `continue: false`/`stopReason`, `suppressOutput`, `systemMessage`, `sessionTitle`, `WorktreeCreate` plain-stdout, `$CLAUDE_ENV_FILE`, `retry`. Same caveat.
+- **Cursor-only**: `loop_limit`, `env`, `updated_mcp_tool_output`.
+- **Claude-only**: `defer`, `continue: false`/`stopReason`, `suppressOutput`, `systemMessage`, `sessionTitle`, `WorktreeCreate` plain-stdout, `retry`.
 
-Cross-provider hooks should avoid these fields; provider-specific hooks can author them via direct emission, but lose the portability the canonical schema provides.
+A script cannot print these fields itself. The shim rejects any field outside the canonical six, as "Malformed-output handling" above says. A hook that needs one has to be registered in the provider's own configuration, outside agentspec.
+
+Cursor's `followup_message` needs no field of its own: a deny or added context on `stop` writes it. On `subagent_stop` nothing writes it, because Cursor ignores it there.
+
+Claude Code's `$CLAUDE_ENV_FILE` is not an output field. It is an environment variable that names a file, and the shim passes the environment on, so a `session_start` script can write to that file itself.
 
 ### Tool-result type coercion
 

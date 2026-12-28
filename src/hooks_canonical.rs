@@ -22,22 +22,56 @@
 //! default. Breaking changes — field removals, type changes, or renames —
 //! bump the major version and user hook scripts may need updates.
 
+pub mod answer_route;
 pub mod shim_template;
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, anyhow};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use serde_with::skip_serializing_none;
 
+use self::answer_route::{AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader};
 use crate::spec::HookEvent;
+
+// The shim embeds these three texts as jq strings inside a single-quoted shell
+// string, so none may hold a quote of either kind or a backslash.
+
+/// What Cursor's agent is told when a `stop` hook denies without a reason.
+pub(crate) const STOP_DENY_WITHOUT_REASON: &str =
+    "A hook asked you to keep working and gave no reason.";
+
+/// What Cursor's agent is told when a post-tool hook denies without a reason.
+pub(crate) const TOOL_DENY_WITHOUT_REASON: &str =
+    "A hook objected to this tool call and gave no reason.";
+
+/// The line before `pre_compact` context that starts with a brace, which
+/// Claude Code would otherwise try to parse as JSON.
+pub(crate) const BRACED_CONTEXT_HEADING: &str = "Context from a hook:";
+
+/// The most follow-ups in a row a `stop` hook gets on Cursor, which sets no
+/// limit of its own on hooks in Claude Code's format.
+pub(crate) const CURSOR_FOLLOW_UP_LIMIT: u32 = 5;
 
 /// Version of the canonical hook payload schema emitted by this build.
 pub const SCHEMA_VERSION: &str = "1.2.0";
 
 fn default_schema_version() -> String {
     SCHEMA_VERSION.to_string()
+}
+
+/// Reads an explicit `null` as an absent version, as every other output field
+/// does.
+fn schema_version_or_default<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    Ok(Option::deserialize(deserializer)?.unwrap_or_else(default_schema_version))
+}
+
+fn object_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
+    let object: Option<serde_json::Map<String, Value>> = Option::deserialize(deserializer)?;
+    Ok(object.map(Value::Object))
 }
 
 /// Wire-form provider identity in canonical payloads.
@@ -125,8 +159,9 @@ impl From<ProviderName> for crate::provider::Provider {
 
 /// Canonical permission outcome.
 ///
-/// The adapter routes this to each provider's permission API: Claude's
-/// `hookSpecificOutput.permissionDecision`, Cursor's top-level `permission`.
+/// What it does depends on the event: the provider's [`AnswerRoute`] says
+/// which form a deny or an `ask` takes there, or that it is ignored. `Allow`
+/// is written only where a deny uses the permission field.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionDecision {
@@ -237,8 +272,8 @@ impl CanonicalInputBody {
 /// Canonical output payload that hook scripts emit on stdout.
 ///
 /// All decision fields are optional — a hook that produces no decision
-/// emits either empty stdout or only the fields it wants to set, and the
-/// adapter omits absent fields from the provider-shaped output.
+/// emits either empty stdout or only the fields it wants to set. The
+/// provider-shaped output holds only what the event can carry out.
 ///
 /// `deny_unknown_fields` is set so that typos in a user's hook script
 /// (e.g. `permmission_decision`) surface as parse errors rather than
@@ -249,22 +284,27 @@ impl CanonicalInputBody {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CanonicalOutput {
-    #[serde(default = "default_schema_version")]
+    #[serde(
+        default = "default_schema_version",
+        deserialize_with = "schema_version_or_default"
+    )]
     pub schema_version: String,
     pub permission_decision: Option<PermissionDecision>,
-    /// Reason routed to the model — Claude's `permissionDecisionReason`
-    /// (when `permission_decision` is set) and Cursor's `agent_message`.
+    /// A deny's reason, meant for the agent. Where the provider has one slot
+    /// for a reason, it comes first when the agent reads the slot, and
+    /// stands in for a missing `user_facing_message` when the user does.
     pub decision_reason: Option<String>,
-    /// User-facing message — Cursor's `user_message`. Claude lacks a
-    /// UI/model split, so on Claude this falls back into
-    /// `permissionDecisionReason` when `decision_reason` is absent.
+    /// A deny's reason, meant for the user. Where the provider has one slot
+    /// for a reason, it comes first when the user reads the slot, and stands
+    /// in for a missing `decision_reason` when the agent does. Cursor's
+    /// `PreCompact` shows it without a deny.
     pub user_facing_message: Option<String>,
-    /// Context to inject — Claude's `hookSpecificOutput.additionalContext`
-    /// or Cursor's `additional_context` (subject to Cursor 3.2.21's
-    /// partial implementation; see `docs/hooks-canonical.md`).
+    /// Context for the agent. On `Stop` it keeps the agent working, and on
+    /// Claude Code's `PreCompact` it becomes instructions for the summary.
     pub additional_context: Option<String>,
-    /// Modified tool input (`PreToolUse` only). The adapter routes this to
-    /// each provider's `updatedInput` / `updated_input` field.
+    /// Modified tool input, a JSON object. Left out on every event but
+    /// `PreToolUse`.
+    #[serde(default, deserialize_with = "object_or_null")]
     pub updated_input: Option<Value>,
 }
 
@@ -336,11 +376,25 @@ impl CanonicalOutput {
     /// Same role as [`CanonicalInput::from_provider_stdin`]: drives test
     /// parity against the codegen'd jq programs; not invoked at hook-fire
     /// time.
-    pub fn to_provider_stdout(&self, provider: ProviderName, event: HookEvent) -> Result<String> {
-        match provider {
-            ProviderName::Claude => Ok(to_claude_stdout(self, event)),
-            ProviderName::Cursor => Ok(to_cursor_stdout(self)),
-        }
+    ///
+    /// The result is the JSON value the shim prints, though the order of its
+    /// keys may differ. On Claude Code's `PreCompact`, added context gives
+    /// plain text instead, which is the same text the shim prints. An empty
+    /// string means that the shim prints nothing.
+    ///
+    /// `hook_input` is the provider's hook input. It matters only where a
+    /// route is a follow-up; pass [`Value::Null`] elsewhere.
+    pub fn to_provider_stdout(
+        &self,
+        provider: ProviderName,
+        event: HookEvent,
+        hook_input: &Value,
+    ) -> Result<String> {
+        let route = answer_route_for(provider, event);
+        Ok(match provider {
+            ProviderName::Claude => to_claude_stdout(self, event, route),
+            ProviderName::Cursor => to_cursor_stdout(self, route, hook_input),
+        })
     }
 }
 
@@ -558,20 +612,65 @@ fn optional_string(value: &Value, key: &str) -> String {
         .to_string()
 }
 
-// Empty-output contract: this function is only invoked with a non-empty
-// `CanonicalOutput` (the shim runtime skips output translation entirely
-// when the user's stdout is empty). When invoked with all decision fields
-// `None`, the result is `{"hookSpecificOutput":{"hookEventName":"..."}}` —
-// matching what the Phase 2 jq program produces after `with_entries`
-// filters null fields, since `hookEventName` is a literal and survives.
-fn to_claude_stdout(output: &CanonicalOutput, event: HookEvent) -> String {
+fn answer_route_for(provider: ProviderName, event: HookEvent) -> AnswerRoute {
+    crate::provider::Provider::from(provider)
+        .adapter()
+        .answer_route(event)
+        .unwrap_or(AnswerRoute::IGNORED)
+}
+
+// Empty-output contract: the result is empty when the event can carry out
+// nothing the script answered. An empty JSON object is not neutral on Claude
+// Code, whose `PreCompact` passes it into the summary request.
+fn to_claude_stdout(output: &CanonicalOutput, event: HookEvent, route: AnswerRoute) -> String {
+    let denied = output.permission_decision == Some(PermissionDecision::Deny);
+    let context = non_empty(output.additional_context.as_ref());
+    let mut top = serde_json::Map::new();
+    match route.deny {
+        DenyForm::Permission => return claude_permission_stdout(output, event),
+        DenyForm::Block => {
+            if denied {
+                top.insert("decision".into(), json!("block"));
+                if let Some(reason) = deny_reason(output, route.reason_reader) {
+                    top.insert("reason".into(), json!(reason));
+                }
+            }
+        }
+        DenyForm::StopPrompt | DenyForm::FollowUp | DenyForm::AsContext | DenyForm::Ignored => {}
+    }
+    match route.context {
+        ContextForm::AdditionalContext => {
+            if let Some(context) = context {
+                top.insert(
+                    "hookSpecificOutput".into(),
+                    json!({
+                        "hookEventName": event.pascal_case(),
+                        "additionalContext": context,
+                    }),
+                );
+            }
+        }
+        // Claude Code writes no summary after a deny, and rejects the two together.
+        ContextForm::SummaryInstructions => {
+            if !denied {
+                return context.map(summary_instructions).unwrap_or_default();
+            }
+        }
+        ContextForm::FollowUp | ContextForm::Ignored => {}
+    }
+    if top.is_empty() {
+        String::new()
+    } else {
+        Value::Object(top).to_string()
+    }
+}
+
+/// Claude Code's `PreToolUse` output, the one event with a permission field.
+fn claude_permission_stdout(output: &CanonicalOutput, event: HookEvent) -> String {
     let mut inner = serde_json::Map::new();
-    inner.insert("hookEventName".into(), json!(event.pascal_case()));
     if let Some(decision) = output.permission_decision {
         inner.insert("permissionDecision".into(), json!(decision));
     }
-    // Claude lacks a UI/model split — prefer `decision_reason`, falling
-    // back to `user_facing_message` so a single field surfaces either way.
     let reason = output
         .decision_reason
         .as_deref()
@@ -585,15 +684,98 @@ fn to_claude_stdout(output: &CanonicalOutput, event: HookEvent) -> String {
     if let Some(input) = &output.updated_input {
         inner.insert("updatedInput".into(), input.clone());
     }
-    let v = json!({ "hookSpecificOutput": Value::Object(inner) });
-    v.to_string()
+    if inner.is_empty() {
+        return String::new();
+    }
+    inner.insert("hookEventName".into(), json!(event.pascal_case()));
+    json!({ "hookSpecificOutput": inner }).to_string()
 }
 
-// Empty-output contract: when invoked with all decision fields `None`,
-// the result is `{}` — matching what the Phase 2 jq program produces
-// after `with_entries` filters null fields. Cursor's runtime treats `{}`
-// as "no opinion" (verified Phase 0.5 Gate #19).
-fn to_cursor_stdout(output: &CanonicalOutput) -> String {
+/// `context` as the text Claude Code adds to the summary request.
+fn summary_instructions(context: &str) -> String {
+    let starts_with_brace = context.chars().find(|c| *c > ' ') == Some('{');
+    if starts_with_brace {
+        format!("{BRACED_CONTEXT_HEADING}\n{context}")
+    } else {
+        context.to_string()
+    }
+}
+
+// Empty-output contract: the result is `{}` when the event can carry out
+// nothing the script answered. Cursor's runtime treats `{}` as "no opinion".
+fn to_cursor_stdout(output: &CanonicalOutput, route: AnswerRoute, hook_input: &Value) -> String {
+    if route.reason_reader == Some(ReasonReader::Both) {
+        return cursor_permission_stdout(output);
+    }
+    let denied = output.permission_decision == Some(PermissionDecision::Deny);
+    let reason = deny_reason(output, route.reason_reader);
+    let context = non_empty(output.additional_context.as_ref());
+    let deny_and_context = |without_reason| {
+        let deny = denied.then(|| reason.unwrap_or(without_reason));
+        let parts: Vec<&str> = deny.into_iter().chain(context).collect();
+        (!parts.is_empty()).then(|| parts.join("\n\n"))
+    };
+
+    let mut map = serde_json::Map::new();
+    match route.deny {
+        DenyForm::Permission => {
+            let decision = match (output.permission_decision, route.ask) {
+                (Some(PermissionDecision::Ask), AskForm::AsDeny) => Some(PermissionDecision::Deny),
+                (Some(PermissionDecision::Ask), AskForm::Ignored) => None,
+                (decision, _) => decision,
+            };
+            if let Some(decision) = decision {
+                map.insert("permission".into(), json!(decision));
+            }
+            if decision == Some(PermissionDecision::Deny)
+                && let Some(reason) = reason
+            {
+                map.insert("user_message".into(), json!(reason));
+            }
+        }
+        DenyForm::StopPrompt => {
+            if denied {
+                map.insert("continue".into(), json!(false));
+                if let Some(reason) = reason {
+                    map.insert("user_message".into(), json!(reason));
+                }
+            }
+        }
+        DenyForm::FollowUp => {
+            if accepts_follow_up(hook_input)
+                && let Some(message) = deny_and_context(STOP_DENY_WITHOUT_REASON)
+            {
+                map.insert("followup_message".into(), json!(message));
+            }
+        }
+        DenyForm::AsContext => {
+            if let Some(message) = deny_and_context(TOOL_DENY_WITHOUT_REASON) {
+                map.insert("additional_context".into(), json!(message));
+            }
+        }
+        DenyForm::Block | DenyForm::Ignored => {}
+    }
+    match route.context {
+        ContextForm::AdditionalContext => {
+            if let Some(context) = context {
+                // `DenyForm::AsContext` has already written it, after the reason.
+                map.entry("additional_context")
+                    .or_insert_with(|| json!(context));
+            }
+        }
+        // `DenyForm::FollowUp` has already written it, after the reason.
+        ContextForm::FollowUp | ContextForm::SummaryInstructions | ContextForm::Ignored => {}
+    }
+    if route.shows_user_message
+        && let Some(message) = non_empty(output.user_facing_message.as_ref())
+    {
+        map.insert("user_message".into(), json!(message));
+    }
+    Value::Object(map).to_string()
+}
+
+/// Cursor's `preToolUse` output, which has a field for every answer.
+fn cursor_permission_stdout(output: &CanonicalOutput) -> String {
     let mut map = serde_json::Map::new();
     if let Some(decision) = output.permission_decision {
         map.insert("permission".into(), json!(decision));
@@ -613,8 +795,35 @@ fn to_cursor_stdout(output: &CanonicalOutput) -> String {
     Value::Object(map).to_string()
 }
 
+/// Whether a follow-up may start another turn after this Cursor stop: the run
+/// completed, and hooks have not used up their follow-ups in a row.
+fn accepts_follow_up(hook_input: &Value) -> bool {
+    hook_input.get("status").and_then(Value::as_str) == Some("completed")
+        && hook_input
+            .get("loop_count")
+            .and_then(Value::as_f64)
+            .is_some_and(|count| count < f64::from(CURSOR_FOLLOW_UP_LIMIT))
+}
+
+/// The one text to give as a deny's reason, for a provider with one slot.
+fn deny_reason(output: &CanonicalOutput, reader: Option<ReasonReader>) -> Option<&str> {
+    let for_agent = non_empty(output.decision_reason.as_ref());
+    let for_user = non_empty(output.user_facing_message.as_ref());
+    match reader {
+        Some(ReasonReader::Agent) => for_agent.or(for_user),
+        Some(ReasonReader::User) => for_user.or(for_agent),
+        Some(ReasonReader::Both) | None => None,
+    }
+}
+
+fn non_empty(text: Option<&String>) -> Option<&str> {
+    text.map(String::as_str).filter(|text| !text.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
+    use clap::ValueEnum as _;
+
     use super::*;
     use crate::provider::Provider;
     use crate::spec::ToolFrontmatter;
@@ -812,7 +1021,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("emit Claude stdout");
         let parsed: Value = serde_json::from_str(&json_str).expect("parse emitted");
         assert_eq!(parsed["hookSpecificOutput"]["hookEventName"], "PreToolUse");
@@ -834,7 +1043,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("emit Cursor stdout");
         let parsed: Value = serde_json::from_str(&json_str).expect("parse emitted");
         assert_eq!(parsed["permission"], "deny");
@@ -853,7 +1062,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("emit Cursor stdout");
         let parsed: Value = serde_json::from_str(&json_str).expect("parse emitted");
         assert_eq!(parsed["user_message"], "hello user");
@@ -875,7 +1084,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("emit Claude stdout");
         let parsed: Value = serde_json::from_str(&json_str).expect("parse emitted");
         assert_eq!(
@@ -895,7 +1104,7 @@ mod tests {
             updated_input: None,
         };
         let json_str = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("emit Claude stdout");
         let parsed: Value = serde_json::from_str(&json_str).expect("parse emitted");
         assert_eq!(
@@ -1152,10 +1361,10 @@ mod tests {
             updated_input: None,
         };
         let claude = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("Claude allow");
         let cursor = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("Cursor allow");
         let claude_v: Value = serde_json::from_str(&claude).expect("parse Claude");
         let cursor_v: Value = serde_json::from_str(&cursor).expect("parse Cursor");
@@ -1177,10 +1386,10 @@ mod tests {
             updated_input: None,
         };
         let claude = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("Claude ask");
         let cursor = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("Cursor ask");
         let claude_v: Value = serde_json::from_str(&claude).expect("parse Claude");
         let cursor_v: Value = serde_json::from_str(&cursor).expect("parse Cursor");
@@ -1199,10 +1408,18 @@ mod tests {
             updated_input: None,
         };
         let claude = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::UserPromptSubmit)
+            .to_provider_stdout(
+                ProviderName::Claude,
+                HookEvent::UserPromptSubmit,
+                &Value::Null,
+            )
             .expect("Claude additional_context");
         let cursor = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::UserPromptSubmit)
+            .to_provider_stdout(
+                ProviderName::Cursor,
+                HookEvent::UserPromptSubmit,
+                &Value::Null,
+            )
             .expect("Cursor additional_context");
         let claude_v: Value = serde_json::from_str(&claude).expect("parse Claude");
         let cursor_v: Value = serde_json::from_str(&cursor).expect("parse Cursor");
@@ -1224,10 +1441,10 @@ mod tests {
             updated_input: Some(json!({ "command": "ls -al" })),
         };
         let claude = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("Claude updated_input");
         let cursor = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("Cursor updated_input");
         let claude_v: Value = serde_json::from_str(&claude).expect("parse Claude");
         let cursor_v: Value = serde_json::from_str(&cursor).expect("parse Cursor");
@@ -1253,12 +1470,10 @@ mod tests {
     }
 
     #[test]
-    fn claude_all_none_output_emits_envelope_with_hook_event_name() {
-        // Locks in the documented empty-output contract: when invoked
-        // with all decision fields None, the Rust ref impl emits the
-        // `hookSpecificOutput.hookEventName` envelope — matching the
-        // Phase 2 jq program which keeps `hookEventName` as a literal
-        // after `with_entries(select(.value != null))` filters nulls.
+    fn claude_all_none_output_emits_nothing() {
+        // Locks in the documented empty-output contract: with nothing to
+        // deliver, Claude Code gets no output rather than an envelope that
+        // holds only `hookEventName`.
         let out = CanonicalOutput {
             schema_version: SCHEMA_VERSION.to_string(),
             permission_decision: None,
@@ -1268,19 +1483,16 @@ mod tests {
             updated_input: None,
         };
         let s = out
-            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Claude, HookEvent::PreToolUse, &Value::Null)
             .expect("Claude empty");
-        assert_eq!(
-            s,
-            r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse"}}"#
-        );
+        assert_eq!(s, "");
     }
 
     #[test]
     fn cursor_all_none_output_emits_empty_object() {
         // Locks in the documented empty-output contract on Cursor: when
         // invoked with all decision fields None, the Rust ref impl emits
-        // `{}` — matching the Phase 2 jq program.
+        // `{}`, as the jq program does.
         let out = CanonicalOutput {
             schema_version: SCHEMA_VERSION.to_string(),
             permission_decision: None,
@@ -1290,9 +1502,465 @@ mod tests {
             updated_input: None,
         };
         let s = out
-            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse)
+            .to_provider_stdout(ProviderName::Cursor, HookEvent::PreToolUse, &Value::Null)
             .expect("Cursor empty");
         assert_eq!(s, "{}");
+    }
+
+    fn no_answer() -> CanonicalOutput {
+        CanonicalOutput {
+            schema_version: SCHEMA_VERSION.to_string(),
+            permission_decision: None,
+            decision_reason: None,
+            user_facing_message: None,
+            additional_context: None,
+            updated_input: None,
+        }
+    }
+
+    /// A deny whose two reasons are `for_agent` and `for_user`.
+    fn deny(for_agent: Option<&str>, for_user: Option<&str>) -> CanonicalOutput {
+        CanonicalOutput {
+            permission_decision: Some(PermissionDecision::Deny),
+            decision_reason: for_agent.map(str::to_string),
+            user_facing_message: for_user.map(str::to_string),
+            ..no_answer()
+        }
+    }
+
+    fn context(text: &str) -> CanonicalOutput {
+        CanonicalOutput {
+            additional_context: Some(text.to_string()),
+            ..no_answer()
+        }
+    }
+
+    /// A Cursor stop that accepts a follow-up.
+    fn completed_stop() -> Value {
+        json!({"status": "completed", "loop_count": 0})
+    }
+
+    /// The provider's output as JSON, with no output as `Null`.
+    fn provider_json(
+        output: &CanonicalOutput,
+        provider: ProviderName,
+        event: HookEvent,
+        hook_input: &Value,
+    ) -> Value {
+        let text = output
+            .to_provider_stdout(provider, event, hook_input)
+            .expect("to_provider_stdout");
+        if text.is_empty() {
+            return Value::Null;
+        }
+        serde_json::from_str(&text)
+            .unwrap_or_else(|e| panic!("{provider:?}/{event:?} printed {text:?}: {e}"))
+    }
+
+    /// Check a deny for "why", added context "ctx", both, and neither.
+    fn assert_forms(provider: ProviderName, event: HookEvent, expected: [Value; 4]) {
+        let both = CanonicalOutput {
+            additional_context: Some("ctx".to_string()),
+            ..deny(Some("why"), None)
+        };
+        let answers = [deny(Some("why"), None), context("ctx"), both, no_answer()];
+        for (answer, expected) in answers.iter().zip(expected) {
+            assert_eq!(
+                provider_json(answer, provider, event, &completed_stop()),
+                expected,
+                "{provider:?}/{event:?} for {answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn claude_writes_each_events_own_forms() {
+        let provider = ProviderName::Claude;
+        assert_forms(
+            provider,
+            HookEvent::PreToolUse,
+            [
+                json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                    "permissionDecision": "deny", "permissionDecisionReason": "why"}}),
+                json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                    "additionalContext": "ctx"}}),
+                json!({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                    "permissionDecision": "deny", "permissionDecisionReason": "why",
+                    "additionalContext": "ctx"}}),
+                Value::Null,
+            ],
+        );
+        for event in [
+            HookEvent::UserPromptSubmit,
+            HookEvent::Stop,
+            HookEvent::SubagentStop,
+            HookEvent::PostToolUse,
+            HookEvent::PostToolUseFailure,
+        ] {
+            let context = json!({"hookEventName": event.pascal_case(), "additionalContext": "ctx"});
+            assert_forms(
+                provider,
+                event,
+                [
+                    json!({"decision": "block", "reason": "why"}),
+                    json!({"hookSpecificOutput": context}),
+                    json!({"decision": "block", "reason": "why", "hookSpecificOutput": context}),
+                    Value::Null,
+                ],
+            );
+        }
+        for event in [HookEvent::SubagentStart, HookEvent::SessionStart] {
+            let context = json!({"hookSpecificOutput":
+                {"hookEventName": event.pascal_case(), "additionalContext": "ctx"}});
+            assert_forms(
+                provider,
+                event,
+                [Value::Null, context.clone(), context, Value::Null],
+            );
+        }
+        assert_forms(
+            provider,
+            HookEvent::SessionEnd,
+            [Value::Null, Value::Null, Value::Null, Value::Null],
+        );
+    }
+
+    #[test]
+    fn claude_pre_compact_blocks_or_prints_plain_text() {
+        let print = |output: &CanonicalOutput| {
+            output
+                .to_provider_stdout(ProviderName::Claude, HookEvent::PreCompact, &Value::Null)
+                .expect("to_provider_stdout")
+        };
+        let blocked = r#"{"decision":"block","reason":"why"}"#;
+        assert_eq!(print(&deny(Some("why"), None)), blocked);
+        // No summary is written after a deny, so the context has nowhere to go.
+        let both = CanonicalOutput {
+            additional_context: Some("ctx".to_string()),
+            ..deny(Some("why"), None)
+        };
+        assert_eq!(print(&both), blocked);
+        assert_eq!(print(&no_answer()), "");
+
+        for (text, printed) in [
+            ("keep the IDs\nand paths", "keep the IDs\nand paths"),
+            ("a {braced} word", "a {braced} word"),
+            ("{ keep }", "Context from a hook:\n{ keep }"),
+            (" \n\t{ keep }", "Context from a hook:\n \n\t{ keep }"),
+            ("", ""),
+        ] {
+            assert_eq!(print(&context(text)), printed, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn cursor_writes_each_events_own_forms() {
+        let provider = ProviderName::Cursor;
+        let nothing = || json!({});
+        assert_forms(
+            provider,
+            HookEvent::PreToolUse,
+            [
+                json!({"permission": "deny", "agent_message": "why"}),
+                json!({"additional_context": "ctx"}),
+                json!({"permission": "deny", "agent_message": "why", "additional_context": "ctx"}),
+                nothing(),
+            ],
+        );
+        assert_forms(
+            provider,
+            HookEvent::UserPromptSubmit,
+            [
+                json!({"continue": false, "user_message": "why"}),
+                json!({"additional_context": "ctx"}),
+                json!({"continue": false, "user_message": "why", "additional_context": "ctx"}),
+                nothing(),
+            ],
+        );
+        assert_forms(
+            provider,
+            HookEvent::Stop,
+            [
+                json!({"followup_message": "why"}),
+                json!({"followup_message": "ctx"}),
+                json!({"followup_message": "why\n\nctx"}),
+                nothing(),
+            ],
+        );
+        for event in [HookEvent::PostToolUse, HookEvent::PostToolUseFailure] {
+            assert_forms(
+                provider,
+                event,
+                [
+                    json!({"additional_context": "why"}),
+                    json!({"additional_context": "ctx"}),
+                    json!({"additional_context": "why\n\nctx"}),
+                    nothing(),
+                ],
+            );
+        }
+        let blocked = json!({"permission": "deny", "user_message": "why"});
+        assert_forms(
+            provider,
+            HookEvent::SubagentStart,
+            [blocked.clone(), nothing(), blocked, nothing()],
+        );
+        let context = json!({"additional_context": "ctx"});
+        assert_forms(
+            provider,
+            HookEvent::SessionStart,
+            [nothing(), context.clone(), context, nothing()],
+        );
+        // `assert_forms` passes a completed first stop, the one that would get
+        // a follow-up on `stop`.
+        for event in [
+            HookEvent::SubagentStop,
+            HookEvent::PreCompact,
+            HookEvent::SessionEnd,
+        ] {
+            assert_forms(
+                provider,
+                event,
+                [nothing(), nothing(), nothing(), nothing()],
+            );
+        }
+    }
+
+    #[test]
+    fn reason_comes_from_the_message_its_reader_should_see() {
+        use HookEvent::{PreCompact, PreToolUse, Stop, SubagentStart, UserPromptSubmit};
+        use ProviderName::{Claude, Cursor};
+        // The slot, then its text for the agent's message alone, the user's
+        // alone, both, and neither.
+        let agent_first = [Some("agent"), Some("user"), Some("agent"), None];
+        let user_first = [Some("agent"), Some("user"), Some("user"), None];
+        let agent_only = [Some("agent"), None, Some("agent"), None];
+        let user_only = [None, Some("user"), Some("user"), None];
+        let stop_text = [
+            Some("agent"),
+            Some("user"),
+            Some("agent"),
+            Some("A hook asked you to keep working and gave no reason."),
+        ];
+        let tool_text = [
+            Some("agent"),
+            Some("user"),
+            Some("agent"),
+            Some("A hook objected to this tool call and gave no reason."),
+        ];
+        let claude_permission = "/hookSpecificOutput/permissionDecisionReason";
+        for (provider, event, slot, expected) in [
+            (Claude, PreToolUse, claude_permission, agent_first),
+            (Claude, Stop, "/reason", agent_first),
+            (Claude, UserPromptSubmit, "/reason", user_first),
+            (Claude, PreCompact, "/reason", user_first),
+            (Cursor, PreToolUse, "/agent_message", agent_only),
+            (Cursor, PreToolUse, "/user_message", user_only),
+            (Cursor, UserPromptSubmit, "/user_message", user_first),
+            (Cursor, SubagentStart, "/user_message", agent_first),
+            (Cursor, PreCompact, "/user_message", user_only),
+            (Cursor, Stop, "/followup_message", stop_text),
+            (
+                Cursor,
+                HookEvent::PostToolUse,
+                "/additional_context",
+                tool_text,
+            ),
+        ] {
+            let denies = [
+                deny(Some("agent"), None),
+                deny(None, Some("user")),
+                deny(Some("agent"), Some("user")),
+                deny(None, None),
+            ];
+            for (answer, expected) in denies.iter().zip(expected) {
+                let printed = provider_json(answer, provider, event, &completed_stop());
+                assert_eq!(
+                    printed.pointer(slot).and_then(Value::as_str),
+                    expected,
+                    "{provider:?}/{event:?} {slot} for {answer:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn deny_without_a_reason_still_takes_effect() {
+        for (provider, event, expected) in [
+            (
+                ProviderName::Claude,
+                HookEvent::Stop,
+                json!({"decision": "block"}),
+            ),
+            (
+                ProviderName::Claude,
+                HookEvent::PreCompact,
+                json!({"decision": "block"}),
+            ),
+            (
+                ProviderName::Cursor,
+                HookEvent::UserPromptSubmit,
+                json!({"continue": false}),
+            ),
+            (
+                ProviderName::Cursor,
+                HookEvent::SubagentStart,
+                json!({"permission": "deny"}),
+            ),
+        ] {
+            for answer in [deny(None, None), deny(Some(""), Some(""))] {
+                assert_eq!(
+                    provider_json(&answer, provider, event, &Value::Null),
+                    expected,
+                    "{provider:?}/{event:?} for {answer:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn empty_text_counts_as_none_outside_pre_tool_use() {
+        let follow_up = |answer: &CanonicalOutput| {
+            provider_json(
+                answer,
+                ProviderName::Cursor,
+                HookEvent::Stop,
+                &completed_stop(),
+            )
+        };
+        assert_eq!(follow_up(&context("")), json!({}));
+        assert_eq!(
+            follow_up(&deny(Some(""), Some("user"))),
+            json!({"followup_message": "user"})
+        );
+        assert_eq!(
+            follow_up(&deny(Some(""), None)),
+            json!({"followup_message": STOP_DENY_WITHOUT_REASON})
+        );
+        let reason_and_empty_context = CanonicalOutput {
+            additional_context: Some(String::new()),
+            ..deny(Some("why"), None)
+        };
+        assert_eq!(
+            follow_up(&reason_and_empty_context),
+            json!({"followup_message": "why"})
+        );
+
+        assert_eq!(
+            provider_json(
+                &context(""),
+                ProviderName::Claude,
+                HookEvent::Stop,
+                &Value::Null
+            ),
+            Value::Null
+        );
+        assert_eq!(
+            provider_json(
+                &deny(Some(""), None),
+                ProviderName::Claude,
+                HookEvent::PreToolUse,
+                &Value::Null
+            )["hookSpecificOutput"]["permissionDecisionReason"],
+            ""
+        );
+    }
+
+    #[test]
+    fn cursor_follow_up_needs_a_completed_run_below_the_limit() {
+        for (hook_input, accepted) in [
+            (json!({"status": "completed", "loop_count": 0}), true),
+            (json!({"status": "completed", "loop_count": 4}), true),
+            (json!({"status": "completed", "loop_count": 5}), false),
+            (json!({"status": "completed", "loop_count": "0"}), false),
+            (json!({"status": "completed", "loop_count": null}), false),
+            (json!({"status": "aborted", "loop_count": 0}), false),
+            (json!({"status": "error", "loop_count": 0}), false),
+            (json!({"status": "completed"}), false),
+            (json!({"loop_count": 0}), false),
+            (Value::Null, false),
+        ] {
+            let expected = if accepted {
+                json!({"followup_message": "why"})
+            } else {
+                json!({})
+            };
+            assert_eq!(
+                provider_json(
+                    &deny(Some("why"), None),
+                    ProviderName::Cursor,
+                    HookEvent::Stop,
+                    &hook_input
+                ),
+                expected,
+                "{hook_input}"
+            );
+        }
+    }
+
+    #[test]
+    fn allow_and_ask_are_written_only_where_the_event_has_a_field_for_them() {
+        let answer = |decision| CanonicalOutput {
+            permission_decision: Some(decision),
+            decision_reason: Some("why".to_string()),
+            ..no_answer()
+        };
+        let (allow, ask) = (
+            answer(PermissionDecision::Allow),
+            answer(PermissionDecision::Ask),
+        );
+        let cursor =
+            |answer, event| provider_json(answer, ProviderName::Cursor, event, &completed_stop());
+        assert_eq!(
+            cursor(&ask, HookEvent::SubagentStart),
+            json!({"permission": "deny", "user_message": "why"})
+        );
+        assert_eq!(
+            cursor(&allow, HookEvent::SubagentStart),
+            json!({"permission": "allow"})
+        );
+        for answer in [&allow, &ask] {
+            assert_eq!(cursor(answer, HookEvent::Stop), json!({}));
+            assert_eq!(cursor(answer, HookEvent::UserPromptSubmit), json!({}));
+            assert_eq!(
+                provider_json(answer, ProviderName::Claude, HookEvent::Stop, &Value::Null),
+                Value::Null
+            );
+        }
+    }
+
+    #[test]
+    fn updated_input_is_written_only_before_a_tool_call() {
+        let answer = CanonicalOutput {
+            updated_input: Some(json!({"command": "ls"})),
+            ..no_answer()
+        };
+        for event in HookEvent::value_variants()
+            .iter()
+            .copied()
+            .filter(|event| *event != HookEvent::PreToolUse)
+        {
+            assert_eq!(
+                provider_json(&answer, ProviderName::Claude, event, &completed_stop()),
+                Value::Null,
+                "{event:?}"
+            );
+            assert_eq!(
+                provider_json(&answer, ProviderName::Cursor, event, &completed_stop()),
+                json!({}),
+                "{event:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn canonical_output_reads_null_as_absent() {
+        let nulls = r#"{"schema_version":null,"permission_decision":null,"decision_reason":null,"user_facing_message":null,"additional_context":null,"updated_input":null}"#;
+        let parsed: CanonicalOutput = serde_json::from_str(nulls).expect("nulls are absent");
+        assert_eq!(
+            serde_json::to_value(&parsed).expect("serialize"),
+            json!({"schema_version": SCHEMA_VERSION})
+        );
     }
 
     #[test]

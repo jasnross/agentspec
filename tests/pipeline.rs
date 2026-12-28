@@ -5691,8 +5691,8 @@ fn test_hook_test_success_path() {
         "stderr missing 'Canonical Input': {stderr}"
     );
     assert!(
-        stderr.contains("Script Output"),
-        "stderr missing 'Script Output': {stderr}"
+        stderr.contains("Shim Output"),
+        "stderr missing 'Shim Output': {stderr}"
     );
     assert!(
         stderr.contains("Exit Code"),
@@ -5851,6 +5851,49 @@ script = "scripts/first-stop.sh"
         assert!(
             stderr.contains("\n  \"stop_hook_active\": false"),
             "Canonical Input section should show stop_hook_active: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_hook_test_stop_deny_shows_each_providers_own_form() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+
+    let hooks_dir = dir.join("spec/hooks");
+    let scripts_dir = hooks_dir.join("scripts");
+    std::fs::create_dir_all(&scripts_dir).expect("create hooks dir");
+    std::fs::write(
+        hooks_dir.join("hooks.toml"),
+        r#"
+[hooks.keep-working]
+events = ["stop"]
+script = "scripts/keep-working.sh"
+"#,
+    )
+    .expect("write hooks.toml");
+    std::fs::write(
+        scripts_dir.join("keep-working.sh"),
+        "#!/bin/sh\ncat > /dev/null\necho '{\"permission_decision\":\"deny\",\"decision_reason\":\"run the tests\"}'\n",
+    )
+    .expect("write keep-working.sh");
+    set_script_permissions(&scripts_dir);
+
+    for (provider, printed) in [
+        ("claude", r#"{"decision":"block","reason":"run the tests"}"#),
+        ("cursor", r#"{"followup_message":"run the tests"}"#),
+    ] {
+        let output = std::process::Command::new(agentspec())
+            .args(["hook", "test", "keep-working", "--provider", provider])
+            .stdin(std::process::Stdio::null())
+            .current_dir(&dir)
+            .output()
+            .expect("failed to run agentspec hook test");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "hook test failed:\n{stderr}");
+        assert!(
+            stderr.contains(&format!("stdout: {printed}\n")),
+            "Shim Output should show {printed} on {provider}:\n{stderr}"
         );
     }
 }
@@ -8027,7 +8070,7 @@ fn test_hook_test_says_when_provider_does_not_get_the_hook() {
     let note = "`providers` list leaves out cursor";
     let cursor = run("cursor");
     assert!(cursor.contains(note), "{cursor}");
-    assert!(cursor.contains("Script Output"), "still runs:\n{cursor}");
+    assert!(cursor.contains("Shim Output"), "still runs:\n{cursor}");
     assert!(!run("claude").contains("leaves out"));
 }
 

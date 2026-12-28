@@ -19,6 +19,9 @@ use crate::compile::{
     PluginManifest as SpecPluginManifest,
 };
 use crate::declarations::Declarations;
+use crate::hooks_canonical::answer_route::{
+    AnswerRoute, AskForm, ContextForm, DenyForm, ReasonReader,
+};
 use crate::hooks_merge::{merge_owned, remove_owned};
 use crate::mcp::{CursorMcpServer, McpServer, McpToolNames, is_mcp_name, real_tool_name};
 use crate::plan::{FileKind, ForwardPatch, ReversePatch};
@@ -420,6 +423,67 @@ impl Adapter for CursorAdapter {
 
     fn plugin_manifest_dir(&self) -> Option<&'static str> {
         Some(PLUGIN_MANIFEST_DIR)
+    }
+
+    /// `SubagentStop` is ignored although Cursor's hooks reference documents a
+    /// `followup_message` there, because Cursor accepted one in
+    /// `experiments/cursor-subagent-stop-follow-up/` and the subagent did not
+    /// go on.
+    ///
+    /// No probe covers these values, which follow Cursor's reference or its
+    /// app's code: added context and `ask` on `PreToolUse`, added context on
+    /// `UserPromptSubmit` and `SessionStart`, `ask` on `SubagentStart`, a deny
+    /// on `SessionStart`, and the user's message on `PreCompact`. A deny on
+    /// `PreToolUse` was measured only together with exit code 2.
+    fn answer_route(&self, event: HookEvent) -> Option<AnswerRoute> {
+        Some(match event {
+            HookEvent::PreToolUse => AnswerRoute {
+                deny: DenyForm::Permission,
+                reason_reader: Some(ReasonReader::Both),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Permission,
+                shows_user_message: false,
+            },
+            HookEvent::UserPromptSubmit => AnswerRoute {
+                deny: DenyForm::StopPrompt,
+                reason_reader: Some(ReasonReader::User),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::Stop => AnswerRoute {
+                deny: DenyForm::FollowUp,
+                reason_reader: Some(ReasonReader::Agent),
+                context: ContextForm::FollowUp,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::PostToolUse | HookEvent::PostToolUseFailure => AnswerRoute {
+                deny: DenyForm::AsContext,
+                reason_reader: Some(ReasonReader::Agent),
+                context: ContextForm::AdditionalContext,
+                ask: AskForm::Ignored,
+                shows_user_message: false,
+            },
+            HookEvent::PreCompact => AnswerRoute {
+                shows_user_message: true,
+                ..AnswerRoute::IGNORED
+            },
+            // The field is `user_message`, but the text reaches the agent and
+            // not the user: `experiments/cursor-subagent-deny-output/`.
+            HookEvent::SubagentStart => AnswerRoute {
+                deny: DenyForm::Permission,
+                reason_reader: Some(ReasonReader::Agent),
+                context: ContextForm::Ignored,
+                ask: AskForm::AsDeny,
+                shows_user_message: false,
+            },
+            HookEvent::SessionStart => AnswerRoute {
+                context: ContextForm::AdditionalContext,
+                ..AnswerRoute::IGNORED
+            },
+            HookEvent::SubagentStop | HookEvent::SessionEnd => AnswerRoute::IGNORED,
+        })
     }
 
     fn hook_command_preview(

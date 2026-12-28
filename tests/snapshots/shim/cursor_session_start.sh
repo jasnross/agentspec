@@ -54,13 +54,13 @@ if printf '%s' "$RAW" | jq -e '.cursor_version' >/dev/null 2>&1; then
   transcript_path: .transcript_path,
   provider_raw: .
 }'
-    OUTPUT_JQ='(if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | {
-  permission: .permission_decision,
-  agent_message: .decision_reason,
-  user_message: .user_facing_message,
-  additional_context: .additional_context,
-  updated_input: .updated_input
-} | with_entries(select(.value != null))'
+    OUTPUT_JQ='input as $hook | [inputs] | (if length > 1 then error("the script printed more than one JSON value") else .[] end) | (if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | (. as $output | [
+    (.permission_decision | select(. != null and . != "allow" and . != "deny" and . != "ask") | "permission_decision must be \"allow\", \"deny\", or \"ask\""),
+    ("schema_version", "decision_reason", "user_facing_message", "additional_context" | select($output[.] | type | . != "null" and . != "string") | . + " must be a string"),
+    (.updated_input | select(type != "null" and type != "object") | "updated_input must be an object")
+  ] as $invalid | if ($invalid | length) > 0 then error("invalid canonical output values: " + ($invalid | join("; "))) else . end) | def text: select(. != null and . != "");
+(first(.additional_context | text) // null) as $context
+| if $context then {additional_context: $context} else {} end'
 else
     _detected=claude
     INPUT_JQ='{
@@ -74,15 +74,16 @@ else
   transcript_path: .transcript_path,
   provider_raw: .
 }'
-    OUTPUT_JQ='(if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | {
-  hookSpecificOutput: ({
-    hookEventName: "SessionStart",
-    permissionDecision: .permission_decision,
-    permissionDecisionReason: (.decision_reason // .user_facing_message),
-    additionalContext: .additional_context,
-    updatedInput: .updated_input
-  } | with_entries(select(.value != null)))
-}'
+    OUTPUT_JQ='input as $hook | [inputs] | (if length > 1 then error("the script printed more than one JSON value") else .[] end) | (if type != "object" then error("expected JSON object, got " + type) else . end) | (([keys[] | select(. as $k | ["schema_version","permission_decision","decision_reason","user_facing_message","additional_context","updated_input"] | index($k) | not)]) as $u | if ($u | length) > 0 then error("unrecognized canonical output fields: " + ($u | join(", "))) else . end) | (. as $output | [
+    (.permission_decision | select(. != null and . != "allow" and . != "deny" and . != "ask") | "permission_decision must be \"allow\", \"deny\", or \"ask\""),
+    ("schema_version", "decision_reason", "user_facing_message", "additional_context" | select($output[.] | type | . != "null" and . != "string") | . + " must be a string"),
+    (.updated_input | select(type != "null" and type != "object") | "updated_input must be an object")
+  ] as $invalid | if ($invalid | length) > 0 then error("invalid canonical output values: " + ($invalid | join("; "))) else . end) | def text: select(. != null and . != "");
+(first(.additional_context | text) // null) as $context
+| {
+    hookSpecificOutput: (if $context then {hookEventName: "SessionStart", additionalContext: $context} else null end)
+  }
+| with_entries(select(.value != null)) | select(length > 0)'
 fi
 # Logs argument count, not the argument values themselves — unlike
 # raw_input/canonical_input below, which log the full payload. Argument
@@ -92,7 +93,8 @@ _alog "event=session_start provider=$_detected argc=$#"
 
 CANONICAL=$(printf '%s' "$RAW" | jq -c --arg hook_id "$HOOK_ID" "$INPUT_JQ")
 JQ_INPUT_EXIT=$?
-if [ "$JQ_INPUT_EXIT" -ne 0 ]; then
+# jq exits 0 and prints nothing when stdin holds no value at all.
+if [ "$JQ_INPUT_EXIT" -ne 0 ] || [ -z "$CANONICAL" ]; then
     _alog "error: input translation failed"
     printf '%s: input translation failed (jq exited %s); provider stdin is not valid JSON or did not match the expected shape\n' "$LOG_TAG" "$JQ_INPUT_EXIT" >&2
     exit 1
@@ -107,7 +109,7 @@ _alog "$USER_OUTPUT"
 _alog "user_exit=$USER_EXIT"
 
 if [ -n "$USER_OUTPUT" ]; then
-    PROVIDER_OUTPUT=$(printf '%s' "$USER_OUTPUT" | jq -c "$OUTPUT_JQ" 2>&1)
+    PROVIDER_OUTPUT=$({ printf '%s\n' "$RAW"; printf '%s\n' "$USER_OUTPUT"; } | jq -crn "$OUTPUT_JQ" 2>&1)
     JQ_OUTPUT_EXIT=$?
     if [ "$JQ_OUTPUT_EXIT" -ne 0 ]; then
         _alog "error: output translation failed: $PROVIDER_OUTPUT"
@@ -116,7 +118,9 @@ if [ -n "$USER_OUTPUT" ]; then
     fi
     _alog "provider_output"
     _alog "$PROVIDER_OUTPUT"
-    printf '%s\n' "$PROVIDER_OUTPUT"
+    if [ -n "$PROVIDER_OUTPUT" ]; then
+        printf '%s\n' "$PROVIDER_OUTPUT"
+    fi
 fi
 
 exit "$USER_EXIT"
