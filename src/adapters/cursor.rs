@@ -157,6 +157,28 @@ impl Adapter for CursorAdapter {
                 DegradationKind::PartialOutputImpl,
             ));
         }
+        if owned_entries.iter().any(|e| {
+            splits_pair(
+                &e.matched_tools,
+                [ToolFrontmatter::Edit, ToolFrontmatter::Write],
+            )
+        }) {
+            degradations.push(Degradation::provider_wide(
+                Provider::Cursor,
+                DegradationKind::EditWriteHookNameShared,
+            ));
+        }
+        if owned_entries.iter().any(|e| {
+            splits_pair(
+                &e.matched_tools,
+                [ToolFrontmatter::Grep, ToolFrontmatter::Glob],
+            )
+        }) {
+            degradations.push(Degradation::provider_wide(
+                Provider::Cursor,
+                DegradationKind::GrepGlobHookNameShared,
+            ));
+        }
 
         // Cursor's plugin manifest is conditionally emitted: only when
         // `mode == Plugin` AND the binary supplied manifest fields. Cursor
@@ -629,6 +651,11 @@ fn synthesize_hooks(specs: &[&HookSpec], emit_mode: HookEmitMode) -> Result<Hook
         emit_mode,
         build_cursor_hooks_json,
     )
+}
+
+/// Whether `tools` names exactly one of `pair`.
+fn splits_pair(tools: &[ToolFrontmatter], pair: [ToolFrontmatter; 2]) -> bool {
+    pair.into_iter().filter(|t| tools.contains(t)).count() == 1
 }
 
 fn config_dir(
@@ -1937,38 +1964,91 @@ mod tests {
         assert!(!content.contains("failClosed"), "{content}");
     }
 
+    /// The limitations drawn by compiling one `pre_tool_use` hook with `matcher`.
+    fn hook_degradation_kinds(matcher: Option<&str>) -> Vec<DegradationKind> {
+        let presets = HashMap::new();
+        let mcp_servers = McpServers::new();
+        let ctx = CompileCtx {
+            mode: SyncDestinationMode::Compile,
+            home: Path::new("/tmp"),
+            cwd: Path::new("/tmp"),
+            target_dir: None,
+            presets: &presets,
+            mcp_servers: &mcp_servers,
+            adapter_config: None,
+            overwrite: false,
+        };
+        let spec = Spec::Hook(make_hook_spec("guard", HookEvent::PreToolUse, matcher));
+        CursorAdapter
+            .compile(&[spec], &ctx)
+            .expect("compile")
+            .degradations
+            .iter()
+            .map(Degradation::kind)
+            .collect()
+    }
+
     /// A hook whose only matched tool has no Cursor name emits nothing, so it
     /// makes no claim about how Cursor treats an emitted hook's output.
     #[test]
     fn test_partial_output_limitation_needs_an_emitted_hook() {
-        let kinds = |matcher: &str| -> Vec<DegradationKind> {
-            let presets = HashMap::new();
-            let mcp_servers = McpServers::new();
-            let ctx = CompileCtx {
-                mode: SyncDestinationMode::Compile,
-                home: Path::new("/tmp"),
-                cwd: Path::new("/tmp"),
-                target_dir: None,
-                presets: &presets,
-                mcp_servers: &mcp_servers,
-                adapter_config: None,
-                overwrite: false,
-            };
-            let spec = Spec::Hook(make_hook_spec(
-                "guard",
-                HookEvent::PreToolUse,
-                Some(matcher),
-            ));
-            CursorAdapter
-                .compile(&[spec], &ctx)
-                .expect("compile")
-                .degradations
-                .iter()
-                .map(Degradation::kind)
-                .collect()
-        };
-        assert_eq!(kinds("question"), []);
-        assert_eq!(kinds("shell"), [DegradationKind::PartialOutputImpl]);
+        assert_eq!(hook_degradation_kinds(Some("question")), []);
+        assert_eq!(
+            hook_degradation_kinds(Some("shell")),
+            [DegradationKind::PartialOutputImpl]
+        );
+    }
+
+    #[test]
+    fn test_compile_pushes_each_shared_name_limitation_only_when_a_hook_splits_its_pair() {
+        assert_eq!(
+            hook_degradation_kinds(Some("edit")),
+            [
+                DegradationKind::PartialOutputImpl,
+                DegradationKind::EditWriteHookNameShared,
+            ]
+        );
+        assert_eq!(
+            hook_degradation_kinds(Some("glob")),
+            [
+                DegradationKind::PartialOutputImpl,
+                DegradationKind::GrepGlobHookNameShared,
+            ]
+        );
+        for matcher in [Some("edit|write"), Some("shell"), None] {
+            assert_eq!(
+                hook_degradation_kinds(matcher),
+                [DegradationKind::PartialOutputImpl],
+                "{matcher:?}"
+            );
+        }
+    }
+
+    /// Each pair here needs a limitation of its own in `compile`, so a new
+    /// shared name must not go unnoticed.
+    #[test]
+    fn test_only_two_tool_pairs_share_a_hook_name() {
+        let tools = ToolFrontmatter::VARIANTS;
+        let mut shared = Vec::new();
+        for (i, a) in tools.iter().enumerate() {
+            let names = CursorAdapter.matcher_tool_names(a);
+            for b in &tools[i + 1..] {
+                if CursorAdapter
+                    .matcher_tool_names(b)
+                    .iter()
+                    .any(|n| names.contains(n))
+                {
+                    shared.push((a.clone(), b.clone()));
+                }
+            }
+        }
+        assert_eq!(
+            shared,
+            [
+                (ToolFrontmatter::Write, ToolFrontmatter::Edit),
+                (ToolFrontmatter::Grep, ToolFrontmatter::Glob),
+            ]
+        );
     }
 
     #[test]

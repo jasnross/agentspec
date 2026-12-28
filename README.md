@@ -226,6 +226,8 @@ The optional `matcher` field filters which tool calls or subagent invocations a 
 | `subagent`  | `Agent`           | `Task` or `Subagent` |
 | `skill`     | `Skill`           | never fires          |
 
+Two of the Cursor names are shared: `edit` and `write` are both `Write`, and `grep` and `glob` are both `Grep`. A hook that matches only one tool of a pair also runs on the other's calls there, and `agentspec inspect` reports the pair under `provider limitations`; the line does not name the hook.
+
 **Subagent-type matchers** (canonical → provider):
 
 | Canonical | Claude            | Cursor           |

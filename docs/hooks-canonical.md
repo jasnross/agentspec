@@ -206,6 +206,10 @@ The names were measured before a tool runs and after it succeeds. The name after
 
 **Five tools never fire a hook on Cursor.** The web fetch, web search, question, and to-do tools run without calling one. Cursor has no skill tool: an agent reads a skill's file with the read tool, so matching `skill` on `Read` would run the hook on every file read. agentspec leaves these tools out of the compiled matcher, and `agentspec inspect` reports each one under `not delivered`, naming the hook. A hook that matches nothing else gets no entry in `hooks.json`.
 
+**Two pairs of tools share a name.** `edit` and `write` both reach hooks as `Write`, and `grep` and `glob` both reach them as `Grep`, so a hook that matches one tool of a pair also runs on the other's calls. `agentspec inspect` reports the pair under `provider limitations`; the line does not name the hook.
+
+A script can tell the two searches apart by `pattern` in `tool_input`: a file-name search has `glob` and no `pattern`, and a content search always has a `pattern`. The `glob` value alone does not settle it, because a content search limited to some files may carry one too. The probe saw a file-name search with only `glob` and a content search with only `pattern`; the rest comes from Cursor's code. That code has one rare exception: when its search step rejects a file-name search for having no pattern, Cursor repeats the search with `pattern` set to `.`, and hooks run again for the repeat.
+
 **A `subagent` hook does nothing on Composer 1 and 1.5.** Cursor's code names the subagent tool `mcp_task` on those two models. No probe has measured that name, so agentspec does not match it.
 
 **A script reads the provider's own tool name.** The canonical payload does not translate `tool_name`, so for an edit a script sees `Write` on Cursor and `Edit` on Claude.

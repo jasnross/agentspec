@@ -382,6 +382,12 @@ impl Degradation {
             DegradationKind::McpServerGlobOverMatch => format!(
                 "{name} matches a whole-server grant `<server>_*` against every tool whose name begins with `<server>_`, including tools of an undeclared server or a custom tool named that way. See README.md#opencode."
             ),
+            DegradationKind::EditWriteHookNameShared => format!(
+                "{name} gives hooks one tool name, `Write`, for `edit` and `write`, so a hook matching only one of them also runs on the other's calls. See docs/hooks-canonical.md#tool-matchers-on-cursor."
+            ),
+            DegradationKind::GrepGlobHookNameShared => format!(
+                "{name} gives hooks one tool name, `Grep`, for `grep` and `glob`, so a hook matching only one of them also runs on the other's calls. See docs/hooks-canonical.md#tool-matchers-on-cursor."
+            ),
         }
     }
 }
@@ -424,6 +430,16 @@ pub enum DegradationKind {
     /// key over-matches — only `OpenCode`, whose `<server>_*` also matches
     /// tools of any server or custom tool named `<server>_...`.
     McpServerGlobOverMatch,
+    /// At least one hook matches exactly one of `edit` and `write` for a
+    /// provider that passes both tools' calls to hooks under one name. Pushed
+    /// by the adapter whose provider shares the name — only `Cursor` does, and
+    /// the message names its `Write` accordingly.
+    EditWriteHookNameShared,
+    /// At least one hook matches exactly one of `grep` and `glob` for a
+    /// provider that passes both tools' calls to hooks under one name. Pushed
+    /// by the adapter whose provider shares the name — only `Cursor` does, and
+    /// the message names its `Grep` accordingly.
+    GrepGlobHookNameShared,
 }
 
 impl DegradationKind {
@@ -433,7 +449,9 @@ impl DegradationKind {
             Self::PartialOutputImpl
             | Self::EditWriteCoupled
             | Self::McpResourceToolsOffered
-            | Self::McpServerGlobOverMatch => Presentation::Warning,
+            | Self::McpServerGlobOverMatch
+            | Self::EditWriteHookNameShared
+            | Self::GrepGlobHookNameShared => Presentation::Warning,
         }
     }
 }

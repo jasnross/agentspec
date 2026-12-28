@@ -8145,6 +8145,14 @@ fn test_cursor_matcher_reports_and_drops_tools_without_a_name() {
         "{stdout}"
     );
     assert!(!stdout.contains("hook/fmt"), "{stdout}");
+    let shared_name = |pair: &str| {
+        stdout
+            .lines()
+            .filter(|l| l.contains("gives hooks one tool name") && l.contains(pair))
+            .count()
+    };
+    assert_eq!(shared_name("`edit` and `write`"), 1, "{stdout}");
+    assert_eq!(shared_name("`grep` and `glob`"), 0, "{stdout}");
 
     let (ok, _, stderr) = run_in(&dir, &["compile", "--provider", "cursor"]);
     assert!(ok, "compile failed:\n{stderr}");
