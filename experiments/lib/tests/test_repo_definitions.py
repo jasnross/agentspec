@@ -58,8 +58,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_forty_five_packages() -> None:
-    assert len(_packages()) == 45
+def test_the_tree_holds_all_forty_six_packages() -> None:
+    assert len(_packages()) == 46
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)
@@ -98,6 +98,7 @@ SHELL_COMMAND_PACKAGES = [
     "cursor-stop-follow-up",
     "cursor-stop-several-hooks",
     "cursor-subagent-deny-output",
+    "cursor-subagent-identity",
     "cursor-subagent-start-context",
     "cursor-subagent-stop-follow-up",
 ]

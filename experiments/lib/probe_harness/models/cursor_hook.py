@@ -18,8 +18,9 @@ class CursorHookPayload(ProviderModel):
     hook_event_name: str
     conversation_id: str
     cursor_version: str
-    # Only `subagentStart` carries the subagent's type and resolved model.
+    # Only `subagentStart` and `subagentStop` carry the subagent's type.
     subagent_type: str | MISSING = MISSING
+    # Only `subagentStart` carries its resolved model.
     subagent_model: str | MISSING = MISSING
 
 
@@ -112,6 +113,42 @@ class CursorAnswerLine(ProviderModel):
             and payload.tool_input is not MISSING
             and "command" in payload.tool_input.keys()  # noqa: SIM118
             and any(text in value for value in payload.tool_input.strings())
+        )
+
+
+class CursorSubagentPayload(ProviderModel):
+    """A tool event or a subagent's start or stop, with the IDs `cursor-subagent-identity` reads."""
+
+    hook_event_name: str
+    conversation_id: str
+    cursor_version: str
+    # Only tool events carry the tool's input.
+    tool_input: RawJson | MISSING = MISSING
+    # Every event from inside a subagent carries `parent_agent_id`, and so do a subagent's own
+    # start and stop. A main conversation's tool calls do not.
+    parent_agent_id: str | MISSING = MISSING
+    # Only tool events inside a subagent carry this one.
+    agent_id: str | MISSING = MISSING
+    # Only `subagentStart` and `subagentStop` carry these three.
+    subagent_type: str | MISSING = MISSING
+    subagent_id: str | MISSING = MISSING
+    parent_conversation_id: str | MISSING = MISSING
+    # Only `subagentStart` carries this one.
+    tool_call_id: str | MISSING = MISSING
+    # Only `subagentStop` carries this one.
+    child_conversation_id: str | MISSING = MISSING
+
+    def runs(self, command: str) -> bool:
+        """Whether this is a shell command about to run whose text holds <command>.
+
+        Only the shell tool's input has a `command`, which tells the command itself from a
+        subagent's prompt that dictates it.
+        """
+        return (
+            self.hook_event_name == "preToolUse"
+            and self.tool_input is not MISSING
+            and "command" in self.tool_input.keys()  # noqa: SIM118
+            and any(command in text for text in self.tool_input.strings())
         )
 
 

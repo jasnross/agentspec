@@ -2,7 +2,8 @@
 
 Each hook is templated into a workspace the way the runner templates it, then driven with
 hand-written payloads. `cursor-hook-tool-names` has its own hook, which wraps each payload in
-the case its first argument names and takes a lock before it appends.
+the case its first argument names and takes a lock before it appends. `cursor-subagent-identity`
+has its own hook too, which takes the same lock and appends the payload as it is.
 """
 
 import json
@@ -12,12 +13,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 from probe_harness.json_values import load_stream
 from probe_harness.workspace import template_file
 
 from tests.conftest import EXPERIMENTS_DIR
 
 CASE_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-hook-tool-names"
+LOCKING_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-subagent-identity"
 
 
 def install_hook(package: Path, ws: Path, *, jq: str, payloads: Path) -> Path:
@@ -53,6 +56,11 @@ def system_jq() -> str:
 
 def line_count(path: Path) -> int:
     return path.read_text(encoding="utf-8").count("\n")
+
+
+def lock_of(payloads: Path) -> Path:
+    """The directory a locking hook holds while it appends to <payloads>."""
+    return payloads.with_name(f"{payloads.name}.lock")
 
 
 def test_the_capture_hook_appends_one_json_line_and_echoes(
@@ -219,5 +227,91 @@ def test_a_leftover_lock_delays_the_case_hook_but_never_blocks_it(tmp_path: Path
     assert load_stream(payloads.read_text(encoding="utf-8")) == [
         {"case": "any", "payload": {"a": 1}}
     ]
+    # The lock belongs to another hook, so this one must not release it.
+    assert lock.is_dir()
+
+
+def test_the_locking_hook_appends_a_payload_object_as_one_line(tmp_path: Path) -> None:
+    ws = tmp_path / "lockws"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    payload = {"subagent_id": "call-1\nfc_1", "tool_input": {"command": "echo 'a' \"b\" $C é"}}
+
+    result = run_hook(hook, json.dumps(payload, indent=2))
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [payload]
+    assert line_count(payloads) == 1
+    # A lock left behind would delay every later hook of the session.
+    assert not lock_of(payloads).exists()
+
+
+@pytest.mark.parametrize("text", ["not json at all", "[1]", ""], ids=repr)
+def test_the_locking_hook_writes_anything_but_an_object_as_unparsed(
+    tmp_path: Path, text: str
+) -> None:
+    ws = tmp_path / "lockws-unparsed"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+
+    result = run_hook(hook, text)
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [{"unparsed": text}]
+    assert line_count(payloads) == 1
+
+
+def test_the_locking_hook_still_echoes_and_exits_0_when_jq_is_missing(tmp_path: Path) -> None:
+    ws = tmp_path / "lockws-nojq"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq="/nonexistent/jq", payloads=payloads)
+
+    result = run_hook(hook, '{"a":1}')
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert not payloads.exists()
+    assert not lock_of(payloads).exists()
+
+
+def test_the_locking_hook_echoes_when_its_payloads_path_is_unwritable(tmp_path: Path) -> None:
+    ws = tmp_path / "lockws-unwritable"
+    payloads = ws / "no" / "such" / "dir" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+
+    result = run_hook(hook, '{"a":1}')
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+
+
+def test_concurrent_locking_hooks_never_interleave_their_lines(tmp_path: Path) -> None:
+    # One broken line makes the judge refuse the whole capture. The payloads are large so that
+    # an append takes several writes.
+    ws = tmp_path / "lockws-concurrent"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    sent = [json.dumps({"n": n, "tool_input": "x" * 40_000}) for n in range(40)]
+
+    with ThreadPoolExecutor(max_workers=len(sent)) as pool:
+        results = list(pool.map(lambda payload: run_hook(hook, payload), sent))
+    assert {(result.returncode, result.stdout) for result in results} == {(0, "{}\n")}
+
+    lines = [json.loads(line) for line in payloads.read_text(encoding="utf-8").splitlines()]
+    assert sorted(line["n"] for line in lines) == list(range(40))
+
+
+def test_a_leftover_lock_delays_the_locking_hook_without_losing_its_line(tmp_path: Path) -> None:
+    ws = tmp_path / "lockws-locked"
+    payloads = ws / "capture" / "payloads.jsonl"
+    hook = install_hook(LOCKING_HOOK_PACKAGE, ws, jq=system_jq(), payloads=payloads)
+    lock = lock_of(payloads)
+    lock.mkdir()
+
+    start = time.monotonic()
+    result = run_hook(hook, '{"a":1}')
+    # The hook sleeps 0.02 seconds 100 times, so a shorter run never waited for the lock.
+    assert time.monotonic() - start >= 2
+    assert result.returncode == 0
+    assert load_stream(result.stdout) == [{}]
+    assert load_stream(payloads.read_text(encoding="utf-8")) == [{"a": 1}]
     # The lock belongs to another hook, so this one must not release it.
     assert lock.is_dir()
