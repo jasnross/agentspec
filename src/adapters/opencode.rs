@@ -13,7 +13,7 @@ use super::{
     Adapter, AdapterOutput, CompileCtx, Degradation, DegradationKind, Delivery, RemovalOutput,
     RemoveCtx, SyncDestinationMode,
 };
-use crate::compile::{AdapterConfig, GeneratedFile};
+use crate::compile::{AdapterConfig, EmittedHookEntry, GeneratedFile};
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::AnswerRoute;
 use crate::hooks_canonical::mcp_selection::McpCandidate;
@@ -26,7 +26,7 @@ use crate::presets::{ProviderPresets, ProviderPresetsMap};
 use crate::provider::Provider;
 use crate::setting::{Carries, SettingKey, SettingKind};
 use crate::spec::{
-    AgentSpec, HookEvent, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
+    AgentSpec, HookEvent, HookSpec, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
 };
 
 // See: https://opencode.ai/docs/agents/#markdown
@@ -429,18 +429,17 @@ impl Adapter for OpenCodeAdapter {
         None
     }
 
-    /// Unreachable rather than meaningful: `OpenCode` emits no hooks — its
-    /// `carriable(FileKind::Hooks)` is empty — and the only caller
-    /// (`hook test`) dispatches through `ProviderName`, which has no
-    /// `OpenCode` variant.
-    fn hook_command_preview(
+    fn preview_hook_entries(
         &self,
-        _event: HookEvent,
-        _script: &Path,
-        _hook_id: &str,
-        _args: &[String],
-    ) -> String {
-        String::new()
+        _hook: &HookSpec,
+        _servers: &McpServers,
+    ) -> Result<Vec<EmittedHookEntry>> {
+        // `OpenCode` runs no hooks, so no hook gets an entry.
+        Ok(Vec::new())
+    }
+
+    fn matcher_fires(&self, _matcher: &str, _tool_name: &str) -> Option<bool> {
+        Some(false)
     }
 
     fn plugin_manifest_dir(&self) -> Option<&'static str> {
@@ -2534,18 +2533,29 @@ mod tests {
     }
 
     #[test]
-    fn test_hook_command_preview_returns_empty_string() {
-        // OpenCode emits no hooks (`carriable(FileKind::Hooks)` is empty),
-        // and the only caller of this method dispatches through `ProviderName`, which
-        // has no `OpenCode` variant — this impl exists only to satisfy the
-        // trait.
-        let preview = OpenCodeAdapter.hook_command_preview(
-            HookEvent::PreToolUse,
-            std::path::Path::new("scripts/audit.sh"),
-            "audit-bash",
-            &["--strict".to_string()],
-        );
-        assert_eq!(preview, "");
+    fn test_preview_hook_entries_is_empty() {
+        let hook = HookSpec {
+            path: "hooks.toml".into(),
+            frontmatter: crate::spec::HookFrontmatter {
+                id: "audit".to_owned(),
+                events: vec![HookEvent::PreToolUse],
+                script: "scripts/audit.sh".into(),
+                matcher: Some("shell".to_owned()),
+                mcp: None,
+                timeout: None,
+                fail_closed: false,
+                description: None,
+                tags: None,
+                providers: None,
+                args: None,
+            },
+            body: String::new(),
+            supporting_files: IndexMap::new(),
+        };
+        let entries = OpenCodeAdapter
+            .preview_hook_entries(&hook, &McpServers::new())
+            .expect("entries");
+        assert!(entries.is_empty(), "{entries:?}");
     }
 }
 

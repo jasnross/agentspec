@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use jsonc_parser::cst::{CstInputValue, CstObject};
 use serde::Serialize;
 
-use super::hook_compile::{self, HookInvocation, HookSynthesis, has_mcp_prefix};
+use super::hook_compile::{self, HookSynthesis, has_mcp_prefix, pattern_matches};
 use super::hooks_helpers::{
     has_agentspec_entries, is_owned_entry, open_or_create_array, open_or_create_object,
     prune_empty_event_arrays, value_to_cst_input,
@@ -536,25 +536,26 @@ impl Adapter for CursorAdapter {
         })
     }
 
-    fn hook_command_preview(
+    fn preview_hook_entries(
         &self,
-        event: HookEvent,
-        script: &Path,
-        hook_id: &str,
-        args: &[String],
-    ) -> String {
-        hook_compile::hook_command_anchor(
+        hook: &HookSpec,
+        servers: &McpServers,
+    ) -> Result<Vec<EmittedHookEntry>> {
+        hook_compile::build_emitted_hook_entries(
+            &[hook],
+            servers,
+            Provider::Cursor,
             HOOK_DOTDIR,
             PLUGIN_ROOT_ENV_VAR,
             HookEmitMode::Bundled,
-            event,
-            &HookInvocation {
-                filename: &hook_compile::script_filename(script),
-                hook_id,
-                args,
-                mcp: None,
-            },
         )
+    }
+
+    fn matcher_fires(&self, matcher: &str, tool_name: &str) -> Option<bool> {
+        if matcher.is_empty() || matcher == "*" {
+            return Some(true);
+        }
+        pattern_matches(matcher, tool_name)
     }
 
     fn events_hiding_user_message(&self) -> &'static [HookEvent] {
@@ -2360,43 +2361,39 @@ mod tests {
     }
 
     #[test]
-    fn test_hook_command_preview_bundled_shape_with_quoted_args() {
-        let preview = CursorAdapter.hook_command_preview(
-            HookEvent::PreToolUse,
-            std::path::Path::new("scripts/audit.sh"),
-            "audit-bash",
-            &["--strict".to_string(), "two words".to_string()],
-        );
+    fn test_preview_hook_entries_bundled_shape_with_quoted_args() {
+        let mut spec = make_hook_spec("audit-bash", HookEvent::PreToolUse, None);
+        spec.frontmatter.script = "scripts/audit.sh".into();
+        spec.frontmatter.args = Some(vec!["--strict".to_string(), "two words".to_string()]);
+        let entries = CursorAdapter
+            .preview_hook_entries(&spec, &McpServers::new())
+            .expect("entries");
+        let commands: Vec<&str> = entries.iter().map(|e| e.command.as_str()).collect();
         assert_eq!(
-            preview,
-            "${CURSOR_PLUGIN_ROOT}/hooks/scripts/_wrappers/pre_tool_use.sh ${CURSOR_PLUGIN_ROOT}/hooks/scripts/audit.sh audit-bash '--strict' 'two words'"
-        );
-        assert!(
-            preview.contains("${CURSOR_PLUGIN_ROOT}"),
-            "the Bundled anchor must appear unexpanded, got: {preview}"
+            commands,
+            [
+                "${CURSOR_PLUGIN_ROOT}/hooks/scripts/_wrappers/pre_tool_use.sh ${CURSOR_PLUGIN_ROOT}/hooks/scripts/audit.sh audit-bash '--strict' 'two words'"
+            ]
         );
     }
 
     #[test]
-    fn test_hook_command_preview_normalizes_scripts_prefix_once() {
-        // The preview takes the raw `hooks.toml` `script` path (still
-        // carrying its `scripts/` prefix) and normalizes it internally via
-        // `script_filename` — callers never derive the filename
-        // themselves, which is what rules out `scripts/scripts/`.
-        let preview = CursorAdapter.hook_command_preview(
-            HookEvent::PreToolUse,
-            std::path::Path::new("scripts/audit.sh"),
-            "audit-bash",
-            &[],
-        );
-        assert!(
-            preview.contains("/hooks/scripts/audit.sh"),
-            "expected exactly one scripts/ segment, got: {preview}"
-        );
-        assert!(
-            !preview.contains("scripts/scripts/"),
-            "scripts/ prefix should not double up, got: {preview}"
-        );
+    fn test_matcher_fires_searches_the_name_for_the_pattern() {
+        for (matcher, tool_name, expected) in [
+            ("^Shell$", "Shell", Some(true)),
+            ("^Shell$", "ShellOutput", Some(false)),
+            ("MCP:search", "MCP:search_all", Some(true)),
+            ("MCP:search", "MCP:create", Some(false)),
+            ("", "Shell", Some(true)),
+            ("*", "Shell", Some(true)),
+            ("(", "Shell", None),
+        ] {
+            assert_eq!(
+                CursorAdapter.matcher_fires(matcher, tool_name),
+                expected,
+                "{matcher} on {tool_name}"
+            );
+        }
     }
 }
 

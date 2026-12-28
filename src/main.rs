@@ -310,7 +310,7 @@ fn main() -> Result<()> {
             cli::HookSubcommand::Test(test_args) => {
                 let dirs = spec_dirs()?;
                 let (validated, _report) = load_and_validate(&config, &dirs)?;
-                hook::run_hook_test(test_args, &dirs, &validated)?;
+                hook::run_hook_test(test_args, &dirs, &validated, &config.mcp)?;
             }
         },
         Command::Prune(_) | Command::Completions { .. } => unreachable!("handled above"),

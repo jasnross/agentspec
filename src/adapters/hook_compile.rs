@@ -10,6 +10,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
+use regex::Regex;
 use strum::VariantArray;
 
 use super::{Adapter, Delivery, is_provider_mcp_name};
@@ -228,8 +229,17 @@ pub(super) fn has_mcp_prefix(token: &str, prefix: &str) -> bool {
     })
 }
 
+/// Whether `pattern` matches anywhere in `tool_name`, or `None` when it is not a
+/// pattern the `regex` crate can read. A provider that reads it as a JavaScript
+/// pattern accepts some that the crate rejects, such as one with a lookahead.
+pub(super) fn pattern_matches(pattern: &str, tool_name: &str) -> Option<bool> {
+    Regex::new(pattern)
+        .ok()
+        .map(|pattern| pattern.is_match(tool_name))
+}
+
 /// A matcher in the provider's own names.
-pub(super) struct TranslatedMatcher {
+struct TranslatedMatcher {
     value: String,
     /// A [`SettingKey::Matcher`] for each canonical tool, and each of the
     /// provider's own MCP names, that `value` carries.
@@ -253,7 +263,7 @@ pub(super) struct TranslatedMatcher {
 ///
 /// Returns `None` when what is dropped leaves nothing to match, or only an
 /// empty alternative, as in `question|`.
-pub(super) fn translate_matcher(
+fn translate_matcher(
     adapter: &dyn super::Adapter,
     event: HookEvent,
     matcher: &str,
@@ -316,10 +326,24 @@ pub(super) fn translate_matcher(
     })
 }
 
+/// The alternatives of a hook's `matcher` that `adapter`'s provider keeps on
+/// `event`, as the author wrote them. `None` when it keeps none, and the hook
+/// gets no entry for its `matcher` there.
+pub fn kept_matcher(adapter: &dyn Adapter, event: HookEvent, matcher: &str) -> Option<String> {
+    // Asked of the whole matcher first: an empty alternative on its own is
+    // kept, but not one that the others left behind.
+    translate_matcher(adapter, event, matcher)?;
+    let kept: Vec<&str> = matcher_alternatives(matcher)
+        .into_iter()
+        .filter(|token| translate_matcher(adapter, event, token).is_some())
+        .collect();
+    Some(kept.join("|"))
+}
+
 /// Strip a leading `./` and the `scripts/` component from a spec's
 /// `script` path, yielding the filename `hook_command_anchor` appends
 /// under `<anchor>/hooks/scripts/`.
-pub(super) fn script_filename(script: &Path) -> String {
+fn script_filename(script: &Path) -> String {
     script
         .components()
         .skip_while(|c| matches!(c, Component::CurDir))
@@ -351,7 +375,7 @@ fn sh_quote(arg: &str) -> String {
 /// of `mcp`, in name order. One that nothing on this provider can fire is left
 /// out: a matcher that keeps nothing, or a server for which `mcp_tool_matcher`
 /// has no answer.
-fn build_emitted_hook_entries(
+pub(super) fn build_emitted_hook_entries(
     specs: &[&HookSpec],
     servers: &McpServers,
     provider: Provider,
@@ -457,13 +481,13 @@ fn mcp_selection(
 }
 
 /// What one hook entry's command runs, beside the shim.
-pub(super) struct HookInvocation<'a> {
+struct HookInvocation<'a> {
     /// The user script's path under `hooks/scripts/`.
-    pub filename: &'a str,
-    pub hook_id: &'a str,
-    pub args: &'a [String],
+    filename: &'a str,
+    hook_id: &'a str,
+    args: &'a [String],
     /// The value of the shim's `--mcp` option, or `None` to leave the option out.
-    pub mcp: Option<&'a str>,
+    mcp: Option<&'a str>,
 }
 
 /// Compute the `command` string for a hook entry given the dotdir, the
@@ -496,7 +520,7 @@ pub(super) struct HookInvocation<'a> {
 /// `dotdir`, `plugin_root_env_var`, and `event` are supplied by the
 /// calling adapter or the spec — this helper carries no provider
 /// knowledge.
-pub(super) fn hook_command_anchor(
+fn hook_command_anchor(
     dotdir: &str,
     plugin_root_env_var: &'static str,
     emit_mode: HookEmitMode,
@@ -1068,6 +1092,27 @@ mod tests {
         let result = translate_matcher(&CursorAdapter, HookEvent::SubagentStart, "custom-agent")
             .expect("subagent matcher");
         assert_eq!(result.value, "custom-agent");
+    }
+
+    #[test]
+    fn kept_matcher_leaves_out_what_the_provider_drops() {
+        let claude: &dyn crate::adapters::Adapter = &ClaudeAdapter;
+        for (adapter, matcher, expected) in [
+            (claude, "shell|MCP:search", Some("shell")),
+            (&CursorAdapter, "shell|MCP:search", Some("shell|MCP:search")),
+            (&CursorAdapter, "question|write", Some("write")),
+            (claude, "MCP:search", None),
+            (&CursorAdapter, "question|", None),
+            (&CursorAdapter, "question|write|", Some("write|")),
+            (claude, "mcp__(a|b)__x", Some("mcp__(a|b)__x")),
+            (claude, "", Some("")),
+        ] {
+            assert_eq!(
+                kept_matcher(adapter, HookEvent::PreToolUse, matcher).as_deref(),
+                expected,
+                "{matcher}"
+            );
+        }
     }
 
     #[test]

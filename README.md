@@ -280,6 +280,8 @@ Each server gets an entry of its own, beside the one for `matcher`. With `quip` 
 
 The script reads the tool's names from `mcp_tools` in its input, as `agentspec.toml` and the hook write them. See [Hooks on MCP tools](docs/hooks-canonical.md#hooks-on-mcp-tools) for a script that blocks a tool, and for the limits of these hooks.
 
+To see whether such a hook would run for a call, use `agentspec hook test`, which says why when it would not. See [Testing one of these hooks](docs/hooks-canonical.md#testing-one-of-these-hooks).
+
 #### Sync modes
 
 - **Plugin mode** (`mode = "plugin"`): agentspec writes a self-contained plugin tree under the configured `dir`: `agents/`, `skills/`, `rules/`, `hooks/scripts/<file>`, `hooks/hooks.json`, plus `.claude-plugin/plugin.json` for Claude (always emitted in plugin mode; populated from the `plugin-name` / `plugin-version` / `plugin-description` / `plugin-author` fields under `[sync.<provider>]`) and `.cursor-plugin/plugin.json` for Cursor (same shape, but Cursor accepts plugins without a manifest entirely). Hook command anchors use the provider's plugin-root env var: `${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<f>` for Claude, `${CURSOR_PLUGIN_ROOT}/hooks/scripts/<f>` for Cursor. Requires `plugin-name` under `[sync.<provider>]`; absence is a parse-time error.

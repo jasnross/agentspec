@@ -16,10 +16,11 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 pub use claude::ClaudeAdapter;
 pub use cursor::CursorAdapter;
+pub use hook_compile::kept_matcher;
 pub use opencode::OpenCodeAdapter;
 use strum::VariantArray;
 
-use crate::compile::{AdapterConfig, GeneratedFile, HookEmitMode};
+use crate::compile::{AdapterConfig, EmittedHookEntry, GeneratedFile, HookEmitMode};
 use crate::declarations::Declarations;
 use crate::hooks_canonical::answer_route::AnswerRoute;
 use crate::hooks_canonical::mcp_selection::McpCandidate;
@@ -53,20 +54,6 @@ pub enum SyncDestinationMode {
     /// to produce canonical provider-config-dir-agnostic output under
     /// `generated/<provider>/`. Not reachable from TOML.
     Compile,
-}
-
-/// Whether `adapter`'s provider gets an entry for `hook` on `event`, for a hook
-/// with no `mcp` table. It gets none when everything the hook's `matcher` names
-/// is a tool whose calls reach no hook there, or another provider's name for an
-/// MCP tool.
-///
-/// Reads the matcher alone. Whether the hook's `providers` list admits the
-/// provider is [`HookSpec::admits`].
-pub fn matcher_keeps_entry(adapter: &dyn Adapter, hook: &HookSpec, event: HookEvent) -> bool {
-    hook.frontmatter
-        .matcher
-        .as_deref()
-        .is_none_or(|m| hook_compile::translate_matcher(adapter, event, m).is_some())
 }
 
 /// Whether `token`, one alternative of a hook's `matcher`, is some provider's
@@ -796,24 +783,23 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// marked where the adapter sets it.
     fn answer_route(&self, event: HookEvent) -> Option<AnswerRoute>;
 
-    /// Render the command a provider would receive for this hook, using the
-    /// `Bundled` anchor. `Bundled` is the one mode whose anchor is a literal
-    /// `${<PLUGIN_ROOT>}` rather than a resolved path, so the preview needs
-    /// no sync configuration; argument quoting is identical in all modes.
+    /// The entries this provider would get for `hook`, with the `Bundled` anchor.
     ///
-    /// `script` is the raw `hooks.toml` `script` path (still carrying its
-    /// `scripts/` prefix) — each implementation normalizes it via
-    /// `hook_compile::script_filename` internally, the same way
-    /// `build_emitted_hook_entries` does. Callers never derive the filename
-    /// themselves, which is what keeps `scripts/scripts/` from ever
-    /// appearing in a preview.
-    fn hook_command_preview(
+    /// `Bundled` is the one mode whose anchor is a literal `${<PLUGIN_ROOT>}`
+    /// rather than a resolved path, so the preview needs no sync configuration.
+    /// Everything else about an entry is the same in all modes. The hook's
+    /// `providers` list is not consulted, because another provider's build of a
+    /// hook can run under this host.
+    fn preview_hook_entries(
         &self,
-        event: HookEvent,
-        script: &Path,
-        hook_id: &str,
-        args: &[String],
-    ) -> String;
+        hook: &HookSpec,
+        servers: &McpServers,
+    ) -> Result<Vec<EmittedHookEntry>>;
+
+    /// Whether a hook with this `matcher` runs for a tool named `tool_name`, by
+    /// this provider's own rule for matchers. `None` when agentspec cannot read
+    /// the pattern.
+    fn matcher_fires(&self, matcher: &str, tool_name: &str) -> Option<bool>;
 
     /// Construct reverse patches for all discoverable host-config paths.
     ///

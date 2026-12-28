@@ -8854,3 +8854,499 @@ fn test_validate_says_nothing_about_an_mcp_hook_with_no_tool_on_cursor() {
     assert!(!stdout.contains("guard-docs"), "{stdout}");
     assert!(!stderr.contains("guard-docs"), "{stderr}");
 }
+
+/// Install the hook `guard` on `pre_tool_use` with these further lines in
+/// `hooks.toml`. Declares `[mcp.quip]` with `quip_block` as its body. The script
+/// marks its run on stderr and then copies its canonical input there.
+fn install_tested_hook(dir: &Path, hook_lines: &str, quip_block: &str) {
+    install_agentspec_toml_with(dir, &format!("[mcp.quip]\n{quip_block}\n"));
+    write_hooks_toml(
+        dir,
+        &format!(
+            "[hooks.guard]\nevents = [\"pre_tool_use\"]\nscript = \"scripts/guard.sh\"\n{hook_lines}\n"
+        ),
+    );
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    let r = std::fs::create_dir_all(&scripts_dir);
+    assert!(r.is_ok(), "create scripts dir: {r:?}");
+    let r = std::fs::write(
+        scripts_dir.join("guard.sh"),
+        format!("#!/bin/sh\nprintf '{SCRIPT_RAN}' >&2\ncat >&2\n"),
+    );
+    assert!(r.is_ok(), "write guard.sh: {r:?}");
+    set_script_permissions(&scripts_dir);
+}
+
+const SCRIPT_RAN: &str = "SCRIPT-RAN ";
+
+/// Run `agentspec hook test guard` with `args` and an empty stdin. Returns
+/// whether it succeeded, what it printed, and the canonical input of the
+/// script's first run, which is `None` when the script did not run.
+fn test_guard(dir: &Path, args: &[&str]) -> (bool, String, Option<serde_json::Value>) {
+    let output = std::process::Command::new(agentspec())
+        .args(["hook", "test", "guard"])
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .current_dir(dir)
+        .output();
+    assert!(output.is_ok(), "agentspec spawn: {output:?}");
+    let Ok(output) = output else {
+        return (false, String::new(), None);
+    };
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    let input = script_inputs(&stderr).into_iter().next();
+    (output.status.success(), stderr, input)
+}
+
+/// The canonical input of each run of the script that `install_tested_hook`
+/// wrote, from what `hook test` printed.
+fn script_inputs(stderr: &str) -> Vec<serde_json::Value> {
+    stderr
+        .split(SCRIPT_RAN)
+        .skip(1)
+        .map(|rest| {
+            let input = serde_json::Deserializer::from_str(rest)
+                .into_iter::<serde_json::Value>()
+                .next();
+            assert!(matches!(input, Some(Ok(_))), "{stderr}");
+            input.and_then(Result::ok).unwrap_or_default()
+        })
+        .collect()
+}
+
+fn cursor_call(tool_name: &str) -> String {
+    serde_json::json!({
+        "cursor_version": "3.36.4",
+        "conversation_id": "c",
+        "workspace_roots": ["/p"],
+        "tool_name": tool_name,
+        "tool_input": {},
+    })
+    .to_string()
+}
+
+fn claude_call(tool_name: &str) -> String {
+    serde_json::json!({
+        "session_id": "s",
+        "cwd": "/p",
+        "tool_name": tool_name,
+        "tool_input": {},
+    })
+    .to_string()
+}
+
+const LISTED_ON_QUIP: &str = "mcp = { quip = { tools = [\"create_document\"] } }";
+const WHOLE_QUIP: &str = "mcp = { quip = { tools = \"all\" } }";
+
+#[test]
+fn test_hook_test_calls_a_listed_mcp_tool_without_a_payload() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, LISTED_ON_QUIP, "");
+
+    for (provider, tool_name, server) in [
+        (
+            "claude",
+            "mcp__quip__create_document",
+            serde_json::json!("quip"),
+        ),
+        ("cursor", "MCP:create_document", serde_json::Value::Null),
+    ] {
+        let (ok, stderr, input) = test_guard(&dir, &["--provider", provider]);
+        assert!(ok, "{stderr}");
+        assert!(
+            stderr.contains(&format!("as a call to `{tool_name}`")),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains(" --mcp '{"),
+            "the entry's command:\n{stderr}"
+        );
+        let input = input.expect("the script ran");
+        assert_eq!(input["tool_name"], tool_name);
+        assert_eq!(input["tool_input"], serde_json::json!({}));
+        assert_eq!(input.get("mcp_server"), Some(&server), "{provider}");
+        assert_eq!(input["mcp_tools"], serde_json::json!(["create_document"]));
+        // `provider_raw` repeats neither field, so this is the printed section.
+        assert!(stderr.contains("\n  \"mcp_tools\": ["), "{stderr}");
+    }
+}
+
+/// Without a payload, a hook that also has a `matcher` is tested on its MCP tool.
+#[test]
+fn test_hook_test_lists_every_entry_and_prefers_the_mcp_tool() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, &format!("matcher = \"shell\"\n{LISTED_ON_QUIP}"), "");
+
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "cursor"]);
+    assert!(ok, "{stderr}");
+    for matcher in ["matcher: ^Shell$", "matcher: ^MCP:create_document$"] {
+        assert!(stderr.lines().any(|l| l == matcher), "{matcher}\n{stderr}");
+    }
+    assert_eq!(
+        input.expect("the script ran")["tool_name"],
+        "MCP:create_document"
+    );
+}
+
+#[test]
+fn test_hook_test_on_a_whole_server_runs_on_claude_and_not_on_cursor() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, WHOLE_QUIP, "");
+
+    let (ok, stderr, input) = test_guard(&dir, &[]);
+    assert!(ok, "{stderr}");
+    let input = input.expect("the script ran");
+    assert_eq!(input["tool_name"], "mcp__quip__example_tool");
+    assert_eq!(input["mcp_tools"], serde_json::json!(["example_tool"]));
+
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "cursor"]);
+    assert!(ok, "{stderr}");
+    assert!(input.is_none(), "{stderr}");
+    for text in [
+        "(none: nothing in this hook's `matcher` or `mcp` can fire on cursor)",
+        "Skipped",
+        "this hook has no entry for pre_tool_use on cursor",
+    ] {
+        assert!(stderr.contains(text), "{text}\n{stderr}");
+    }
+}
+
+#[test]
+fn test_hook_test_says_why_a_call_is_skipped() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, &format!("matcher = \"shell\"\n{LISTED_ON_QUIP}"), "");
+
+    let payload = cursor_call("MCP:other_tool");
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "cursor", "--payload", &payload]);
+    assert!(ok, "{stderr}");
+    assert!(input.is_none(), "{stderr}");
+    let (_, skipped) = stderr.split_once("Skipped").expect("a Skipped section");
+    for text in [
+        "cursor's build of this hook does not cover `MCP:other_tool`. On cursor, it covers:",
+        "  matcher: `^Shell$`",
+        "  mcp.quip: `MCP:create_document`",
+    ] {
+        assert!(skipped.contains(text), "{text}\n{stderr}");
+    }
+    assert!(!skipped.contains("Exit Code"), "{stderr}");
+}
+
+/// The prefix shows why a tool of a server registered under another name is not
+/// covered.
+#[test]
+fn test_hook_test_names_the_prefix_of_a_whole_server_it_skips_for() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, WHOLE_QUIP, "");
+
+    let payload = claude_call("mcp__plugin_docs_quip__create");
+    let (ok, stderr, input) = test_guard(&dir, &["--payload", &payload]);
+    assert!(ok, "{stderr}");
+    assert!(input.is_none(), "{stderr}");
+    assert!(
+        stderr.contains("  mcp.quip: every tool named `mcp__quip__…`"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn test_hook_test_runs_a_matched_tool_without_the_mcp_fields() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, &format!("matcher = \"shell\"\n{LISTED_ON_QUIP}"), "");
+
+    for (provider, payload) in [
+        ("claude", claude_call("Bash")),
+        ("cursor", cursor_call("Shell")),
+        // Cursor running Claude Code's build of the hook.
+        ("claude", cursor_call("Shell")),
+    ] {
+        let (ok, stderr, input) =
+            test_guard(&dir, &["--provider", provider, "--payload", &payload]);
+        assert!(ok, "{stderr}");
+        let input = input.expect("the script ran");
+        assert_eq!(input.get("mcp_server"), None, "{input}");
+        assert_eq!(input.get("mcp_tools"), None, "{input}");
+    }
+}
+
+#[test]
+fn test_hook_test_runs_when_the_matcher_cannot_be_read() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(
+        &dir,
+        &format!("matcher = \"^(?!Shell)\"\n{LISTED_ON_QUIP}"),
+        "",
+    );
+
+    let (ok, stderr, input) = test_guard(&dir, &["--payload", &claude_call("Bash")]);
+    assert!(ok, "{stderr}");
+    assert!(input.is_some(), "{stderr}");
+    assert!(
+        stderr.contains("could not read the pattern `^(?!Shell)`"),
+        "{stderr}"
+    );
+}
+
+/// A provider runs the script for every entry that matches a call, so a block
+/// from any of them counts.
+#[test]
+fn test_hook_test_runs_every_entry_that_covers_the_call() {
+    let mcp_tools = |hook_lines: &str, provider: &str| -> (String, Vec<serde_json::Value>) {
+        let tmp = TempDir::new().expect("failed to create tmp dir");
+        let dir = setup(&tmp);
+        install_tested_hook(
+            &dir,
+            hook_lines,
+            "[mcp.a.cursor]\ntool-names = { create = \"save\" }\n\
+             [mcp.b.cursor]\ntool-names = { edit = \"save\" }",
+        );
+        let (ok, stderr, _) = test_guard(&dir, &["--provider", provider]);
+        assert!(ok, "{stderr}");
+        let tools = script_inputs(&stderr)
+            .iter()
+            .map(|input| input.get("mcp_tools").cloned().unwrap_or_default())
+            .collect();
+        (stderr, tools)
+    };
+    let without_fields = serde_json::Value::Null;
+    let listed = serde_json::json!(["create_document"]);
+
+    for matcher in ["^(?!Shell)", "*"] {
+        let hook_lines = format!("matcher = \"{matcher}\"\n{LISTED_ON_QUIP}");
+        let (stderr, tools) = mcp_tools(&hook_lines, "claude");
+        assert_eq!(tools, [without_fields.clone(), listed.clone()], "{stderr}");
+        assert!(
+            stderr.contains("Run 1 of 2: the entry for `matcher`"),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains("Run 2 of 2: the entry for `mcp.quip`"),
+            "{stderr}"
+        );
+    }
+
+    let on_two_servers = "mcp = { a = { tools = [\"create\"] }, b = { tools = [\"edit\"] } }";
+    let (stderr, tools) = mcp_tools(on_two_servers, "cursor");
+    assert_eq!(
+        tools,
+        [serde_json::json!(["create"]), serde_json::json!(["edit"])],
+        "{stderr}"
+    );
+}
+
+#[test]
+fn test_hook_test_fails_when_any_run_fails() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, &format!("matcher = \"*\"\n{LISTED_ON_QUIP}"), "");
+    let script = dir.join("spec/hooks/scripts/guard.sh");
+
+    for (from_matcher, from_mcp, error) in [
+        (4, 0, "4 from the entry for `matcher`"),
+        (0, 3, "3 from the entry for `mcp.quip`"),
+        (
+            4,
+            3,
+            "4 from the entry for `matcher`, and 3 from the entry for `mcp.quip`",
+        ),
+    ] {
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\njq -e 'has(\"mcp_tools\")' >/dev/null && exit {from_mcp}\nexit {from_matcher}\n"
+            ),
+        )
+        .expect("write guard.sh");
+        let (ok, stderr, _) = test_guard(&dir, &[]);
+        assert!(!ok, "{stderr}");
+        for code in [from_matcher, from_mcp] {
+            assert!(stderr.contains(&format!("Exit Code: {code} ")), "{stderr}");
+        }
+        assert!(
+            stderr
+                .lines()
+                .any(|l| l == format!("Error: hook exited with code {error}")),
+            "{stderr}"
+        );
+    }
+}
+
+/// The shim detects the provider an input comes from, so the printed canonical
+/// input has to follow it, not `--provider`.
+#[test]
+fn test_hook_test_without_an_mcp_table_shows_the_input_of_the_other_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, "matcher = \"shell\"", "");
+
+    let payload = cursor_call("Shell");
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "claude", "--payload", &payload]);
+    assert!(ok, "{stderr}");
+    assert_eq!(input.expect("the script ran")["provider"], "cursor");
+    assert!(stderr.contains("\n  \"provider\": \"cursor\""), "{stderr}");
+    assert!(stderr.contains("this input comes from cursor"), "{stderr}");
+    assert!(!stderr.contains("Run 1 of"), "{stderr}");
+}
+
+#[test]
+fn test_hook_test_notes_an_input_from_the_other_provider() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, LISTED_ON_QUIP, "");
+
+    let on_claude = claude_call("mcp__quip__create_document");
+    let on_cursor = cursor_call("MCP:create_document");
+    for (provider, payload, host) in [
+        ("claude", &on_cursor, Some("cursor")),
+        ("cursor", &on_claude, Some("claude")),
+        ("claude", &on_claude, None),
+        ("cursor", &on_cursor, None),
+    ] {
+        let (ok, stderr, _) = test_guard(&dir, &["--provider", provider, "--payload", payload]);
+        assert!(ok, "{stderr}");
+        let note = host.map(|host| {
+            format!(
+                "this input comes from {host}, and `--provider` is {provider}. What follows shows what {provider}'s shim does with it, and not whether {host} would start the hook"
+            )
+        });
+        assert_eq!(
+            stderr.contains("this input comes from"),
+            note.is_some(),
+            "{stderr}"
+        );
+        assert!(note.is_none_or(|note| stderr.contains(&note)), "{stderr}");
+    }
+}
+
+/// Cursor can load Claude Code's hooks, so its payload can reach that build.
+#[test]
+fn test_hook_test_on_a_cursor_payload_for_claude_codes_build() {
+    let run = |hook_lines: &str| {
+        let tmp = TempDir::new().expect("failed to create tmp dir");
+        let dir = setup(&tmp);
+        install_tested_hook(&dir, hook_lines, "");
+        let payload = cursor_call("MCP:create_document");
+        let (ok, stderr, input) =
+            test_guard(&dir, &["--provider", "claude", "--payload", &payload]);
+        assert!(ok, "{stderr}");
+        (stderr, input)
+    };
+
+    let (stderr, input) = run(LISTED_ON_QUIP);
+    let input = input.expect("the script ran");
+    assert_eq!(input.get("mcp_server"), Some(&serde_json::Value::Null));
+    assert_eq!(input["mcp_tools"], serde_json::json!(["create_document"]));
+    assert!(stderr.contains("\n  \"provider\": \"cursor\""), "{stderr}");
+
+    let (stderr, input) = run(WHOLE_QUIP);
+    assert!(input.is_none(), "{stderr}");
+    assert!(stderr.contains("Skipped"), "{stderr}");
+    assert!(stderr.contains("  mcp.quip: no tool"), "{stderr}");
+}
+
+/// agentspec leaves another provider's MCP name out of a build, so a call to that
+/// tool starts nothing there.
+#[test]
+fn test_hook_test_counts_only_the_matcher_names_the_tested_build_keeps() {
+    let run = |hook_lines: &str, provider: &str, payload: &str| {
+        let tmp = TempDir::new().expect("failed to create tmp dir");
+        let dir = setup(&tmp);
+        install_tested_hook(&dir, hook_lines, "");
+        let (ok, stderr, input) = test_guard(&dir, &["--provider", provider, "--payload", payload]);
+        assert!(ok, "{stderr}");
+        (stderr, input.is_some())
+    };
+    let search = cursor_call("MCP:search");
+
+    let alone = format!("matcher = \"MCP:search\"\n{LISTED_ON_QUIP}");
+    let (stderr, ran) = run(&alone, "claude", &search);
+    assert!(!ran, "{stderr}");
+    assert!(stderr.contains("  matcher: no tool"), "{stderr}");
+    let (stderr, ran) = run(&alone, "cursor", &search);
+    assert!(ran, "{stderr}");
+
+    let beside_shell = format!("matcher = \"shell|MCP:search\"\n{LISTED_ON_QUIP}");
+    let (stderr, ran) = run(&beside_shell, "claude", &search);
+    assert!(!ran, "{stderr}");
+    assert!(stderr.contains("  matcher: `^Shell$`"), "{stderr}");
+    let (stderr, ran) = run(&beside_shell, "claude", &cursor_call("Shell"));
+    assert!(ran, "{stderr}");
+
+    // Claude Code's build keeps this name, and Cursor's names have none for it.
+    let on_claude_only = format!("matcher = \"mcp__quip__search\"\n{LISTED_ON_QUIP}");
+    let (stderr, ran) = run(&on_claude_only, "claude", &search);
+    assert!(!ran, "{stderr}");
+    assert!(stderr.contains("  matcher: no tool"), "{stderr}");
+
+    let no_entry = format!("matcher = \"question\"\n{WHOLE_QUIP}");
+    let (stderr, ran) = run(&no_entry, "cursor", &claude_call("AskUserQuestion"));
+    assert!(!ran, "{stderr}");
+    assert!(
+        stderr.contains("this hook has no entry for pre_tool_use on cursor"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn test_hook_test_on_a_hook_whose_mcp_tools_are_all_false() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(
+        &dir,
+        LISTED_ON_QUIP,
+        "cursor = { tool-names = { create_document = false } }",
+    );
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "cursor"]);
+    assert!(ok, "{stderr}");
+    assert!(input.is_none(), "{stderr}");
+    assert!(
+        stderr.contains("this hook has no entry for pre_tool_use on cursor"),
+        "{stderr}"
+    );
+}
+
+/// `validate` requires no entry in Cursor's map for a hook Cursor does not get,
+/// so the listed name stands for the tool there.
+#[test]
+fn test_hook_test_on_a_provider_the_hook_leaves_out() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(
+        &dir,
+        &format!("providers = [\"claude\"]\n{LISTED_ON_QUIP}"),
+        "cursor = { tool-names = { search = \"find\" } }",
+    );
+    let (ok, stderr, input) = test_guard(&dir, &["--provider", "cursor"]);
+    assert!(ok, "{stderr}");
+    assert!(
+        stderr.contains("`providers` list leaves out cursor"),
+        "{stderr}"
+    );
+    assert_eq!(
+        input.expect("the script ran")["mcp_tools"],
+        serde_json::json!(["create_document"])
+    );
+}
+
+/// The shim fails on either payload, and a skip would hide that.
+#[test]
+fn test_hook_test_shows_the_shims_error_for_a_payload_it_cannot_check() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_tested_hook(&dir, LISTED_ON_QUIP, "");
+
+    for payload in [r#"{"session_id":"s","cwd":"/p"}"#, "not JSON"] {
+        let (ok, stderr, input) = test_guard(&dir, &["--payload", payload]);
+        assert!(!ok, "{payload}:\n{stderr}");
+        assert!(input.is_none(), "{stderr}");
+        assert!(!stderr.contains("Skipped"), "{stderr}");
+        assert!(!stderr.contains("Canonical Input"), "{stderr}");
+        assert!(stderr.contains("Exit Code: 1"), "{stderr}");
+    }
+}

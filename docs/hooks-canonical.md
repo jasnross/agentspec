@@ -381,6 +381,28 @@ With the folder open in no editor window, the Agents Window runs a command from 
 - **One hook has several commands to approve:** one for each event and server that gets an entry, beside those for `matcher`.
 - **An edit to the configuration can call for a new approval.** A change to the hook's `mcp` table, or to the server's `[mcp.<name>]` section, can change the command. Until the user approves the new one, that entry guards nothing in the Agents Window.
 
+### Testing one of these hooks
+
+`agentspec hook test <hook-id>` runs a hook on one call, as `--provider` would, and shows each stage. `--provider` is `claude` unless you set it.
+
+- **With no input, it calls one MCP tool that the hook covers on that provider.** For a whole server, that is a tool in the server's `tool-names` map, or a made-up `example_tool` when the map has none. The first line of the output names the tool. The tool input is empty, and on `post_tool_use` and `post_tool_use_failure` the result is a placeholder from a shell command.
+- **To test another call, give the provider's own hook input** with `--payload`, `--payload-file`, or standard input:
+
+  ```sh
+  agentspec hook test guard-docs --provider cursor --payload '{
+    "cursor_version": "3.36.4", "conversation_id": "c", "workspace_roots": ["/p"],
+    "tool_name": "MCP:create_document", "tool_input": {"title": "Notes"}
+  }'
+  ```
+
+- **A hook with both `matcher` and `mcp` needs an input to test its `matcher`,** because without one the call goes to an MCP tool. When agentspec can't read the pattern in `matcher`, it says so and runs the script as if it matched.
+- **The script runs once for each entry that covers the call,** under a heading that names the entry, as [When a script runs twice for one call](#when-a-script-runs-twice-for-one-call) describes. The run for `matcher` has no `mcp_server` and `mcp_tools`. The command fails when any run does.
+- **A "Skipped" section means that the script did not run, and is not an error.** It names the called tool and what the hook covers, or says that the provider gets no entry for the hook. agentspec makes the shim's check itself here, so a skipped call starts no shim and adds nothing to [the hook log](#the-hook-log). An input whose `tool_name` is missing or empty fails instead when the hook has an entry from `mcp`, as it does in a compiled hook.
+
+**A run does not mean that the provider gets the hook.** When the hook's `providers` list leaves out the provider, the script still runs, and "Provider Registration" says that the provider gets no entry.
+
+**An input from the other provider shows what the shim does, and not whether the hook would start.** An input that holds `cursor_version` comes from Cursor, whatever `--provider` says, and the output notes the difference. With `--provider claude`, it shows what the shim of Claude Code's build does with that call. The shim does not check `matcher`, so agentspec compares its names itself, and a name counts only when agentspec writes it for both providers. A "Skipped" section can therefore leave out a name that Cursor would match. Whether Cursor starts the hook also depends on how it reads Claude Code's matchers, which agentspec does not imitate. [Claude Code hooks on MCP tools inside Cursor](#claude-code-hooks-on-mcp-tools-inside-cursor) says what is known about that. An `mcp` entry built for Cursor never starts inside Claude Code, although its shim runs the script on a call from there.
+
 ### What was measured
 
 - [`claude-hook-mcp-matchers`](../experiments/claude-hook-mcp-matchers/) measured the Claude Code matchers on 2.1.356 on 2026-12-28, before a tool runs. A matcher for one tool, and one for a whole server, each selected the calls it names and no others.
