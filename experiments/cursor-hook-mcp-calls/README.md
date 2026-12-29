@@ -19,7 +19,7 @@ The run prints the steps and both prompts. Each chat makes eight small MCP calls
 - **"Include Third-Party Plugins, Skills, and Other Configs" is off during the run.** It brings Claude Code hooks into an editor window, and one that blocks a call would change the result.
 - **All three hook commands must be approved.** In the Agents Window, Cursor runs a project's hook command only once you have approved it. A missed approval of the command ending in `exact` or `server` looks exactly like a matcher that selects nothing, and the judge does not refuse it, because whether the matchers select a call is the question. Before trusting a record in which either case is missing from every call of a chat, make sure that its command was approved.
 
-The two windows list MCP servers in different places, as seen on 3.36.4. In the Agents Window, a project's servers appear only under the chat's + button, in the MCP list, where they start switched off. Customize does not list them there. In an editor window, Customize > MCPs lists them with a `project` label.
+The two windows list MCP servers in different places, as seen on 3.36.4. In the Agents Window, a project's servers appear only under the chat's + button, in the MCP list, where they start switched off. Customize does not list them there. In an editor window, Customize > MCPs lists them with a `project` label. Servers from `~/.cursor/mcp.json` and from a plugin were already on in the Agents Window's list. In the editor window, the project's servers had to be enabled too.
 
 ## How a call is identified
 
