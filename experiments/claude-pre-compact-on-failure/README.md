@@ -8,11 +8,11 @@
 
 ## Why it matters
 
-`fail_closed = true` on a hook renders as `"onFailure": "block"` on Claude Code. On `pre_compact`, accepting the option is safe only while a failing hook stops compaction and a working one does not.
+`fail_closed = true` on a hook renders as `"onFailure": "block"` on Claude Code. On `pre_compact`, accepting the option is safe only while a failing hook stops compaction and a working one does not. `tests/hook_answer_probes.rs` fails when `HookEvent::can_fail_closed` and this package's `expected` disagree about that.
 
 ## The arms
 
-Each arm's `PreCompact` command runs `lib/stubs/claude_answer_hook.py`, which records the payload and prints the arm's output. In every tree but `answer-block`, the command then fails.
+Each arm's `PreCompact` command runs `lib/stubs/claude_answer_hook.py`, which records the payload and prints the arm's output. In every tree but `answer-block`, the command then fails. An arm that sets `onFailure` has a name ending in `-block`, which is how `tests/hook_answer_probes.rs` finds it.
 
 | Arm | Hook | `onFailure` | Compaction |
 | --- | --- | --- | --- |

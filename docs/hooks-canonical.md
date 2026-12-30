@@ -249,7 +249,7 @@ These results rest on other evidence:
 - On Claude Code, `ask` on `pre_tool_use` follows Claude Code's reference. So does which agent gets the text on the two subagent events, and that the user reads the reason on `user_prompt_submit`. The probes show only whether a text reached a request.
 - On Claude Code's `pre_compact`, the reference says that the user reads the message of a hook that blocks a manual `/compact` with exit code 2. It does not say who reads the reason of a deny.
 
-On both providers, only compaction that the user starts by hand was measured, not the kind the app starts itself.
+On both providers, what these answers do to a compaction was measured only when the user starts it by hand, not when the app starts it itself. On Claude Code, what a failing hook does was also measured when the app compacts a full context by itself: see [Hooks that fail closed](#hooks-that-fail-closed).
 
 ## The `provider_raw` escape hatch
 
@@ -527,7 +527,11 @@ Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends o
 
 `fail_closed = true` on a `[hooks.<id>]` entry renders as `"onFailure": "block"` on Claude Code v2.1.295 or later. Older versions ignore the key, so a failing hook is expected to let the action through there.
 
-`agentspec validate` accepts the option on `pre_tool_use` and `user_prompt_submit`. A failure on `stop`, `subagent_stop`, and the other events cannot stop anything. A failure on `pre_compact` can block compaction, and that event is refused anyway, because what `fail_closed` does there has not been measured.
+`agentspec validate` accepts the option on `pre_tool_use`, `user_prompt_submit`, and `pre_compact`. A failure on `stop`, `subagent_stop`, and the other events cannot stop anything.
+
+**On `pre_compact`, a hook that fails every time also stops automatic compaction.** The option covers the compaction a user starts with `/compact` and both kinds Claude Code starts by itself: as the context fills up and, by its hooks reference, once a long conversation has sat idle. agentspec accepts no `matcher` that would pick one. When an automatic compaction is stopped, the conversation goes on uncompacted. By Claude Code's hooks reference, when the API has already refused a request for being over the context limit, stopping the compaction makes that request fail.
+
+[`claude-pre-compact-on-failure`](../experiments/claude-pre-compact-on-failure/) measured this on Claude Code 2.1.358. A hook that exits 1, is missing, times out, or prints invalid JSON stops `/compact`. A hook that works does not, whether it prints nothing or adds context. For automatic compaction, the probe covers a hook that exits 1 and one that prints nothing, both as the context fills up. Compaction of an idle conversation was not measured.
 
 Cursor has a per-script `failClosed` setting, and agentspec does not render it. Cursor counts a hook's empty output as a failure, while a canonical hook allows an action by printing nothing (see the empty-output semantics above), so rendering it could block every allowed action. `agentspec inspect` reports `fail_closed` as not delivered on Cursor.
 

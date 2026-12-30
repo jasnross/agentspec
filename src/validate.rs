@@ -555,7 +555,7 @@ fn validate_hook_fail_closed(hook_spec: &crate::spec::HookSpec, errors: &mut Vec
             path: hook_spec.path.clone(),
             message: format!(
                 "hook '{}' sets `fail_closed` but targets event(s) that do not accept it: {}; \
-                 only pre_tool_use and user_prompt_submit may use `fail_closed`",
+                 only pre_tool_use, user_prompt_submit, and pre_compact may use `fail_closed`",
                 hook_spec.frontmatter.id,
                 bad_events
                     .iter()
@@ -1554,27 +1554,41 @@ mod tests {
     fn test_hook_fail_closed_on_blocking_events_passes() {
         let specs = vec![make_fail_closed_hook(
             "guard",
-            vec![HookEvent::PreToolUse, HookEvent::UserPromptSubmit],
+            vec![
+                HookEvent::PreToolUse,
+                HookEvent::UserPromptSubmit,
+                HookEvent::PreCompact,
+            ],
         )];
         let errors = validate_semantics(&specs, &Declarations::default(), test_config_path());
         assert!(errors.is_empty(), "expected no errors, got: {errors:?}");
     }
 
     #[test]
-    fn test_hook_fail_closed_on_stop_errors() {
-        let specs = vec![make_fail_closed_hook("guard", vec![HookEvent::Stop])];
-        let errors = validate_semantics(&specs, &Declarations::default(), test_config_path());
-        assert_eq!(errors.len(), 1, "expected one error, got: {errors:?}");
-        assert!(errors[0].message.contains("'guard'"));
-        assert!(errors[0].message.contains(": stop;"));
-    }
-
-    #[test]
-    fn test_hook_fail_closed_on_pre_compact_errors() {
-        let specs = vec![make_fail_closed_hook("guard", vec![HookEvent::PreCompact])];
-        let errors = validate_semantics(&specs, &Declarations::default(), test_config_path());
-        assert_eq!(errors.len(), 1, "expected one error, got: {errors:?}");
-        assert!(errors[0].message.contains(": pre_compact;"));
+    fn test_hook_fail_closed_on_any_other_event_errors() {
+        let refused = [
+            HookEvent::PostToolUse,
+            HookEvent::PostToolUseFailure,
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::Stop,
+            HookEvent::SubagentStart,
+            HookEvent::SubagentStop,
+        ];
+        for event in refused {
+            let specs = vec![make_fail_closed_hook("guard", vec![event])];
+            let errors = validate_semantics(&specs, &Declarations::default(), test_config_path());
+            assert_eq!(errors.len(), 1, "{event:?}: {errors:?}");
+            assert_eq!(
+                errors[0].message,
+                format!(
+                    "hook 'guard' sets `fail_closed` but targets event(s) that do not accept it: \
+                     {}; only pre_tool_use, user_prompt_submit, and pre_compact may use \
+                     `fail_closed`",
+                    event.snake_case()
+                )
+            );
+        }
     }
 
     #[test]

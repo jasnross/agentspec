@@ -2252,16 +2252,24 @@ mod tests {
     /// `carriable` table decides.
     #[test]
     fn test_fail_closed_spec_reaches_hooks_json() {
-        let mut spec = make_hook_spec("guard", HookEvent::PreToolUse, None);
-        spec.frontmatter.fail_closed = true;
+        for event in [
+            HookEvent::PreToolUse,
+            HookEvent::UserPromptSubmit,
+            HookEvent::PreCompact,
+        ] {
+            let mut spec = make_hook_spec("guard", event, None);
+            spec.frontmatter.fail_closed = true;
 
-        let files = compile_one(Spec::Hook(spec), None);
-        let hooks_json = files
-            .iter()
-            .find(|f| f.path == Path::new("hooks/hooks.json"))
-            .expect("hooks.json emitted");
-        let content = String::from_utf8(hooks_json.content.clone()).expect("utf8");
-        assert!(content.contains("\"onFailure\": \"block\""), "{content}");
+            let files = compile_one(Spec::Hook(spec), None);
+            let hooks_json = files
+                .iter()
+                .find(|f| f.path == Path::new("hooks/hooks.json"))
+                .expect("hooks.json emitted");
+            let json: serde_json::Value =
+                serde_json::from_slice(&hooks_json.content).expect("valid JSON");
+            let entry = &json["hooks"][ClaudeAdapter::event_name(event)][0]["hooks"][0];
+            assert_eq!(entry["onFailure"], "block", "{event:?}: {json}");
+        }
     }
 
     #[test]

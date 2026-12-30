@@ -381,10 +381,15 @@ impl HookEvent {
 
     /// Whether `fail_closed` is accepted on this event.
     ///
-    /// `PreCompact` is excluded though a failure can block compaction, because
-    /// what `fail_closed` does there has not been measured.
+    /// It is where a failing hook can stop the action the event announces.
+    /// `experiments/claude-hook-on-failure` measured that for `PreToolUse`, and
+    /// `experiments/claude-pre-compact-on-failure` for `PreCompact`. Claude
+    /// Code's hooks reference states it for `UserPromptSubmit`.
     pub fn can_fail_closed(self) -> bool {
-        matches!(self, Self::PreToolUse | Self::UserPromptSubmit)
+        matches!(
+            self,
+            Self::PreToolUse | Self::UserPromptSubmit | Self::PreCompact
+        )
     }
 
     /// Whether this event fires on a tool call.
