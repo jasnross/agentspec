@@ -85,6 +85,17 @@ def test_a_plain_reply_is_a_stream_of_text_ending_in_message_stop(
     assert events[0]["message"]["model"] == "m"
     assert events[2]["delta"] == {"type": "text_delta", "text": "<summary>ok</summary>"}
     assert events[4]["delta"]["stop_reason"] == "end_turn"
+    assert events[0]["message"]["usage"]["input_tokens"] == 1
+
+
+@pytest.mark.parametrize("stand_in", [("--input-tokens", "100000")], indirect=True)
+def test_each_reply_reports_the_given_input_tokens_under_a_message_id_of_its_own(
+    stand_in: tuple[int, Path],
+) -> None:
+    port, _ = stand_in
+    first, second = (_events(_post(port, {"messages": []}))[0]["message"] for _ in range(2))
+    assert first["usage"]["input_tokens"] == second["usage"]["input_tokens"] == 100000
+    assert first["id"] != second["id"]
 
 
 @pytest.mark.parametrize("stand_in", [CALL], indirect=True)

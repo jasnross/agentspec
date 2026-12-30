@@ -1,0 +1,55 @@
+{
+  "schema_version": 2,
+  "provider": "claude",
+  "driver": "unattended",
+  "depth": null,
+  "question": "Does `onFailure: block` stop a compaction when its `PreCompact` hook fails, and only then?",
+  "version_source": {
+    "kind": "command",
+    "command": "claude --version"
+  },
+  "assertion": {
+    "expected": {
+      "exit-unset": {
+        "compacted": true,
+        "requests": 1
+      },
+      "exit-block": {
+        "compacted": false,
+        "requests": 0
+      },
+      "missing-block": {
+        "compacted": false,
+        "requests": 0
+      },
+      "timeout-block": {
+        "compacted": false,
+        "requests": 0
+      },
+      "invalid-json-block": {
+        "compacted": false,
+        "requests": 0
+      },
+      "silent-block": {
+        "compacted": true,
+        "requests": 1
+      },
+      "text-block": {
+        "compacted": true,
+        "requests": 1
+      },
+      "auto-exit-unset": {
+        "compacted": true,
+        "requests": 2
+      },
+      "auto-exit-block": {
+        "compacted": false,
+        "requests": 1
+      },
+      "auto-silent-block": {
+        "compacted": true,
+        "requests": 2
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@ from probe_harness.families.claude_fake import (
     ClaudeFakeArm,
     ClaudeFakeArms,
     ClaudeFakeProbe,
+    Compaction,
     ScriptedTool,
 )
 from probe_harness.json_values import JsonValue
@@ -51,7 +52,13 @@ def _answer(event: str) -> str:
 
 
 _ARMS = tuple(
-    ClaudeFakeArm(canonical, event, _answer(event), call, compact=canonical == "pre_compact")
+    ClaudeFakeArm(
+        canonical,
+        event,
+        _answer(event),
+        call,
+        compact=Compaction.MANUAL if canonical == "pre_compact" else None,
+    )
     for canonical, (event, call) in _EVENTS.items()
 )
 

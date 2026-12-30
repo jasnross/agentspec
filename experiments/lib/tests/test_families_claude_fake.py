@@ -8,8 +8,8 @@ each `failed` one, whose text opens the line as Claude Code opens it, with a dou
 without, POSTs one request holding its prompt to `ANTHROPIC_BASE_URL`, and exits with `exit`.
 Its system prompt names the skills in every directory from the project up to `HOME`, or up to
 the arm with `past_home`. `hang` makes it sleep past any test's patience once it has logged the
-call. An arm with `first_exit` fires only `Stop` on any run but its `/compact`, and exits with
-that code. `--version` prints 9.9.9.
+call. An arm with `first_exit` fires only `Stop` on any run but the one that compacts, and exits
+with that code. `--version` prints 9.9.9.
 """
 
 import json
@@ -59,10 +59,13 @@ STUB = textwrap.dedent("""\
         searched.append(stop.parent)
     skills = [f.parent.name for p in searched for f in p.glob(".claude/skills/*/SKILL.md")]
     events, failed, code = script["events"], script.get("failed", []), script.get("exit", 0)
-    if "first_exit" in script and prompt != "/compact":
+    compacts = prompt == "/compact" or "CLAUDE_CODE_AUTO_COMPACT_WINDOW" in os.environ
+    if "first_exit" in script and not compacts:
         events, failed, code = ["Stop"], [], script["first_exit"]
     hooks = json.loads(Path(".claude/settings.json").read_text())["hooks"]
     for event in events:
+        if event not in hooks:
+            continue
         command = hooks[event][0]["hooks"][0]["command"]
         subprocess.run(command, shell=True, check=True, capture_output=True, text=True,
                        input=json.dumps({"hook_event_name": event}))
@@ -75,20 +78,26 @@ STUB = textwrap.dedent("""\
         os.environ["ANTHROPIC_BASE_URL"] + "/v1/messages", data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"}, method="POST",
     )
-    urllib.request.urlopen(request).read()
+    reply = urllib.request.urlopen(request).read().decode()
+    started = json.loads(reply.split("\\n")[1].removeprefix("data: "))
+    with (here / "reported.jsonl").open("a") as f:
+        f.write(json.dumps(started["message"]["usage"]["input_tokens"]) + "\\n")
     if code:
         print("stub failing", file=sys.stderr)
     sys.exit(code)
 """)
 
 DEFINITION = textwrap.dedent(f"""\
-    from probe_harness.families.claude_fake import ClaudeFakeArm, ClaudeFakeProbe, ScriptedTool
+    from probe_harness.families.claude_fake import (
+        ClaudeFakeArm, ClaudeFakeProbe, Compaction, ScriptedTool
+    )
 
     PROBE = ClaudeFakeProbe(
         model="{MODEL}",
         arms=(
             ClaudeFakeArm("one", "Stop", "answer", ScriptedTool("Bash", '{{"command": "true"}}')),
-            ClaudeFakeArm("compacted", "PreCompact", "", compact=True),
+            ClaudeFakeArm("compacted", "PreCompact", "", compact=Compaction.MANUAL),
+            ClaudeFakeArm("auto", "PreCompact", "", compact=Compaction.AUTO, tree="other"),
         ),
         assertion=lambda arms: {{
             name: {{
@@ -108,6 +117,7 @@ SCRIPT: dict[str, dict[str, Any]] = {
         "failed": ['"PreCompact', "PreCompact"],
         "first_exit": 0,
     },
+    "auto": {"events": ["PreCompact", "PreToolUse"], "first_exit": 0},
 }
 
 EXPECTED = {
@@ -116,6 +126,12 @@ EXPECTED = {
         "hooks": ["Stop", "PreCompact"],
         "prompts": ["/compact"],
         "failed": ["PreCompact", "PreCompact"],
+    },
+    # `PreToolUse` is absent, because the arm's own tree registers no hook for it.
+    "auto": {
+        "hooks": ["Stop", "Stop", "PreCompact"],
+        "prompts": ["Reply with OK."],
+        "failed": [],
     },
 }
 
@@ -130,7 +146,8 @@ MANIFEST = {
 }
 
 HOOK = {"type": "command", "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"}
-SETTINGS = {"hooks": {event: [{"hooks": [HOOK]}] for event in ("PreToolUse", "Stop", "PreCompact")}}
+# Each tree of the package, and the events its settings register the hook on.
+TREES = {"project": ("PreToolUse", "Stop", "PreCompact"), "other": ("Stop", "PreCompact")}
 
 
 @pytest.fixture
@@ -148,9 +165,11 @@ def stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def package(tree: Path, stub: Path) -> Path:
     package = tree / "claude-fake-family"
-    settings = package / "fixtures" / "assertion" / "project" / ".claude" / "settings.json"
-    settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps(SETTINGS), encoding="utf-8")
+    for tree_name, events in TREES.items():
+        settings = package / "fixtures" / "assertion" / tree_name / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        hooks = {event: [{"hooks": [HOOK]}] for event in events}
+        settings.write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
     (package / "probe.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
     (package / "probe.py").write_text(DEFINITION, encoding="utf-8")
     _script(stub)
@@ -164,7 +183,12 @@ def _script(stub: Path, **arms: dict[str, Any]) -> None:
 
 
 def _calls(stub: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in (stub / "calls.jsonl").read_text().splitlines()]
+    """Each call the stub logged, with the input tokens its reply reported."""
+    calls, reported = (
+        [json.loads(line) for line in (stub / name).read_text().splitlines()]
+        for name in ("calls.jsonl", "reported.jsonl")
+    )
+    return [{**call, "reported": n} for call, n in zip(calls, reported, strict=True)]
 
 
 def _stand_in_running(ws: Path) -> bool:
@@ -202,8 +226,9 @@ def test_each_arm_runs_with_the_declared_arguments_and_only_the_built_environmen
     }
     result = cli("run", "claude-fake-family", env={**DRY, **exported})
     assert result.returncode == 0, result.stderr
-    one, first, compact = _calls(stub)
-    assert [call["arm"] for call in (one, first, compact)] == ["one", "compacted", "compacted"]
+    calls = _calls(stub)
+    assert [call["arm"] for call in calls] == ["one", *["compacted"] * 2, *["auto"] * 3]
+    one = calls[0]
     session = one["argv"][7]
     uuid.UUID(session)
     arm_dir = Path(one["cwd"]).parents[1]
@@ -222,7 +247,7 @@ def test_each_arm_runs_with_the_declared_arguments_and_only_the_built_environmen
         "--debug-file",
         str(arm_dir / "debug.log"),
     ]
-    for call in (one, first, compact):
+    for call in calls:
         env = call["env"]
         assert call["stdin"] == ""
         assert env["ANTHROPIC_API_KEY"] == "sk-ant-agentspec-probe-placeholder"
@@ -246,7 +271,7 @@ def test_a_compact_arm_runs_a_turn_then_compacts_the_same_session(
 ) -> None:
     result = cli("run", "claude-fake-family", env=DRY)
     assert result.returncode == 0, result.stderr
-    _, first, compact = _calls(stub)
+    first, compact = (call for call in _calls(stub) if call["arm"] == "compacted")
     assert first["argv"][1] == "Reply with OK."
     assert compact["argv"][1] == "/compact"
     assert first["argv"][6] == "--session-id"
@@ -256,6 +281,38 @@ def test_a_compact_arm_runs_a_turn_then_compacts_the_same_session(
     assert first["argv"][-1] == str(arm / "first.log")
     assert compact["argv"][-1] == str(arm / "debug.log")
     assert len(list((arm / "first").iterdir())) == len(list((arm / "sink").iterdir())) == 1
+
+
+def test_an_auto_arm_fills_the_session_then_lets_the_measured_turn_compact_it(
+    cli: Cli, package: Path, stub: Path
+) -> None:
+    result = cli("run", "claude-fake-family", env=DRY)
+    assert result.returncode == 0, result.stderr
+    calls = [call for call in _calls(stub) if call["arm"] == "auto"]
+    assert [call["argv"][1] for call in calls] == ["Reply with OK."] * 3
+    assert [call["argv"][6] for call in calls] == ["--session-id", "--resume", "--resume"]
+    assert len({call["argv"][7] for call in calls}) == 1
+    # Only the measured run gets the window, so no earlier turn compacts.
+    window = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+    assert [call["env"].get(window) for call in calls] == [None, None, "100000"]
+    # The stand-in fills that window on the turn before it, and on no other.
+    assert [call["reported"] for call in calls] == [1, 100000, 1]
+    (ws,) = workspaces("claude-fake-family")
+    dumps = [ws / "auto" / name for name in ("first", "second", "sink")]
+    assert [len(list(dump.iterdir())) for dump in dumps] == [1, 1, 1]
+
+
+def test_an_arm_whose_tree_has_no_settings_is_refused_before_a_workspace_exists(
+    cli: Cli, package: Path
+) -> None:
+    shutil.rmtree(package / "fixtures" / "assertion" / "other")
+    result = cli("run", "claude-fake-family", env=DRY)
+    assert result.returncode == 1
+    assert (
+        "arm auto reads fixtures/assertion/other/.claude/settings.json, which does not exist"
+        in result.stderr
+    )
+    assert workspaces("claude-fake-family") == []
 
 
 def test_the_answer_goes_to_the_arm_s_event_and_the_stand_in_is_stopped(

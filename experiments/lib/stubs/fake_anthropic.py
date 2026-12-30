@@ -1,6 +1,6 @@
 """Stand-in for the Claude Messages API, for agentspec probes.
 
-Usage: fake_anthropic.py <dump-dir> [--tool <name> --input <json>]
+Usage: fake_anthropic.py <dump-dir> [--tool <name> --input <json>] [--input-tokens <n>]
 
 Stdlib only, and imports nothing from the probe harness. Binds 127.0.0.1 on an ephemeral
 port and prints the port on the first stdout line. Every body POSTed to `/v1/messages` is
@@ -11,11 +11,17 @@ Without `--tool`, every request is answered with a streamed `<summary>ok</summar
 serves both as a turn's reply and as a compaction's summary. With it, a main-thread request
 that offers <name> and holds no tool result is answered with one streamed call to <name>,
 whose input is <json>; every other request, a subagent's included, gets the text.
+
+Every reply says its request held <n> input tokens, 1 by default. Claude Code compacts a
+session by itself when that number nears its limit. Every reply has a message ID of its own,
+because Claude Code reads replies that share one as a single message, and then finds nothing
+to summarize.
 """
 
 import argparse
 import itertools
 import json
+import uuid
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,17 +29,21 @@ from typing import Any
 
 
 def _events(
-    body: dict[str, Any], block: dict[str, Any], delta: dict[str, Any], stop: str
+    body: dict[str, Any],
+    block: dict[str, Any],
+    delta: dict[str, Any],
+    stop: str,
+    input_tokens: int,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     message = {
-        "id": "msg_1",
+        "id": f"msg_{uuid.uuid4().hex}",
         "type": "message",
         "role": "assistant",
         "model": body.get("model", ""),
         "content": [],
         "stop_reason": None,
         "stop_sequence": None,
-        "usage": {"input_tokens": 1, "output_tokens": 1},
+        "usage": {"input_tokens": input_tokens, "output_tokens": 1},
     }
     yield "message_start", {"message": message}
     yield "content_block_start", {"index": 0, "content_block": block}
@@ -51,6 +61,7 @@ def main() -> None:
     parser.add_argument("dump", type=Path)
     parser.add_argument("--tool")
     parser.add_argument("--input", type=json.loads)
+    parser.add_argument("--input-tokens", type=int, default=1)
     args = parser.parse_args()
     if (args.tool is None) != (args.input is None):
         parser.error("--tool and --input are given together or not at all")
@@ -87,7 +98,7 @@ def main() -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            for name, data in _events(body, block, delta, stop):
+            for name, data in _events(body, block, delta, stop, args.input_tokens):
                 event = json.dumps({"type": name, **data})
                 self.wfile.write(f"event: {name}\ndata: {event}\n\n".encode())
 

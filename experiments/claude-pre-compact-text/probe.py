@@ -9,6 +9,7 @@ from probe_harness.families.claude_fake import (
     ClaudeFakeArm,
     ClaudeFakeArms,
     ClaudeFakeProbe,
+    Compaction,
     FakeCapture,
 )
 from probe_harness.json_values import JsonValue
@@ -39,16 +40,16 @@ def _assertion(arms: ClaudeFakeArms) -> JsonValue:
 PROBE = ClaudeFakeProbe(
     model="claude-sonnet-5-5",
     arms=(
-        ClaudeFakeArm("plain", "PreCompact", "PROBE-CONTEXT", compact=True),
-        ClaudeFakeArm("empty-object", "PreCompact", "{}", compact=True),
-        ClaudeFakeArm("braced", "PreCompact", "{ PROBE-CONTEXT }", compact=True),
+        ClaudeFakeArm("plain", "PreCompact", "PROBE-CONTEXT", compact=Compaction.MANUAL),
+        ClaudeFakeArm("empty-object", "PreCompact", "{}", compact=Compaction.MANUAL),
+        ClaudeFakeArm("braced", "PreCompact", "{ PROBE-CONTEXT }", compact=Compaction.MANUAL),
         ClaudeFakeArm(
             "braced-after-line",
             "PreCompact",
             "Context from a hook:\n{ PROBE-CONTEXT }",
-            compact=True,
+            compact=Compaction.MANUAL,
         ),
-        ClaudeFakeArm("silent", "PreCompact", "", compact=True),
+        ClaudeFakeArm("silent", "PreCompact", "", compact=Compaction.MANUAL),
     ),
     assertion=_assertion,
 )

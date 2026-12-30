@@ -12,6 +12,7 @@ from probe_harness.families.claude_fake import (
     ClaudeFakeArm,
     ClaudeFakeArms,
     ClaudeFakeProbe,
+    Compaction,
     FakeCapture,
     ScriptedTool,
 )
@@ -78,7 +79,9 @@ def _block(event: str, *, with_context: bool) -> str:
 
 def _arm(name: str, canonical: str, output: str) -> ClaudeFakeArm:
     event, call = _EVENTS[canonical]
-    return ClaudeFakeArm(name, event, output, call, compact=canonical == "pre_compact")
+    return ClaudeFakeArm(
+        name, event, output, call, compact=Compaction.MANUAL if canonical == "pre_compact" else None
+    )
 
 
 _ARMS = (

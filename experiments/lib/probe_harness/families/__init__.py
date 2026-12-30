@@ -394,11 +394,18 @@ def _definition_refusal(name: str, definition: ProbeDefinition, manifest: Manife
             return _capture_is_not_a_variant(name, definition) or _variant_trees(
                 name, definition, package
             )
-        case OpenCodeFakeProbe() | ClaudeFakeProbe():
+        case OpenCodeFakeProbe():
             return (
                 _variant_trees(name, definition, package)
                 or _unique_arms(name, [arm.name for arm in definition.arms])
                 or _needs_capture(name, definition, manifest)
+            )
+        case ClaudeFakeProbe():
+            return (
+                _variant_trees(name, definition, package)
+                or _unique_arms(name, [arm.name for arm in definition.arms])
+                or _needs_capture(name, definition, manifest)
+                or _claude_fake_settings(name, definition, package)
             )
         case ClaudeOtelProbe():
             return (
@@ -577,6 +584,15 @@ def _claude_variant_inputs(
                     f"{name}'s arm {arm.name} reads fixtures/{variant}/{missing}, which does "
                     "not exist"
                 )
+    return None
+
+
+def _claude_fake_settings(name: str, definition: ClaudeFakeProbe, package: Path) -> str | None:
+    for variant in definition.variants:
+        for arm in definition.arms:
+            settings = Path(variant) / arm.tree / claude_fake.SETTINGS
+            if not (package / "fixtures" / settings).is_file():
+                return f"{name}'s arm {arm.name} reads fixtures/{settings}, which does not exist"
     return None
 
 

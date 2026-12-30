@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'; sleep 30",
+            "timeout": 3,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -173,6 +173,7 @@ CATALOG: tuple[Entry, ...] = (
         "agent_transcript_path",
         "agent_type",
         "background_tasks",
+        "compact_summary",
         "context_tokens",
         "context_window",
         "custom_instructions",

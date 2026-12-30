@@ -40,6 +40,7 @@ DEBUG_PACKAGES = {
 CLAUDE_FAKE_PACKAGES = {
     "claude-hook-added-context",
     "claude-hook-deny-forms",
+    "claude-pre-compact-on-failure",
     "claude-pre-compact-text",
     "claude-stop-hook-active",
 }
@@ -62,8 +63,8 @@ def _expected_family(package: Path) -> type:
     return OpenCodeDebugProbe if package.name in DEBUG_PACKAGES else OpenCodeFakeProbe
 
 
-def test_the_tree_holds_all_forty_eight_packages() -> None:
-    assert len(_packages()) == 48
+def test_the_tree_holds_all_forty_nine_packages() -> None:
+    assert len(_packages()) == 49
 
 
 @pytest.mark.parametrize("package", _packages(), ids=lambda p: p.name)

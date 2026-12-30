@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'; exit 1"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'{{PYTHON}}' '{{ANSWER_HOOK}}' '{{ARM}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

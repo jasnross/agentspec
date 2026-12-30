@@ -1,7 +1,7 @@
 """The Claude fake-provider family: Claude Code talks to a stand-in Messages API on loopback.
 
 Fully script-driven: no human step, no login, and no model quota. Every arm registers one
-hook, `lib/stubs/claude_answer_hook.py`, on the events its settings fixture names, and that
+hook, `lib/stubs/claude_answer_hook.py`, on the events its tree's settings name, and that
 hook prints the arm's answer the first time the arm's event fires. The stand-in,
 `lib/stubs/fake_anthropic.py`, writes every request body to disk. So the oracle is what
 Claude Code did with the answer: the payloads it passed the hook, the requests it sent, and
@@ -10,8 +10,9 @@ the hooks its debug log says failed.
 The stand-in replies from a script, so these probes measure Claude Code's own handling of
 hook output, never what a model does with it.
 
-An arm with `compact` runs its turn first, against a stand-in of its own, and then measures
-`/compact` in the resumed session.
+An arm with `compact` runs one or two earlier turns first, each against a stand-in of its own,
+and then measures the run that compacts the resumed session: `/compact`, or a turn that Claude
+Code compacts before by itself.
 
 The run's environment is built from `PATH`, `TMPDIR`, `LANG` and `USER` alone, so no
 provider setting an operator exports can redirect it, and `HOME` is relocated into the arm.
@@ -21,10 +22,10 @@ the home elsewhere, it would go on to the operator's own. Each arm also gets a c
 above its home, and an arm whose requests name it is refused.
 Settings an organization manages for the whole machine still apply.
 
-Workspace layout, per arm: `<ws>/<arm>/{home/project, sink, first, .claude/skills/, answer.json,
-hooks.jsonl, debug.log, fake.port, fake.stderr, stdout, stderr, exit}`, plus `first.log`,
-`first.port` and `first.stderr` for an arm with `compact`, and `<ws>/view.json`. `first` stays
-empty for any other arm.
+Workspace layout, per arm: `<ws>/<arm>/{home/project, sink, .claude/skills/, answer.json,
+hooks.jsonl, debug.log, fake.port, fake.stderr, stdout, stderr, exit}`, plus `<turn>`,
+`<turn>.log`, `<turn>.port` and `<turn>.stderr` for each earlier turn of an arm with `compact`,
+`first` and `second`, and `<ws>/view.json`.
 """
 
 import os
@@ -34,7 +35,9 @@ import sys
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
+from typing import assert_never
 
 from probe_harness import console, json_values, views
 from probe_harness.contract import Manifest
@@ -69,8 +72,8 @@ STUBS_DIR = Path(__file__).resolve().parents[2] / "stubs"
 FAKE_ANTHROPIC = STUBS_DIR / "fake_anthropic.py"
 ANSWER_HOOK = STUBS_DIR / "claude_answer_hook.py"
 
-# The only file of a variant tree this family arranges, relative to the variant.
-SETTINGS = Path("project") / ".claude" / "settings.json"
+# The only file of an arm's tree this family arranges, relative to the tree.
+SETTINGS = Path(".claude") / "settings.json"
 
 # A skill Claude Code loads only by searching above the arm's home; the path is relative to the
 # arm. The gate looks for the name, because Claude Code lists every skill's name in a request but
@@ -81,6 +84,9 @@ CANARY_SKILL = Path(".claude") / "skills" / CANARY_NAME / "SKILL.md"
 _PROMPT = "Reply with OK."
 _KEPT_ENV = ("PATH", "TMPDIR", "LANG", "USER")
 _RUN_TIMEOUT_SECONDS = 120
+
+# The smallest window Claude Code accepts, and a context that fills it.
+_AUTO_COMPACT_WINDOW = 100_000
 
 # A debug-log line for a hook whose output Claude Code rejected, or that could not run:
 # `PreCompact:manual [<command>] failed to run: …`. A double quote precedes the event when the
@@ -97,6 +103,15 @@ class ScriptedTool:
     input: str
 
 
+class Compaction(StrEnum):
+    """What starts the compaction an arm measures, by Claude Code's name for it."""
+
+    # The user types `/compact`.
+    MANUAL = "manual"
+    # Claude Code compacts before a turn, because the session is near its limit.
+    AUTO = "auto"
+
+
 @dataclass(frozen=True)
 class ClaudeFakeArm:
     name: str
@@ -105,8 +120,10 @@ class ClaudeFakeArm:
     # What the hook prints, byte for byte. Empty for a hook that stays silent.
     output: str
     call: ScriptedTool | None = None
-    # Run one turn first, then measure `/compact` in the resumed session.
-    compact: bool = False
+    # Run earlier turns first, then measure the run that compacts the resumed session.
+    compact: Compaction | None = None
+    # The arm's project tree, a directory under `fixtures/<variant>/`.
+    tree: str = "project"
 
 
 @dataclass(frozen=True)
@@ -115,7 +132,7 @@ class FakeCapture:
 
     # Every payload the hook received, in order.
     hooks: tuple[ClaudeHookPayload, ...]
-    # The measured run's requests. An arm with `compact` leaves out its first turn's.
+    # The measured run's requests. An arm with `compact` leaves out its earlier turns'.
     requests: tuple[ClaudeRequest, ...]
     # The events of the hooks Claude Code logged as failed, in order.
     failed: tuple[str, ...]
@@ -258,7 +275,8 @@ def _isolated(arms: ClaudeFakeArms, ws: Path) -> None:
 
 def _run_arm(fixtures: Path, ws: Path, arm: ClaudeFakeArm, probe: ClaudeFakeProbe) -> None:
     arm_dir = ws / arm.name
-    for name in ("home", "sink", "first"):
+    turns = _turns(arm)
+    for name in ("home", *(turn.dump for turn in turns)):
         (arm_dir / name).mkdir(parents=True)
     canary = arm_dir / CANARY_SKILL
     canary.parent.mkdir(parents=True)
@@ -267,8 +285,8 @@ def _run_arm(fixtures: Path, ws: Path, arm: ClaudeFakeArm, probe: ClaudeFakeProb
         encoding="utf-8",
     )
     template_file(
-        fixtures / SETTINGS,
-        arm_dir / "home" / SETTINGS,
+        fixtures / arm.tree / SETTINGS,
+        arm_dir / "home" / "project" / SETTINGS,
         PYTHON=sys.executable,
         ANSWER_HOOK=str(ANSWER_HOOK),
         ARM=str(arm_dir),
@@ -278,28 +296,62 @@ def _run_arm(fixtures: Path, ws: Path, arm: ClaudeFakeArm, probe: ClaudeFakeProb
 
     session = str(uuid.uuid4())
     code = 0
-    if arm.compact:
-        code = _run_claude(arm_dir, arm, probe, "first", _PROMPT, ("--session-id", session))
-        if code == 0:
-            code = _run_claude(arm_dir, arm, probe, "sink", "/compact", ("--resume", session))
-    else:
-        code = _run_claude(arm_dir, arm, probe, "sink", _PROMPT, ("--session-id", session))
+    for turn in turns:
+        flag = "--session-id" if turn is turns[0] else "--resume"
+        code = _run_claude(arm_dir, arm, probe, turn, (flag, session))
+        if code != 0:
+            break
     # Kept for `parse`, so a workspace judged again later refuses a failed run as this one does.
     (arm_dir / "exit").write_text(f"{code}\n", encoding="utf-8")
+
+
+@dataclass(frozen=True)
+class _Turn:
+    """One `claude -p` run of an arm. The last one, dumping into `sink`, is measured."""
+
+    dump: str
+    prompt: str
+    # How many tokens the stand-in says each request held.
+    input_tokens: int = 1
+    auto_compact_window: int | None = None
+
+
+def _turns(arm: ClaudeFakeArm) -> tuple[_Turn, ...]:
+    match arm.compact:
+        case None:
+            return (_Turn("sink", _PROMPT),)
+        case Compaction.MANUAL:
+            return (_Turn("first", _PROMPT), _Turn("sink", "/compact"))
+        case Compaction.AUTO:
+            # Claude Code keeps the last exchange out of the summary, so with one earlier turn
+            # it would find nothing to summarize.
+            return (
+                _Turn("first", _PROMPT),
+                _Turn("second", _PROMPT, input_tokens=_AUTO_COMPACT_WINDOW),
+                _Turn("sink", _PROMPT, auto_compact_window=_AUTO_COMPACT_WINDOW),
+            )
+        case _:
+            assert_never(arm.compact)
 
 
 def _run_claude(
     arm_dir: Path,
     arm: ClaudeFakeArm,
     probe: ClaudeFakeProbe,
-    dump: str,
-    prompt: str,
+    turn: _Turn,
     session: tuple[str, str],
 ) -> int:
-    """One `claude -p` run against a stand-in of its own dumping into `<arm>/<dump>`; returns
-    its exit code."""
+    """One `claude -p` run against a stand-in of its own dumping into `<arm>/<turn.dump>`;
+    returns its exit code."""
+    dump = turn.dump
     stem, log = ("fake", "debug.log") if dump == "sink" else (dump, f"{dump}.log")
-    argv = [sys.executable, str(FAKE_ANTHROPIC), str(arm_dir / dump)]
+    argv = [
+        sys.executable,
+        str(FAKE_ANTHROPIC),
+        str(arm_dir / dump),
+        "--input-tokens",
+        str(turn.input_tokens),
+    ]
     if arm.call is not None:
         argv += ["--tool", arm.call.name, "--input", arm.call.input]
     port_file = arm_dir / f"{stem}.port"
@@ -320,7 +372,7 @@ def _run_claude(
                 [
                     "claude",
                     "-p",
-                    prompt,
+                    turn.prompt,
                     "--setting-sources",
                     "project",
                     "--model",
@@ -333,7 +385,7 @@ def _run_claude(
                     str(arm_dir / log),
                 ],
                 cwd=project,
-                env=provider_env(project, _env(arm_dir, port)),
+                env=provider_env(project, _env(arm_dir, port, turn)),
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=err,
@@ -352,8 +404,8 @@ def _run_claude(
     return completed.returncode
 
 
-def _env(arm_dir: Path, port: str) -> dict[str, str]:
-    return {
+def _env(arm_dir: Path, port: str, turn: _Turn) -> dict[str, str]:
+    env = {
         **{name: os.environ[name] for name in _KEPT_ENV if name in os.environ},
         "HOME": str(arm_dir / "home"),
         "ANTHROPIC_API_KEY": PLACEHOLDER_API_KEY,
@@ -363,6 +415,9 @@ def _env(arm_dir: Path, port: str) -> dict[str, str]:
         "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1",
         "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     }
+    if turn.auto_compact_window is not None:
+        env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(turn.auto_compact_window)
+    return env
 
 
 def _hooks(log: Path, arm: str) -> tuple[ClaudeHookPayload, ...]:

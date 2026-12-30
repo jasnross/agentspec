@@ -7,7 +7,7 @@ manual probe. Inside the variant tree of a billed Claude or Claude init probe, w
 families read piecemeal rather than copying whole, each entry must be an arm tree, an MCP
 config template, a plugin source, a user-scope config template, or a name the definition lists
 in its module-level `FIXTURE_PATHS`; every such name must exist in every variant tree. The
-Claude fake-provider family reads one file of a variant tree, the project's settings.
+Claude fake-provider family reads one file, the settings, of each tree its arms name.
 """
 
 import shutil
@@ -68,7 +68,11 @@ def _unreachable(package: Path) -> set[str]:
     if isinstance(definition, ClaudeFakeProbe):
         for variant in definition.variants:
             tree = fixtures / variant
-            read = {tree / SETTINGS, *(tree / parent for parent in SETTINGS.parents)}
+            read = {
+                tree / arm.tree / path
+                for arm in definition.arms
+                for path in (SETTINGS, *SETTINGS.parents)
+            }
             unreachable |= {
                 p.relative_to(fixtures).as_posix() for p in tree.rglob("*") if p not in read
             }
