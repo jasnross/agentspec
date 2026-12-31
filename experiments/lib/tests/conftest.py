@@ -10,8 +10,10 @@ tracked `results/` directory.
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import textwrap
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -20,7 +22,7 @@ from typing import Any
 
 import pytest
 from probe_harness.contract import Depth
-from probe_harness.workspace import workspace_root
+from probe_harness.workspace import GUEST_HOME, workspace_root
 
 EXPERIMENTS_DIR = Path(__file__).resolve().parents[2]
 
@@ -117,6 +119,8 @@ def _isolated_tmpdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "PROBE_TIMEOUT_SECONDS",
         "PROBE_AUTHORIZE_DRIVERS",
         "PROBE_EXPERIMENTS_DIR",
+        "PROBE_GROK_VM",
+        "PROBE_KEEP_VM",
     ):
         monkeypatch.delenv(name, raising=False)
     return tmpdir
@@ -448,3 +452,42 @@ def fake_harness(experiments: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"# {relative}\n", encoding="utf-8")
     return experiments
+
+
+@dataclass(frozen=True)
+class GrokVm:
+    """The stand-in for the VM's driver; `fake_grok_vm.py` documents what it can be told."""
+
+    home: Path
+    script: Path
+
+    def configure(self, **config: Any) -> None:
+        """Replace what the stand-in was told."""
+        (self.home / "config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    def commands(self, *start: str) -> list[list[str]]:
+        """Every command the stand-in got that begins with <start>, oldest first."""
+        log = self.home / "log.jsonl"
+        logged = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        return [args for args in map(json.loads, logged) if args[: len(start)] == list(start)]
+
+    def on_host(self, guest_path: str) -> Path:
+        """Where the stand-in keeps what is at <guest_path> in the VM."""
+        return self.home / "guest" / Path(guest_path).relative_to(GUEST_HOME)
+
+
+@pytest.fixture
+def grok_vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> GrokVm:
+    """A stand-in for `grok-vm.sh`, which `PROBE_GROK_VM` names."""
+    home = tmp_path / "grok-vm"
+    (home / "guest").mkdir(parents=True)
+    driver = tmp_path / "driver"
+    (driver / "_common").mkdir(parents=True)
+    (driver / "_common" / "app.sh").write_text("# part of the driver\n", encoding="utf-8")
+    script = driver / "grok-vm.sh"
+    fake = Path(__file__).with_name("fake_grok_vm.py")
+    command = shlex.join([sys.executable, str(fake), str(home)])
+    script.write_text(f'#!/bin/sh\nexec {command} "$@"\n', encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setenv("PROBE_GROK_VM", str(script))
+    return GrokVm(home, script)

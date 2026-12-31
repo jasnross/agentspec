@@ -31,25 +31,34 @@ PORT_POLLS = 50
 SAMPLE_HOME = "/home/probe"
 SAMPLE_WORKSPACE_ROOT = f"{SAMPLE_HOME}/.local/state/agentspec/probe-workspaces"
 
+# The home folder in the VM, and the folder there that holds each run's files.
+GUEST_HOME = "/Users/admin"
+GUEST_WORKSPACE_ROOT = f"{GUEST_HOME}/agentspec-probes"
+
 _TEMPLATE_KEY = re.compile(r"[A-Za-z0-9_]+")
 _PLACEHOLDER = re.compile(r"\{\{[^}]*\}\}")
 
 
-def workspace_root(environ: Mapping[str, str] = os.environ) -> Path:
-    """The directory every run's workspace lives under.
-
-    `$XDG_STATE_HOME/agentspec/probe-workspaces`, or `~/.local/state/…` when that is unset
-    or relative. It sits outside every repository on purpose: a provider opened on a
-    workspace inside one would load the repository's instructions, and could search the
-    repository for a marker.
-    """
+def state_dir(environ: Mapping[str, str] = os.environ) -> Path:
+    """The directory the harness keeps its state in: `$XDG_STATE_HOME/agentspec`, or
+    `~/.local/state/agentspec` when that is unset or relative."""
     state = environ.get("XDG_STATE_HOME", "")
     if state and Path(state).is_absolute():
         base = Path(state)
     else:
         home = Path(environ["HOME"]) if environ.get("HOME") else Path.home()
         base = home / ".local" / "state"
-    return base / "agentspec" / "probe-workspaces"
+    return base / "agentspec"
+
+
+def workspace_root(environ: Mapping[str, str] = os.environ) -> Path:
+    """The directory every run's workspace lives under, `probe-workspaces` in `state_dir`.
+
+    It sits outside every repository on purpose: a provider opened on a
+    workspace inside one would load the repository's instructions, and could search the
+    repository for a marker.
+    """
+    return state_dir(environ) / "probe-workspaces"
 
 
 class WorkspaceRun(HarnessModel):
