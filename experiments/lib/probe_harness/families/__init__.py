@@ -24,6 +24,7 @@ from probe_harness.families import (
     claude_fake,
     claude_init,
     claude_otel,
+    cursor_app,
     manual,
     opencode_debug,
     opencode_fake,
@@ -46,6 +47,7 @@ from probe_harness.families.base import (
 from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitArm, ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, McpConfig, PluginDir
+from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.families.manual import ManualProbe
 from probe_harness.families.opencode_debug import OpenCodeDebugProbe
 from probe_harness.families.opencode_fake import OpenCodeFakeProbe
@@ -70,6 +72,7 @@ from probe_harness.workspace import create_workspace, read_workspace_run, requir
 
 type ProbeDefinition = (
     ManualProbe[Any]
+    | CursorAppProbe[Any]
     | OpenCodeDebugProbe[Any]
     | OpenCodeFakeProbe
     | ClaudeOtelProbe
@@ -80,6 +83,7 @@ type ProbeDefinition = (
 
 DEFINITION_TYPES: tuple[type, ...] = (
     ManualProbe,
+    CursorAppProbe,
     OpenCodeDebugProbe,
     OpenCodeFakeProbe,
     ClaudeOtelProbe,
@@ -94,6 +98,8 @@ def run_package(name: str, experiments_dir: Path) -> int:
     package = experiments_dir / name
     try:
         definition: ProbeDefinition = load_definition(package, DEFINITION_TYPES)
+        if isinstance(definition, CursorAppProbe):
+            raise PreflightError(1, f"{name} runs in a VM, which needs an approved run")
         manifest, options = run_preflight(package, definition.variants, _family_tools(definition))
         refusal = _definition_refusal(name, definition, manifest)
         if refusal is not None:
@@ -212,6 +218,8 @@ def record_package(
                 # every time.
                 interactive = not dry_run and sys.stdin.isatty()
                 result = manual.judge(manifest, ws, definition, selection, interactive=interactive)
+            case CursorAppProbe():
+                result = cursor_app.judge(manifest, ws, definition)
             case OpenCodeDebugProbe():
                 result = opencode_debug.judge(ws, definition)
             case OpenCodeFakeProbe():
@@ -287,11 +295,13 @@ def load_package(package: Path) -> tuple[ProbeDefinition, Manifest]:
 def parse_workspace(definition: ProbeDefinition, ws: Path, lines: int | None = None) -> Any:
     """<ws> read through the definition's family, as its judge reads it before any gate.
 
-    <lines> reads only that many capture lines, which only the manual family has.
+    <lines> reads only that many capture lines, which only the manual and VM families have.
     """
     match definition:
         case ManualProbe():
             return manual.parse(ws, definition, lines=lines)
+        case CursorAppProbe():
+            return cursor_app.parse(ws, definition, lines=lines)
         case OpenCodeDebugProbe():
             return opencode_debug.parse(ws, definition)
         case OpenCodeFakeProbe():
@@ -314,6 +324,8 @@ def parse_sample(definition: ProbeDefinition, document: JsonValue, label: str) -
     match definition:
         case ManualProbe():
             return manual.parse_sample(document, label, definition)
+        case CursorAppProbe():
+            return cursor_app.parse_sample(document, label, definition)
         case OpenCodeDebugProbe():
             return opencode_debug.parse_sample(document, label, definition)
         case OpenCodeFakeProbe():
@@ -337,8 +349,8 @@ class Expressions:
     assertion: Callable[..., Any] | None
     custom_checks: tuple[CustomCheck[Any], ...] = ()
     capture_version: Callable[..., Any] | None = None
-    # Whether the family polls a capture, and so takes a `wait_for`.
-    manual: bool = False
+    # Whether the family takes a `capture_version`, which a capture version source needs.
+    reads_capture_version: bool = False
     wait_for: Callable[..., Any] | None = None
     wrong_versions: tuple[WrongVersion, ...] = ()
 
@@ -358,7 +370,13 @@ def expressions(definition: ProbeDefinition) -> Expressions:
             return Expressions(
                 definition.assertion,
                 capture_version=definition.capture_version,
-                manual=True,
+                reads_capture_version=True,
+                wait_for=definition.wait_for,
+                wrong_versions=definition.wrong_versions,
+            )
+        case CursorAppProbe():
+            return Expressions(
+                definition.assertion,
                 wait_for=definition.wait_for,
                 wrong_versions=definition.wrong_versions,
             )
@@ -394,6 +412,12 @@ def _definition_refusal(name: str, definition: ProbeDefinition, manifest: Manife
         case ManualProbe():
             return _capture_is_not_a_variant(name, definition) or _variant_trees(
                 name, definition, package
+            )
+        case CursorAppProbe():
+            return (
+                _capture_is_not_a_variant(name, definition)
+                or _variant_trees(name, definition, package)
+                or _cursor_app_settings(name, definition)
             )
         case OpenCodeFakeProbe():
             return (
@@ -434,6 +458,9 @@ def _definition_refusal(name: str, definition: ProbeDefinition, manifest: Manife
 def _agreement(name: str, definition: ProbeDefinition, manifest: Manifest) -> str | None:
     """Whether the manifest and the definition's expressions agree.
 
+    A `CursorAppProbe` runs in a VM and a `ManualProbe` doesn't, whatever driver the manifest
+    declares.
+
     A manifest declaring `expected` needs an assertion to compare with it, and an option
     set, which a person answers, refuses one. A `capture` version source is read by the
     definition's `capture_version`, which only that source may declare. Custom check names
@@ -441,6 +468,11 @@ def _agreement(name: str, definition: ProbeDefinition, manifest: Manifest) -> st
     """
     found = expressions(definition)
     family = _family(definition)
+    in_vm = manifest.driver == Driver.VM
+    if (isinstance(definition, CursorAppProbe) and not in_vm) or (
+        isinstance(definition, ManualProbe) and in_vm
+    ):
+        return f'{name} is {family}, but its manifest declares driver "{manifest.driver}"'
     names = [c.name for c in found.custom_checks]
     if "" in names:
         return f"{name}'s definition declares a custom check with an empty name"
@@ -458,7 +490,7 @@ def _agreement(name: str, definition: ProbeDefinition, manifest: Manifest) -> st
             "carries an assertion"
         )
     capture = isinstance(manifest.version_source, CaptureSource)
-    if capture and found.manual and found.capture_version is None:
+    if capture and found.reads_capture_version and found.capture_version is None:
         return (
             f"{name}'s manifest declares a capture version source, but its definition "
             "carries no capture_version to read it"
@@ -513,28 +545,49 @@ def _variant_trees(name: str, definition: ProbeDefinition, package: Path) -> str
     return None
 
 
-def _capture_is_not_a_variant(name: str, definition: ManualProbe[Any]) -> str | None:
+def _capture_is_not_a_variant(
+    name: str, definition: ManualProbe[Any] | CursorAppProbe[Any]
+) -> str | None:
     # `fixtures/capture/` is the shared apparatus; a variant of that name would copy it into
-    # the project the operator opens, where the provider could read it.
+    # the project the provider is opened on, where the provider could read it.
     if CAPTURE_DIR in definition.variants:
+        kind = "manual" if isinstance(definition, ManualProbe) else "VM"
         return (
-            f"{name} declares fixture variant {CAPTURE_DIR}, the name a manual "
+            f"{name} declares fixture variant {CAPTURE_DIR}, the name a {kind} "
             "probe's capture apparatus reserves"
         )
     return None
 
 
 def _needs_capture(name: str, definition: ProbeDefinition, manifest: Manifest) -> str | None:
-    # Every family but the manual one records without a capture, which these manifests need.
-    if manifest.driver == Driver.MANUAL:
+    # Every family but the manual and VM ones records without a capture, which these manifests
+    # need.
+    if manifest.driver in (Driver.MANUAL, Driver.VM):
         return (
             f"{name} is {_family(definition)}, which records without a capture, but its "
-            'manifest declares driver "manual"'
+            f'manifest declares driver "{manifest.driver}"'
         )
     if isinstance(manifest.version_source, CaptureSource):
         return (
             f"{name} is {_family(definition)}, which records without a capture, but its "
             "manifest declares a capture version source"
+        )
+    return None
+
+
+def _cursor_app_settings(name: str, definition: CursorAppProbe[Any]) -> str | None:
+    # Each would fail only once a VM had started, or a chat had been sent.
+    if not definition.models:
+        return f"{name}'s definition names no model for its chats"
+    if any(not names or "" in names for names in definition.models):
+        return f"{name}'s definition holds an empty list of models or an empty model name"
+    limits = definition.limits
+    if limits.chats < 1:
+        return f"{name}'s limits allow no chat"
+    if limits.messages < limits.chats:
+        return (
+            f"{name}'s limits allow {limits.chats} chats but only {limits.messages} messages, and "
+            "starting a chat sends one"
         )
     return None
 
@@ -601,6 +654,8 @@ def _family_tools(definition: ProbeDefinition) -> tuple[str, ...]:
     match definition:
         case ManualProbe():
             return manual.FAMILY_TOOLS
+        case CursorAppProbe():
+            return cursor_app.FAMILY_TOOLS
         case OpenCodeDebugProbe():
             return opencode_debug.FAMILY_TOOLS
         case OpenCodeFakeProbe():

@@ -182,6 +182,17 @@ def template_tree(fixtures: Path, dest: Path, **pairs: str) -> None:
             raise SystemExit(1)
 
 
+def capture_script(package: Path, capture: Path) -> Path:
+    """The capture hook, `dump-hook.sh`, that <package>'s fixtures put into <capture>, made
+    executable. Exits 1 when they hold none."""
+    script = capture / "dump-hook.sh"
+    if not script.is_file():
+        console.say(f"{package.name} has no fixtures/{CAPTURE_DIR}/{script.name}")
+        raise SystemExit(1)
+    make_executable(script)
+    return script
+
+
 def make_executable(path: Path) -> None:
     """Add every execute bit the umask allows, as `chmod +x` does."""
     umask = os.umask(0)

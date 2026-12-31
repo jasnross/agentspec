@@ -17,6 +17,7 @@ from probe_harness import provider_text
 from probe_harness.contract import Sample, SampleOrigin
 from probe_harness.families import ProbeDefinition, load_package, parse_workspace
 from probe_harness.json_values import JsonValue
+from probe_harness.models.cursor_session import OBSERVATION_TEXTS
 from probe_harness.provider_text import Entry, Id, Placeholder, Template
 from probe_harness.samples import (
     Identity,
@@ -300,3 +301,10 @@ def test_a_docstring_word_vouches_for_no_key(package: Path) -> None:
 
     assert found.vouches("A stand-in probe whose docstring mentions a review.")
     assert not found.vouches_key("review")
+
+
+def test_every_text_the_harness_puts_in_an_observation_is_vouched_for(package: Path) -> None:
+    found = accounting(package)
+
+    assert OBSERVATION_TEXTS
+    assert [text for text in OBSERVATION_TEXTS if not found.vouches(text)] == []

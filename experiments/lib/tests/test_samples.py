@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from probe_harness import samples
 from probe_harness.contract import SampleOrigin, parse_sample_file
-from probe_harness.families import ProbeDefinition, load_package, parse_sample
+from probe_harness.families import ProbeDefinition, cursor_app, load_package, parse_sample
 from probe_harness.gates import GateFailure
 from probe_harness.json_values import JsonValue
 from probe_harness.samples import (
@@ -19,7 +19,7 @@ from probe_harness.samples import (
     anonymize,
 )
 
-from tests.conftest import Cli
+from tests.conftest import VM_CHAT, VM_SIGHTING, Cli, finish_vm_run, put_vm_package
 
 IDENTITY = Identity(home="/Users/tester", user="tester")
 
@@ -286,6 +286,41 @@ def test_anonymize_rewrites_each_personal_path_form(text: str, want: str) -> Non
     assert anonymize(text, IDENTITY) == want
 
 
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        (
+            "/Users/admin/agentspec-probes/pkg/2026-11-01T000000-assertion/project",
+            "/home/probe/.local/state/agentspec/probe-workspaces/pkg/"
+            "2026-11-01T000000-assertion/project",
+        ),
+        ("/Users/admin/.cursor/hooks.json", "/home/probe/.cursor/hooks.json"),
+        ("in /Users/admin.", "in /home/probe."),
+        ("/Users/administrator/x", "/Users/administrator/x"),
+        ("/Users/admin_2/x", "/Users/admin_2/x"),
+    ],
+    ids=repr,
+)
+def test_anonymize_rewrites_the_vm_s_paths(text: str, want: str) -> None:
+    assert anonymize(text, IDENTITY) == want
+
+
+@pytest.mark.parametrize("user", ["admin", "admin-x", "admin.x", "adm"])
+def test_anonymize_rewrites_both_machines_paths_for_an_account_named_like_the_vm_s(
+    monkeypatch: pytest.MonkeyPatch, user: str
+) -> None:
+    home = f"/Users/{user}"
+    monkeypatch.setenv("XDG_STATE_HOME", f"{home}/state")
+    identity = Identity(home=home, user=user)
+    run = "pkg/2026-11-01T000000-assertion"
+    in_sample = f"/home/probe/.local/state/agentspec/probe-workspaces/{run}"
+
+    assert anonymize(f"{home}/state/agentspec/probe-workspaces/{run}", identity) == in_sample
+    assert anonymize(f"/Users/admin/agentspec-probes/{run}", identity) == in_sample
+    assert anonymize(f"{home}/project", identity) == "/home/probe/project"
+    assert anonymize("/Users/admin/.cursor", identity) == "/home/probe/.cursor"
+
+
 def test_identity_current_reads_home_and_user(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -472,6 +507,79 @@ def test_a_manual_sample_refuses_an_unrecognized_line(tree: Path, tmp_path: Path
     assert exc.value.lines[1] == "  line 2: hook_event_name: Field required"
 
 
+def _vm_ws(package: Path, **run: Any) -> Path:
+    ws = cursor_app.arrange(package, "vm-pkg", "assertion")
+    finish_vm_run(ws, **run)
+    return ws
+
+
+def test_a_vm_sample_holds_the_capture_and_every_observation(tree: Path) -> None:
+    package = put_vm_package(tree)
+    project = "/Users/admin/agentspec-probes/vm-pkg/2026-12-31T120000-assertion/project"
+    lines = [
+        {"hook_event_name": "start", "workspace_roots": [project], "cwd": "/Users/admin/x"},
+        {"hook_event_name": "stop", "prompt": "unvouched"},
+    ]
+    ws = _vm_ws(package, lines=lines)
+    definition, manifest = load_package(package)
+
+    path = samples.write_sample(definition, manifest, ws, "confirming", identity=IDENTITY)
+    before = samples.write_sample(
+        definition, manifest, ws, "before-stop", lines=1, identity=IDENTITY
+    )
+
+    assert "/Users/" not in path.read_text(encoding="utf-8")
+    start = {
+        "hook_event_name": "",
+        "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/vm-pkg/"
+            "2026-12-31T120000-assertion/project"
+        ],
+        "cwd": "",
+    }
+    sample = parse_sample_file(path)
+    assert sample.input == {
+        "lines": [start, {"hook_event_name": "stop", "prompt": ""}],
+        "observations": [VM_CHAT, VM_SIGHTING],
+    }
+    assert sample.results.model_dump(mode="json") == {"assertion": True, "wait_for": True}
+    prefix = parse_sample_file(before)
+    assert prefix.origin == SampleOrigin.PREFIX
+    assert prefix.input == {"lines": [start], "observations": [VM_CHAT, VM_SIGHTING]}
+    assert prefix.results.model_dump(mode="json") == {"assertion": True, "wait_for": False}
+
+    assert samples.regenerate(definition, manifest, accept_results=False) == []
+
+
+@pytest.mark.parametrize("text", ["MERLIN-7", "KESTREL-41\nMERLIN-7"], ids=repr)
+def test_a_vm_sample_refuses_a_sought_text_the_definition_does_not_hold(
+    tree: Path, text: str
+) -> None:
+    # The cut leaves observations alone, so it can't hide the text by removing it.
+    package = put_vm_package(tree)
+    ws = _vm_ws(package, observations=[VM_CHAT, VM_SIGHTING, {**VM_SIGHTING, "text": text}])
+    definition, manifest = load_package(package)
+
+    with pytest.raises(SampleRefused) as exc:
+        samples.write_sample(definition, manifest, ws, "confirming", identity=IDENTITY)
+    (line,) = [line for line in exc.value.lines if line.startswith("  confirming.json: ")]
+    assert ".input.observations[2].text" in line
+    assert '"MERLIN-7"' in line
+
+
+def test_the_cli_cuts_the_capture_of_a_vm_package(cli: Cli, tree: Path) -> None:
+    package = put_vm_package(tree)
+    ws = _vm_ws(package)
+
+    written = cli("sample", "vm-pkg", ws, "empty", "--lines", "0")
+
+    assert written.returncode == 0, written.output
+    assert parse_sample_file(package / "samples" / "empty.json").input == {
+        "lines": [],
+        "observations": [VM_CHAT, VM_SIGHTING],
+    }
+
+
 FAKE_PROBE_PY = textwrap.dedent(f"""\
     from probe_harness.families.base import CustomCheck
     from probe_harness.families.opencode_fake import OpenCodeArm, OpenCodeArms, OpenCodeFakeProbe
@@ -552,7 +660,7 @@ def test_the_cli_writes_a_sample_and_refuses_usage_errors(
 
     lines = cli("sample", "debug-pkg", ws, "other", "--lines", "1", env=env)
     assert lines.returncode == 2
-    assert "--lines applies only to a manual package" in lines.stderr
+    assert "--lines applies only to a package with a capture" in lines.stderr
 
     regenerate = cli("sample", "debug-pkg", ws, "--regenerate", env=env)
     assert regenerate.returncode == 2

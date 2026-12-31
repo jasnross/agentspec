@@ -1,5 +1,6 @@
 """The manifest-and-definition agreement table: each disagreement is refused by `probe run`
-before any workspace exists, since each could otherwise fail only once a run had begun."""
+before any workspace exists, since each could otherwise fail only once a run had begun.
+`probe run` takes no VM package, so those are refused as they load."""
 
 import json
 import textwrap
@@ -7,8 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from probe_harness.families import load_package
+from probe_harness.preflight import PreflightError
 
-from tests.conftest import Cli, workspaces
+from tests.conftest import Cli, put_vm_package, workspaces
 
 MANUAL = textwrap.dedent("""\
     from probe_harness.families.manual import ManualProbe
@@ -122,6 +125,21 @@ CASES: list[tuple[str, str, list[str], dict[str, Any], str]] = [
         DEBUG_EXPECTED,
         "pkg's custom check assertion shares its name with an expression",
     ),
+    (
+        "a manual probe does not run in a VM",
+        MANUAL,
+        [PAYLOAD, WAIT_FOR, ASSERTION],
+        {**MANUAL_EXPECTED, "driver": "vm", "version_source": {"kind": "vm"}},
+        'pkg is a ManualProbe, but its manifest declares driver "vm"',
+    ),
+    (
+        "a vm driver needs a family that captures",
+        DEBUG,
+        [ASSERTION],
+        {**DEBUG_EXPECTED, "driver": "vm", "version_source": {"kind": "vm"}},
+        "pkg is an OpenCodeDebugProbe, which records without a capture, but its manifest "
+        'declares driver "vm"',
+    ),
 ]
 
 
@@ -161,3 +179,56 @@ def test_a_disagreement_is_refused_before_any_workspace(
     assert result.returncode == 1, result.output
     assert f"probe run: {message}" in result.stderr
     assert workspaces("pkg") == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            {"driver": "manual", "version_source": "none"},
+            'vm-pkg is a CursorAppProbe, but its manifest declares driver "manual"',
+        ),
+        (
+            {"variants": '("assertion", "capture")'},
+            "vm-pkg declares fixture variant capture, the name a VM probe's capture apparatus "
+            "reserves",
+        ),
+        (
+            {"variants": '("assertion", "other")'},
+            "vm-pkg declares fixture variant other, but has no fixtures/other/",
+        ),
+        ({"models": "()"}, "vm-pkg's definition names no model for its chats"),
+        (
+            {"models": "((),)"},
+            "vm-pkg's definition holds an empty list of models or an empty model name",
+        ),
+        (
+            {"models": '(("a model", ""),)'},
+            "vm-pkg's definition holds an empty list of models or an empty model name",
+        ),
+        ({"limits": "Limits(chats=0, messages=1)"}, "vm-pkg's limits allow no chat"),
+        (
+            {"limits": "Limits(chats=2, messages=1)"},
+            "vm-pkg's limits allow 2 chats but only 1 messages, and starting a chat sends one",
+        ),
+    ],
+    ids=lambda value: str(value) if isinstance(value, dict) else "",
+)
+def test_a_vm_disagreement_is_refused_as_the_package_loads(
+    tree: Path, changes: dict[str, str], message: str
+) -> None:
+    package = put_vm_package(tree, **changes)
+
+    with pytest.raises(PreflightError) as exc:
+        load_package(package)
+    assert exc.value.lines == (message,)
+
+
+def test_probe_run_refuses_a_vm_package_before_any_workspace(cli: Cli, tree: Path) -> None:
+    put_vm_package(tree)
+
+    result = cli("run", "vm-pkg")
+
+    assert result.returncode == 1, result.output
+    assert result.stderr == "probe run: vm-pkg runs in a VM, which needs an approved run\n"
+    assert workspaces("vm-pkg") == []

@@ -143,6 +143,7 @@ def _sample(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     # Imported here: `samples` loads every family, which `probe source` must not.
     from probe_harness import families, samples
     from probe_harness.families.base import UsageError
+    from probe_harness.families.cursor_app import CursorAppProbe
     from probe_harness.families.manual import ManualProbe
     from probe_harness.gates import GateFailure
     from probe_harness.loader import DefinitionError
@@ -158,8 +159,8 @@ def _sample(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     package = experiments_dir() / args.package
     try:
         definition, manifest = families.load_package(package)
-        if args.lines is not None and not isinstance(definition, ManualProbe):
-            parser.error("--lines applies only to a manual package")
+        if args.lines is not None and not isinstance(definition, ManualProbe | CursorAppProbe):
+            parser.error("--lines applies only to a package with a capture")
         if args.regenerate:
             for line in samples.regenerate(
                 definition, manifest, accept_results=args.accept_results

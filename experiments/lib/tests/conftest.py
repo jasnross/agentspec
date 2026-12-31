@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -397,6 +397,109 @@ def unattended_manifest(**overrides: Any) -> dict[str, Any]:
 
 
 STUBS = EXPERIMENTS_DIR / "lib" / "stubs"
+
+
+# A VM probe whose one chat is asked for a code word. Filled by `put_vm_package`.
+VM_PROBE_PY = """\
+from probe_harness.cursor_app.driver import Limits
+from probe_harness.cursor_app.session import Session
+from probe_harness.families.cursor_app import CursorAppProbe
+from probe_harness.models.cursor_session import AppRun
+from probe_harness.models.raw import ProviderModel
+
+
+class Line(ProviderModel):
+    hook_event_name: str
+
+
+def _steps(session: Session[Line]) -> None:
+    session.chat("word", "agents", "Say the code word.").reply(("KESTREL-41",))
+
+
+def _wait_for(run: AppRun[Line]) -> bool:
+    return any(isinstance(line, Line) and line.hook_event_name == "stop" for line in run.lines)
+
+
+PROBE = CursorAppProbe(
+    steps=_steps,
+    payload=Line,
+    wait_for=_wait_for,
+    assertion=lambda run: run.said("word", "KESTREL-41"),
+    models=@models@,
+    limits=@limits@,
+    variants=@variants@,
+)
+"""
+
+VM_CHAT = {
+    "kind": "chat",
+    "name": "word",
+    "id": "e8ed806a-de39-413c-b479-b4d88fca5c50",
+    "window": "agents",
+    "model": "Grok 4.7 High",
+    "blocked": False,
+}
+VM_SIGHTING = {"kind": "sighting", "at": "word", "text": "KESTREL-41", "said": True}
+
+
+def put_vm_package(
+    tree: Path,
+    *,
+    driver: str = "vm",
+    version_source: str = "vm",
+    models: str = '(("Grok 4.7 High",),)',
+    limits: str = "Limits(chats=1, messages=1)",
+    variants: str = '("assertion",)',
+) -> Path:
+    """A package `vm-pkg` defining `VM_PROBE_PY`, whose fixtures use every placeholder."""
+    package = tree / "vm-pkg"
+    capture = package / "fixtures" / "capture"
+    capture.mkdir(parents=True)
+    (capture / "dump-hook.sh").write_text(
+        "#!/bin/sh\n# {{CAPTURE}} {{JQ}} {{PYTHON}} {{FX_SERVER}}\n"
+        '. "{{HOOK_LIB}}" >> "{{PAYLOADS}}"\n',
+        encoding="utf-8",
+    )
+    hooks = package / "fixtures" / "assertion" / ".cursor" / "hooks.json"
+    hooks.parent.mkdir(parents=True)
+    # Each word of the capture that a sample keeps is in this file.
+    hooks.write_text(
+        '{"hooks": {"stop": [{"command": "{{CAPTURE_SCRIPT}}"}]}, "hook_event_name": "",'
+        ' "args": ["{{PYTHON}}", "{{FX_SERVER}}", "{{CAPTURE}}"]}\n',
+        encoding="utf-8",
+    )
+    manifest = {
+        "schema_version": 2,
+        "provider": "cursor",
+        "driver": driver,
+        "depth": None,
+        "question": "q",
+        "version_source": {"kind": version_source},
+        "assertion": {"expected": True},
+    }
+    (package / "probe.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    definition = VM_PROBE_PY
+    for key, value in (("models", models), ("limits", limits), ("variants", variants)):
+        definition = definition.replace(f"@{key}@", value)
+    (package / "probe.py").write_text(definition, encoding="utf-8")
+    return package
+
+
+def finish_vm_run(
+    ws: Path,
+    lines: Sequence[Mapping[str, Any]] = ({"hook_event_name": "stop"},),
+    observations: Sequence[Mapping[str, Any]] = (VM_CHAT, VM_SIGHTING),
+) -> None:
+    """Give the arranged workspace <ws> what a run that passed leaves there."""
+    (ws / "capture" / "payloads.jsonl").write_text(
+        "".join(f"{compact(line)}\n" for line in lines), encoding="utf-8"
+    )
+    (ws / "session.jsonl").write_text(
+        "".join(f"{compact(seen)}\n" for seen in observations), encoding="utf-8"
+    )
+    (ws / "tool_version").write_text("3.36.19\n", encoding="utf-8")
+    (ws / "vm_driver.json").write_text(compact({"grok-vm.sh": "2" * 40}), encoding="utf-8")
+    (ws / "unfinished").unlink()
 
 
 @dataclass(frozen=True)

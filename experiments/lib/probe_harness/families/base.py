@@ -157,9 +157,9 @@ def holds[V](check: CustomCheck[V], value: V) -> bool:
     return result
 
 
-def run_wait_for[L](wait_for: Callable[[Sequence[L]], bool], lines: Sequence[L]) -> bool:
-    """Whether <wait_for> holds over <lines>; one that raises or yields no bool refuses."""
-    result = call("wait_for", wait_for, lines)
+def run_wait_for[V](wait_for: Callable[[V], bool], value: V) -> bool:
+    """Whether <wait_for> holds over <value>; one that raises or yields no bool refuses."""
+    result = call("wait_for", wait_for, value)
     if type(result) is not bool:
         raise GateFailure(f"the wait_for yielded a {type(result).__name__}, not a bool")
     return result

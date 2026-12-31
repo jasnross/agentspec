@@ -31,9 +31,9 @@ from probe_harness.capture import (
     CaptureLine,
     Unparsed,
     Unrecognized,
+    capture_script,
     finished_text,
     lines_of_sample,
-    make_executable,
     parse_lines,
     read_lines,
     recognized,
@@ -242,15 +242,9 @@ def _materialize(package: Path, ws: Path, variant: str) -> None:
         HOOK_LIB=str(HOOK_LIB),
         **shared,
     )
-    capture_script = capture / "dump-hook.sh"
-    if not capture_script.is_file():
-        console.say(f"{package.name} has no fixtures/{CAPTURE_DIR}/dump-hook.sh")
-        raise SystemExit(1)
-    make_executable(capture_script)
+    script = capture_script(package, capture)
 
-    template_tree(
-        package / "fixtures" / variant, project, CAPTURE_SCRIPT=str(capture_script), **shared
-    )
+    template_tree(package / "fixtures" / variant, project, CAPTURE_SCRIPT=str(script), **shared)
 
 
 def _captured_version(

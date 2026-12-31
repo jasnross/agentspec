@@ -3,7 +3,7 @@
 A fixture tree no code path reaches is evidence nobody can reproduce, and a discriminator
 tree a run could record would commit a false `refuted`. So each entry directly under a
 package's `fixtures/`, directory or file, must be a declared variant, or `capture` for a
-manual probe. Inside the variant tree of a billed Claude or Claude init probe, which those
+manual or VM probe. Inside the variant tree of a billed Claude or Claude init probe, which those
 families read piecemeal rather than copying whole, each entry must be an arm tree, an MCP
 config template, a plugin source, a user-scope config template, or a name the definition lists
 in its module-level `FIXTURE_PATHS`; every such name must exist in every variant tree. The
@@ -20,6 +20,7 @@ from probe_harness.families import DEFINITION_TYPES, ProbeDefinition
 from probe_harness.families.claude_fake import SETTINGS, ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitArm, ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, McpConfig, PluginDir
+from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.families.manual import ManualProbe
 from probe_harness.loader import load_definition
 
@@ -39,7 +40,7 @@ def _fixture_paths(package: Path) -> set[str]:
 
 def _top_level_roots(definition: ProbeDefinition) -> set[str]:
     roots = set(definition.variants)
-    if isinstance(definition, ManualProbe):
+    if isinstance(definition, ManualProbe | CursorAppProbe):
         roots.add(CAPTURE_DIR)
     return roots
 

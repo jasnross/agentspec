@@ -3,8 +3,9 @@ disk.
 
 An arm view is a JSON object mapping each arm to the list of its request bodies, with the
 response bodies appended when a definition asks. A capture view is the list of the
-captured payloads. Files are read in sorted name order, and every JSON value in each file
-counts: a sink file may hold more than one.
+captured payloads, and an app view holds that list beside the steps' observations. Files
+are read in sorted name order, and every JSON value in each file counts: a sink file may
+hold more than one.
 """
 
 import json
@@ -54,11 +55,24 @@ def write_arm_view(out: Path, arms: Mapping[str, list[JsonValue]]) -> None:
 
 def write_capture_view(payloads: Path, out: Path) -> None:
     """The captured payloads, one JSON value per line, as one list."""
+    _write(out, _captured(payloads))
+
+
+def write_app_view(payloads: Path, session: Path, out: Path) -> None:
+    """A VM run as an object: the captured payloads as `lines`, and what the steps observed,
+    read from <session>, as `observations`."""
     try:
-        values = json_values.load_stream(payloads.read_text(encoding="utf-8"))
+        observations = json_values.load_stream(session.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise GateFailure(f"the observations at {session} are not valid JSON: {e}") from None
+    _write(out, {"lines": _captured(payloads), "observations": observations})
+
+
+def _captured(payloads: Path) -> list[JsonValue]:
+    try:
+        return json_values.load_stream(payloads.read_text(encoding="utf-8"))
     except ValueError as e:
         raise GateFailure(f"the captured payloads at {payloads} are not valid JSON: {e}") from None
-    _write(out, values)
 
 
 def _read_values(paths: list[Path]) -> list[SinkEntry]:

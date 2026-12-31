@@ -20,6 +20,7 @@ from probe_harness import assertions, workspace
 from probe_harness.capture import UNPARSED_KEY
 from probe_harness.gates import claude_otel
 from probe_harness.models.cursor_hook import CursorAnswerLine
+from probe_harness.models.cursor_session import OBSERVATION_TEXTS
 
 type Source = Literal["claude", "opencode", "cursor", "harness"]
 
@@ -535,6 +536,7 @@ CATALOG: tuple[Entry, ...] = (
         "a key `cursor-answer-hook.sh` writes around a payload",
         *CursorAnswerLine.model_fields,
     ),
+    *_each("harness", "a key or fixed value of a session observation", *OBSERVATION_TEXTS),
     Entry("harness", "the home directory as a sample spells it", workspace.SAMPLE_HOME),
     Entry("harness", "a path in a probe workspace", Template((Placeholder.WORKSPACE,))),
     Entry(

@@ -34,6 +34,7 @@ from pydantic import MISSING, BaseModel, RootModel
 from probe_harness import json_values, provider_text
 from probe_harness.capture import Unparsed, Unrecognized, line_document, recognized
 from probe_harness.contract import (
+    HarnessModel,
     Manifest,
     Sample,
     SampleOrigin,
@@ -52,6 +53,7 @@ from probe_harness.families.base import (
 from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, expression_input
+from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.families.manual import ManualProbe
 from probe_harness.families.opencode_debug import OpenCodeDebugProbe
 from probe_harness.families.opencode_fake import OpenCodeFakeProbe
@@ -59,12 +61,20 @@ from probe_harness.gates import GateFailure
 from probe_harness.json_values import JsonValue
 from probe_harness.models.raw import ProviderModel, RawJson, sample_source
 from probe_harness.provider_text import Id, Placeholder, Template
-from probe_harness.workspace import SAMPLE_HOME, SAMPLE_WORKSPACE_ROOT, workspace_root
+from probe_harness.workspace import (
+    GUEST_HOME,
+    GUEST_WORKSPACE_ROOT,
+    SAMPLE_HOME,
+    SAMPLE_WORKSPACE_ROOT,
+    workspace_root,
+)
 
 SAMPLES_DIR = "samples"
 
 _SAMPLE_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Not the start of a longer folder name, such as `admin2`, `admin-x` or `admin.x`.
+_GUEST_HOME = re.compile(re.escape(GUEST_HOME) + r"(?![.-]*[A-Za-z0-9_])")
 _TEMP_DIR = re.compile(r"(/private)?/var/folders/[^/]+/[^/]+/T/+")
 _ENCODED_TEMP_DIR = re.compile(r"-private-var-folders-[^-]+-[^-]+-T-")
 _LEAK_PATTERNS = ("/Users/", "/var/folders/", "var-folders")
@@ -93,15 +103,22 @@ class Identity:
 
 
 def anonymize(text: str, identity: Identity) -> str:
-    """<text> with the operator's paths and username replaced by generic ones.
+    """<text> with the VM's paths, and the operator's paths and username, replaced by generic
+    ones.
 
-    The workspace root is rewritten first, in its slash form and in the `-`-encoded form
-    Claude Code gives a working directory, so it is spelled one way whether or not
-    `XDG_STATE_HOME` puts it under the home directory.
+    The VM's folder of workspaces becomes the sample's workspace root, and its home folder the
+    sample's home, so a sample reads the same wherever its run took place.
+
+    The operator's workspace root is rewritten before any home directory, in its slash form and
+    in the `-`-encoded form Claude Code gives a working directory, so it is spelled one way
+    whether or not `XDG_STATE_HOME` puts it under the home directory.
     """
     root = str(workspace_root())
     text = text.replace(root, SAMPLE_WORKSPACE_ROOT)
     text = text.replace(_encoded(root), _encoded(SAMPLE_WORKSPACE_ROOT))
+    # Before the operator's home, which may be the VM's too, or the start of it.
+    text = text.replace(GUEST_WORKSPACE_ROOT, SAMPLE_WORKSPACE_ROOT)
+    text = _GUEST_HOME.sub(SAMPLE_HOME, text)
     text = text.replace(identity.home, SAMPLE_HOME)
     text = _TEMP_DIR.sub("/tmp/", text)
     text = text.replace("/private/tmp/", "/tmp/")
@@ -227,17 +244,19 @@ def unaccounted(
 
     A unit is a single-line string, or each line of a multi-line string unless the whole
     string is vouched for, as a fixture file or a literal is. A key the harness writes is
-    exempt: an arm name at the top of the input, the family's format keys under it, and
-    each `results` key.
+    exempt: the family's own keys at the top of the input, such as an arm name, its format keys
+    under each, and each `results` key.
     """
     found = accounting(package, () if sample.authored is MISSING else sample.authored)
-    arms, format_keys = _format_keys(definition)
+    top_keys, format_keys = _format_keys(definition)
 
     def exempt(path: _Path, key: str) -> bool:
         return (
             path == ("results",)
-            or (path == ("input",) and key in arms)
-            or (len(path) == 2 and path[0] == "input" and path[1] in arms and key in format_keys)
+            or (path == ("input",) and key in top_keys)
+            or (
+                len(path) == 2 and path[0] == "input" and path[1] in top_keys and key in format_keys
+            )
         )
 
     return [
@@ -314,8 +333,8 @@ def cut(
     names that catches on <document> (by a value other than <oracle>'s, or by raising) still
     catches the same way. Modelled structure is never touched:
     its keys, list lengths and non-string scalars stay, and so do a model's undeclared
-    keys, so `raw.keys()` is unchanged. Refuses when <document> itself does not yield
-    <oracle>.
+    keys, so `raw.keys()` is unchanged. A VM run's observations are kept whole. Refuses when
+    <document> itself does not yield <oracle>.
     """
     reference = parse_sample(definition, document, label)
     catches = _catches(definition, reference, oracle)
@@ -373,6 +392,11 @@ def document(
             return transform(value)
         case ManualProbe():
             return [_line(line, transform) for line in value]
+        case CursorAppProbe():
+            return {
+                "lines": [_line(line, transform) for line in value.lines],
+                "observations": [seen.model_dump(mode="json") for seen in value.observations],
+            }
         case CustomProbe():
             raise SampleRefused("a CustomProbe has no sample format")
         case _:
@@ -582,6 +606,7 @@ def _expression_input(definition: ProbeDefinition, value: Any) -> Any:
             | OpenCodeDebugProbe()
             | ClaudeInitProbe()
             | ClaudeFakeProbe()
+            | CursorAppProbe()
             | CustomProbe()
         ):
             return value
@@ -773,12 +798,15 @@ def _raw_paths(value: object, doc: JsonValue, path: _Path) -> Iterator[_Path]:
 
 def _same_shape(a: object, b: object) -> bool:
     """Whether <a> and <b> hold the same class at every model position, and the same
-    `model_fields_set` on every model. Raw content and scalars may differ."""
+    `model_fields_set` on every model. Raw content and scalars may differ, except in a model of
+    the harness's own: an observation must be equal."""
     if type(a) is not type(b):
         return False
     match a:
         case RootModel():
             return _same_shape(a.root, getattr(b, "root", None))
+        case HarnessModel():
+            return a == b
         case BaseModel():
             assert isinstance(b, BaseModel)
             return a.model_fields_set == b.model_fields_set and all(
@@ -1035,6 +1063,7 @@ _LAYOUT_DIRS = (
     "fxp",
     "home",
     "capture",
+    "stubs",
     "xdg",
     "config",
     "cache",
@@ -1151,8 +1180,8 @@ def _probe_json_strings(path: Path) -> tuple[set[str], str | None]:
 
 
 def _format_keys(definition: ProbeDefinition) -> tuple[frozenset[str], frozenset[str]]:
-    """The arm names a sample of <definition> is keyed by, and the keys the family writes
-    under each arm."""
+    """The keys the harness writes at the top of a sample of <definition>, such as its arm names,
+    and those it writes under each."""
     match definition:
         case ClaudeOtelProbe():
             return frozenset(a.name for a in definition.arms), frozenset({"requests", "responses"})
@@ -1164,6 +1193,8 @@ def _format_keys(definition: ProbeDefinition) -> tuple[frozenset[str], frozenset
             )
         case OpenCodeFakeProbe():
             return frozenset(a.name for a in definition.arms), frozenset({"requests"})
+        case CursorAppProbe():
+            return frozenset({"lines", "observations"}), frozenset()
         case OpenCodeDebugProbe() | ManualProbe() | CustomProbe():
             return frozenset(), frozenset()
         case _:

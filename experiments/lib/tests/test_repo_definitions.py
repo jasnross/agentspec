@@ -19,6 +19,7 @@ from probe_harness.families.base import GateFailure
 from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe
+from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.families.manual import ManualProbe
 from probe_harness.families.opencode_debug import OpenCodeDebugProbe
 from probe_harness.families.opencode_fake import OpenCodeFakeProbe
@@ -56,6 +57,8 @@ def _expected_family(package: Path) -> type:
     driver = manifest["driver"]
     if driver == "manual":
         return ManualProbe
+    if driver == "vm":
+        return CursorAppProbe
     if driver == "billed":
         return ClaudeOtelProbe
     if manifest["provider"] == "claude":

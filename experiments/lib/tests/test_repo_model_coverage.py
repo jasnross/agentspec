@@ -19,6 +19,7 @@ from probe_harness.contract import parse_sample_file
 from probe_harness.families import load_package, parse_sample
 from probe_harness.families.claude_fake import FakeCapture
 from probe_harness.families.claude_init import InitCapture
+from probe_harness.models.cursor_session import AppRun
 from probe_harness.models.raw import ExpectedAbsent, ProviderModel
 from probe_harness.samples import sample_paths
 from pydantic import MISSING, BaseModel, RootModel
@@ -94,6 +95,8 @@ def _walk(value: object) -> Iterator[ProviderModel]:
         case FakeCapture():
             yield from _walk(value.hooks)
             yield from _walk(value.requests)
+        case AppRun():
+            yield from _walk(value.lines)
         case tuple() | list():
             for item in value:
                 yield from _walk(item)
