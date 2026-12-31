@@ -5,11 +5,10 @@ package's own manifest declares. There is no list of providers and no list of re
 that ought to be verified: the report describes what was measured, and a package with no
 records has no row.
 
-There are two exceptions. A `billed` package gets a `not yet run` row from its manifest: no
-batch run will ever populate it, so absence from the report would be its permanent resting
-state rather than a transient one. And a package whose manifest fails a gate gets a
-`manifest invalid` row, since its driver is unknown and it would otherwise vanish from the
-report.
+There are two exceptions. A `billed` package gets a `not yet run` row from its manifest: the
+summary counts every `billed` package, recorded or not, so each one it counts has a row. And
+a package whose manifest fails a gate gets a `manifest invalid` row, since its driver is
+unknown and it would otherwise vanish from the report.
 
 Exits 0 on every report, and 2 on a usage error, which `just probe-summary` ignores through
 `-@`. This hangs off `just check`, and a check that can fail the build gets muted within a

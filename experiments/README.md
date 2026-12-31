@@ -24,7 +24,7 @@ Probes verify the _provider's_ contract, so they use hand-authored provider conf
 
 ## Authoring a new probe
 
-1. **Pick the driver.** It names what running the package costs, which is what `probe run` must be authorized to spend before it will execute it. `unattended` if a command answers the question at no cost, with no credentials beyond a login the operator already holds. `billed` if a command answers it but the run spends model quota, so it needs an explicit opt-in. `manual` if a person must drive the provider.
+1. **Pick the driver.** It names what running the package costs, which is what `probe run` must be authorized to spend before it will execute it. `unattended` if a command answers the question at no cost, with no credentials beyond a login the operator already holds. `billed` if a command answers it but the run spends model quota, so it needs an explicit opt-in. `manual` if a person must drive the provider. `vm` if a script carries out the probe's steps in the provider's app in a VM, which needs totals of chats and messages that the user approved.
 2. **Create the package.** `experiments/<probe-name>/`, where the directory name is the probe's identity. No file restates it — `probe status` reads records by path and already knows it.
 3. **Write the fixtures and the definition.** Fixtures go under `fixtures/assertion/` (see [Fixture variants](#fixture-variants)). A human-driven probe also needs a capture hook, `fixtures/capture/dump-hook.sh`, that appends each payload as one JSON line to `capture/payloads.jsonl` — the payload as the provider sent it, with nothing added. When the hook must answer, its `dump-hook.sh` sources `{{HOOK_LIB}}`, which is `lib/stubs/cursor-answer-hook.sh`. That library records the payload and prints the answer, and each line it appends holds the payload under `payload`, beside `case`, the hook command's first argument, and `answered`, whether this invocation answered. Use `{{PLACEHOLDER}}` for anything absolute; the harness fills them in at _Arrange_ (`template_file` in `lib/probe_harness/workspace.py`) so no operator ever hand-edits a path. A manual probe may keep other files under `fixtures/capture/`, such as a script the operator runs, and each one reaches the same place under the workspace's `capture/`. Every fixture of a manual probe can use `{{CAPTURE}}` (the workspace's `capture/` directory), `{{PYTHON}}` (the harness's interpreter), and `{{FX_SERVER}}` (the stub MCP server). Those under `fixtures/capture/` can also use `{{JQ}}`, `{{PAYLOADS}}`, and `{{HOOK_LIB}}`, and those of a variant `{{CAPTURE_SCRIPT}}`. The definition is `probe.py`, which sets a module-level `PROBE` to one family's definition type: `ManualProbe`, `OpenCodeDebugProbe`, `OpenCodeFakeProbe`, `ClaudeOtelProbe`, `ClaudeInitProbe`, or `ClaudeFakeProbe`. That family's runner does the setup, the provider invocation, and the run-soundness gates, so the definition states only the arms, prompts, and checks specific to this probe. A probe new to every family writes a `CustomProbe`, supplying its own arrange, act, and judge steps.
 4. **Author the assertion.** The manifest declares the `expected` value, or an option set with an expected id. The definition carries every expression the record is judged by — the assertion, a manual probe's `wait_for` and `capture_version`, and any custom checks — as private callables in `probe.py`, typed against the family's parsed input: each arm's request (and, with `requires_responses`, response) models for the arm families, the `output` model for `opencode debug`, and the capture lines its `payload` model parses for a manual probe. Every field an expression reads is declared in a model under `lib/probe_harness/models/`.
@@ -161,7 +161,7 @@ The only hand-authored file in the contract.
 | --- | --- |
 | `schema_version` | `2`. |
 | `provider` | `claude`, `cursor`, or `opencode`. |
-| `driver` | `unattended`, `billed`, or `manual` — what running the probe requires. Read by `probe run` to decide what it can execute, by the recorder, which refuses a `manual` probe's workspace whose capture is empty, and for the options correspondence below. Never on a record. |
+| `driver` | `unattended`, `billed`, `manual`, or `vm` — what running the probe requires. A `vm` probe's steps are carried out by a script in the app in a VM, which needs totals of chats and messages that the user approved. Read by `probe run` to decide what it can execute, by the recorder, which refuses a `manual` or `vm` probe's workspace whose capture is empty, and for the options correspondence below. Never on a record. |
 | `depth` | Required: `resolved-config`, `outbound-request`, or `null`. |
 | `question` | Required. What this probe answers, in one sentence. |
 | `version_source` | Where the tool version comes from. See below. |
@@ -181,14 +181,15 @@ The only hand-authored file in the contract.
 | --- | --- | --- |
 | `command` | `command` | Run it; take the first line. |
 | `capture` | — | The definition's `capture_version` reads it from the parsed capture. |
+| `vm` | — | The driver of the VM reports the app's version, and the run writes it to the workspace. |
 
-`kind` is one of `command`, `capture`, or `none`; an omitted `version_source` or `kind` means `none`, but a `null` one is refused. A `command` must be a non-empty, single-line string.
+`kind` is one of `command`, `capture`, `vm`, or `none`; an omitted `version_source` or `kind` means `none`, but a `null` one is refused. A `command` must be a non-empty, single-line string.
 
 **`kind: "none"` is deliberately absent from that table, but accepted.** The recorder records a `null` version for it, and the harness's own test fixtures declare it, which is how they avoid running a version command. No committed manifest uses it, and the reason not to reach for it: a result carrying no tool version cannot drift, so `probe status` has nothing to compare and the result is never reconfirmed against anything. If a version is genuinely unobtainable, say so in the package README.
 
 **A `command` is split on whitespace and exec'd directly — never through a shell.** So `opencode --version` works and `sh -c "…; …"` does not: `;`, `|`, `>`, `$()`, and quoting are not interpreted. `just probe-status` runs these commands on every `just check`, and a manifest is reviewed as data rather than as code, so it must not be able to express arbitrary code. The command also runs with stdin closed and under a timeout, because a version command that blocks would wedge the build — which is worse than failing it.
 
-**A Cursor probe declares `kind: "capture"` and never a CLI command.** The probe exercises the IDE, whose version arrives in the hook payload as `cursor_version` — the field agentspec itself trusts for host detection (`detect_provider` in `src/hooks_canonical.rs`). `cursor-agent --version` reports a different artifact on a different versioning scheme (`2026.05.28-a70ca7c`), so comparing against it would produce a drift signal about something no probe touched.
+**A Cursor probe declares `kind: "capture"`, or `kind: "vm"` when it runs in the VM, and never a CLI command.** `vm` goes with `driver: "vm"`, and neither is accepted without the other. The probe exercises the IDE. In a person's session its version arrives in the hook payload as `cursor_version` — the field agentspec itself trusts for host detection (`detect_provider` in `src/hooks_canonical.rs`) — and in the VM the driver reads it from the app. `cursor-agent --version` reports a different artifact on a different versioning scheme (`2026.05.28-a70ca7c`), so comparing against it would produce a drift signal about something no probe touched.
 
 ### Option sets
 
@@ -207,7 +208,7 @@ The only hand-authored file in the contract.
 
 **`options` is a non-empty list of `{id, text}` objects, each optionally carrying `status`.** Every `id` is a non-empty string, unique within the list, and every `text` is a string. Any other key on an option is refused, so a misspelled `status` cannot silently drop the couldn't-tell option's verdict.
 
-**An options assertion requires `driver: "manual"`, and the recorder refuses a manifest that declares one without it.** An option set is a person choosing from a list, so running the probe requires a person present — which is exactly what `manual` declares and what neither other value can supply. An `unattended` or `billed` manifest declaring one describes a runner that would have to prompt an operator no scheduler put there. The implication runs one way only — a `manual` probe may still be machine-answered, which is what `claude-session-start` is, and its assertion over a capture is perfectly legitimate.
+**An options assertion requires `driver: "manual"`, and the recorder refuses a manifest that declares one without it.** An option set is a person choosing from a list, so running the probe requires a person present — which is exactly what `manual` declares and what no other value can supply. A manifest with any other driver declaring one describes a runner that would have to prompt an operator no scheduler put there. The implication runs one way only — a `manual` probe may still be machine-answered, which is what `claude-session-start` is, and its assertion over a capture is perfectly legitimate.
 
 This is what makes the runner's read safe: the manual family's judge (`manual.judge`) decides whether to prompt from the assertion's shape rather than from `driver`, because the shape is the fact and the driver was a second copy of it. `lib/probe_harness/contract.py` holds the gate, and the recorder, every runner's preflight, and the test suite all read the manifest through it, so they cannot drift apart on it.
 
@@ -217,7 +218,7 @@ This is what makes the runner's read safe: the manual family's judge (`manual.ju
 
 **Every record is produced by a run or by `probe record`, from a judged workspace.** Nothing is hand-written, so there is one record shape and no exception to the never-hand-edit rule. Records are append-only: superseding a result means adding a newer file, never editing an existing one. `experiments/*/results/` is prettier-ignored so a probe run is the last thing that touches its own record.
 
-A schema 2 record has nine keys, `arranged` among them only when it applies. A schema 1 record, the shape every record written before the harness evaluated Python takes, has seven; the harness reads it and never writes one. `probe status` reads `provider`, `status`, `depth`, `date` and `tool_version`; `schema_version` decides which format the record is read as, and `assertion` and the source maps are what a reader recovers the finding and its code from.
+A schema 2 record has ten keys, `arranged` and `vm_driver` among them only when they apply. A schema 1 record, the shape every record written before the harness evaluated Python takes, has seven; the harness reads it and never writes one. `probe status` reads `provider`, `status`, `depth`, `date` and `tool_version`; `schema_version` decides which format the record is read as, and `assertion` and the source maps are what a reader recovers the finding and its code from.
 
 | Key | Meaning |
 | --- | --- |
@@ -229,6 +230,7 @@ A schema 2 record has nine keys, `arranged` among them only when it applies. A s
 | `tool_version` | Nullable. |
 | `source` | _Schema 2._ The git blob id of every file that judged the workspace — the package's `probe.json`, `probe.py` and fixtures, and the harness — keyed by repository-relative path. |
 | `arranged` | _Schema 2, optional._ The same map for the code that arranged the workspace, present only when it differs from `source`: a workspace re-judged by `probe record` after the code changed. |
+| `vm_driver` | _Schema 2, optional._ The git blob id of each file of the VM driver that ran the probe, keyed by its path beneath the driver's folder. Present only for a `vm` probe. The files belong to the agentconfig repository, which holds the driver, and their ids resolve there rather than here, so [the reachability rule](#the-reachability-rule) and `probe source` leave these ids alone. |
 | `assertion` | Schema 1: `{projection, expected, observed}` or `{options, expected, observed}`. Schema 2: `{expected, observed}` or `{options, expected, observed}`. |
 
 Fields that would merely restate a derivable fact — the probe's name, its driver, the workspace it was judged from — are absent, because storing a derivable fact means storing a way for it to disagree with its source. `source` is not one: the package's files change after a record is written, and nothing in the package's layout names the content that judged it. An assertion is Python on the definition, so `source` is the only way back to it. A schema 1 record carries its jq projection's text inside `assertion` instead.
@@ -274,11 +276,11 @@ Every gate still fires. A manifest failing a manifest check, a capture whose pay
 ## Running probes and reading the report
 
 ```sh
-just probe-run                   # the free probes; costlier ones are listed with the flag that frees them
+just probe-run                   # the free probes; costlier ones are listed with what frees them
 just probe-run --billed          # + the probes that spend model quota
 just probe-run --manual          # + the probes that block on a live provider session
-just probe-run --all             # every driver
-just probe-run --stale --all     # every probe owed a run
+just probe-run --all             # every driver but vm
+just probe-run --stale --all     # every probe owed a run, but vm ones
 just probe-status                # report on the committed records; invokes no probe
 just probe-test                  # the harness test suite
 just probe-lint                  # ruff and mypy over the harness and every definition
@@ -302,11 +304,13 @@ The harness and its dev tools need Python 3.14 or newer, and `mise` supplies it 
 | **selection** | is this package interesting to this run? | `--stale` |
 | **authorization** | may this run pay what the package costs? | `--billed`, `--manual`, `--all` |
 
-**Every probe is runnable by `probe run`, including the manual ones.** Every manual package defines a `ManualProbe`, whose family runner arranges the workspace, prints the procedure, blocks until the capture lands, and records. So what separates the drivers is not capability — it is cost. An `unattended` probe costs nothing, a `billed` one spends model quota, and a `manual` one spends an afternoon of a person's attention. A run is therefore defined by what it is willing to spend, and the default spends nothing: a batch run that costs money or blocks for hours on every invocation is a batch run people stop invoking.
+**Every probe but a `vm` one is runnable by a batch run, including the manual ones.** Every manual package defines a `ManualProbe`, whose family runner arranges the workspace, prints the procedure, blocks until the capture lands, and records. So what separates the drivers is not capability — it is cost. An `unattended` probe costs nothing, a `billed` one spends model quota, and a `manual` one spends an afternoon of a person's attention. A run is therefore defined by what it is willing to spend, and the default spends nothing: a batch run that costs money or blocks for hours on every invocation is a batch run people stop invoking.
 
-**Authorization is a set, not a level.** Each flag adds its own driver; `--billed` never implies `--manual` and neither implies the other. They stack in any order, repeat harmlessly, and `--all` is the union. `PROBE_AUTHORIZE_DRIVERS="billed manual"` seeds the same set for a caller that cannot pass arguments, and composes with flags rather than overriding them. The set is built from `DRIVERS` in `lib/probe_harness/contract.py`, so a fourth driver costs one entry there plus its flag — not a new combination in the run loop, and not a hand-maintained line in the summary breakdown.
+**Authorization is a set, not a level.** Each flag adds its own driver; `--billed` never implies `--manual` and neither implies the other. They stack in any order, repeat harmlessly, and `--all` is the union of the two. `PROBE_AUTHORIZE_DRIVERS="billed manual"` seeds the same set for a caller that cannot pass arguments, and composes with flags rather than overriding them. The set is built from `BATCH_DRIVERS` in `lib/probe_harness/contract.py`, so another driver that a flag can authorize costs one entry there plus its flag — not a new combination in the run loop, and not a hand-maintained line in the summary breakdown.
 
-A withheld package is printed with the flag that would free it, and the summary counts by driver for the same reason: the only useful thing to tell a reader looking at a skip is what to type next.
+**No flag authorizes a `vm` probe.** It sends chats from the user's account, and the user approves the most chats and messages a run may use, which a flag cannot carry. So `--all` leaves it out, naming `vm` in `PROBE_AUTHORIZE_DRIVERS` exits 2, and a batch run lists it as needing an approved run.
+
+A withheld package is printed with what would free it, a flag or an approved run, and the summary counts by driver for the same reason: the only useful thing to tell a reader looking at a skip is what to type next.
 
 **`--stale` narrows the run to the packages actually owed one.** A package is owed a run when it has never produced a readable record, or when its recorded `tool_version` is comparable against the installed one and differs. Everything else is passed over as `fresh`, with the reason printed, so the filter is auditable without running anything.
 

@@ -20,6 +20,7 @@ from probe_harness.contract import (
     ManifestError,
     NoSource,
     Record,
+    VmSource,
     parse_manifest,
     parse_record,
 )
@@ -92,6 +93,8 @@ def resolve_installed_version(manifest_path: Path) -> InstalledVersion:
         case CaptureSource():
             # Knowable only by running the probe, so a caller running none cannot compare.
             return InstalledVersion("from capture", False)
+        case VmSource():
+            return InstalledVersion("from a VM run", False)
         case NoSource():
             return InstalledVersion("human check", False)
 

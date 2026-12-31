@@ -259,6 +259,46 @@ def test_probe_authorize_drivers_naming_an_unknown_driver_exits_2(
     assert "ran alpha" not in result.output
 
 
+@pytest.mark.parametrize("flags", [(), ("--all",)], ids=repr)
+def test_a_vm_package_is_withheld_whatever_the_flags(
+    cli: Cli, put_package: PutPackage, flags: tuple[str, ...]
+) -> None:
+    put_package("alpha", "vm")
+
+    result = cli("run", *flags)
+    assert result.returncode == 0
+    assert "driver vm — sends chats in a VM; needs an approved run" in result.output
+    assert (
+        "0 ran · 1 skipped (0 need --billed · 0 need --manual · 1 need an approved run)"
+        in result.output
+    )
+    assert "ran alpha" not in result.output
+
+
+def test_stale_reports_a_withheld_vm_package_before_the_fresh_ones(
+    cli: Cli, put_package: PutPackage
+) -> None:
+    put_package("alpha", "vm")
+
+    result = cli("run", "--stale")
+    assert result.returncode == 0
+    assert "1 need an approved run · 0 fresh)" in result.output
+
+
+def test_probe_authorize_drivers_cannot_authorize_vm(cli: Cli, put_package: PutPackage) -> None:
+    put_package("alpha", "unattended")
+    put_package("beta", "vm")
+
+    result = cli("run", env={"PROBE_AUTHORIZE_DRIVERS": "vm"})
+    assert result.returncode == 2
+    assert (
+        "PROBE_AUTHORIZE_DRIVERS cannot authorize vm: it needs totals that the user approved"
+        in result.stderr
+    )
+    assert "ran alpha" not in result.output
+    assert "ran beta" not in result.output
+
+
 def test_the_summary_breakdown_reports_each_withheld_driver_separately(
     cli: Cli, put_package: PutPackage
 ) -> None:
@@ -546,7 +586,8 @@ def test_an_unknown_driver_is_reported_as_failed_rather_than_silently_skipped(
     assert result.returncode != 0
     assert "probe run: alpha: manifest is invalid: " in result.stderr
     assert (
-        "probe run:   driver: Input should be 'unattended', 'billed' or 'manual'" in result.stderr
+        "probe run:   driver: Input should be 'unattended', 'billed', 'manual' or 'vm'"
+        in result.stderr
     )
     assert "failed: alpha" in result.stderr
     assert "ran alpha" not in result.output

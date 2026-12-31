@@ -9,6 +9,7 @@ from probe_harness import json_values
 from probe_harness.contract import (
     CaptureSource,
     CommandSource,
+    Driver,
     ExpectedAssertion,
     Manifest,
     ManifestError,
@@ -19,6 +20,7 @@ from probe_harness.contract import (
     RecordV1,
     RecordV2,
     Sample,
+    VmSource,
     parse_manifest,
     parse_record,
 )
@@ -147,6 +149,30 @@ def test_a_manifest_accepts_a_capture_source_with_no_expression(tmp_path: Path) 
     assert isinstance(manifest.assertion, OptionsAssertion)
 
 
+def test_a_vm_manifest_parses(tmp_path: Path) -> None:
+    document = {**MANIFEST, "driver": "vm", "version_source": {"kind": "vm"}}
+    manifest = parse_manifest(_write(tmp_path, document))
+    assert manifest.driver == Driver.VM
+    assert manifest.version_source == VmSource(kind="vm")
+
+
+@pytest.mark.parametrize(
+    ("driver", "version_source"),
+    [("vm", {"kind": "none"}), ("vm", {"kind": "capture"}), ("manual", {"kind": "vm"})],
+    ids=repr,
+)
+def test_a_vm_driver_and_a_vm_version_source_go_together(
+    tmp_path: Path, driver: str, version_source: dict[str, str]
+) -> None:
+    document = {**MANIFEST, "driver": driver, "version_source": version_source}
+    assert _refusal(tmp_path, document) == ["a vm driver and a vm version source go together"]
+
+
+def test_an_options_assertion_is_refused_under_a_vm_driver(tmp_path: Path) -> None:
+    document = {**OPTIONS, "driver": "vm", "version_source": {"kind": "vm"}}
+    assert _refusal(tmp_path, document) == ["an options assertion requires a manual driver"]
+
+
 def test_an_options_assertion_requires_a_manual_driver(tmp_path: Path) -> None:
     document = {**OPTIONS, "driver": "unattended"}
     assert _refusal(tmp_path, document) == ["an options assertion requires a manual driver"]
@@ -215,6 +241,26 @@ def test_a_v2_record_dumps_in_the_documented_key_order_with_arranged() -> None:
         "assertion",
     ]
     assert list(dumped["assertion"]) == ["expected", "observed"]
+
+
+@pytest.mark.parametrize("arranged", [False, True])
+def test_a_v2_record_dumps_vm_driver_between_the_source_maps_and_the_assertion(
+    arranged: bool,
+) -> None:
+    maps = {"arranged": {"experiments/pkg/probe.py": BLOB}} if arranged else {}
+    record = RecordV2.model_validate(_record_v2(vm_driver={"grok-vm.sh": BLOB}, **maps))
+    assert list(record.model_dump(mode="json")) == [
+        "schema_version",
+        "provider",
+        "status",
+        "depth",
+        "date",
+        "tool_version",
+        "source",
+        *maps,
+        "vm_driver",
+        "assertion",
+    ]
 
 
 def test_a_v2_record_dumps_an_option_set_s_options_first() -> None:
@@ -331,22 +377,22 @@ def test_an_absent_depth_is_refused(tmp_path: Path) -> None:
 def test_version_source_must_be_an_object(tmp_path: Path, source: Any) -> None:
     document = {**MANIFEST, "version_source": source}
     assert _refusal(tmp_path, document) == [
-        "version_source: must be an object whose kind is command, capture, or none"
+        "version_source: must be an object whose kind is command, capture, vm, or none"
     ]
 
 
 @pytest.mark.parametrize("kind", ["script", "", False, 1], ids=repr)
-def test_version_source_kind_must_be_command_capture_or_none(tmp_path: Path, kind: Any) -> None:
+def test_version_source_kind_must_be_command_capture_vm_or_none(tmp_path: Path, kind: Any) -> None:
     document = {**MANIFEST, "version_source": {"kind": kind}}
     assert _refusal(tmp_path, document) == [
-        "version_source: must be an object whose kind is command, capture, or none"
+        "version_source: must be an object whose kind is command, capture, vm, or none"
     ]
 
 
 def test_a_null_kind_is_refused_rather_than_read_as_none(tmp_path: Path) -> None:
     document = {**MANIFEST, "version_source": {"kind": None}}
     assert _refusal(tmp_path, document) == [
-        "version_source: must be an object whose kind is command, capture, or none"
+        "version_source: must be an object whose kind is command, capture, vm, or none"
     ]
 
 

@@ -1,5 +1,6 @@
 """`probe record` over a v2 package inside a git repository: the clean-tree gate and the
-`source` and `arranged` maps a real record carries.
+`source` and `arranged` maps a real record carries; and what `record.compute` reads from a
+VM probe's workspace.
 
 In process, so `source.HARNESS_ROOT` can point at a committed stand-in harness: the real
 harness tree is dirty while it is developed, and the gate would refuse it.
@@ -9,8 +10,10 @@ import json
 from pathlib import Path
 
 import pytest
-from probe_harness import families, source
+from probe_harness import families, record, source
+from probe_harness.contract import RecordV2, parse_manifest
 from probe_harness.source import source_map, write_source
+from pydantic import MISSING
 
 from tests.conftest import GitRepo, fake_harness, workspaces
 
@@ -205,3 +208,81 @@ def test_a_real_run_whose_source_changes_under_it_is_refused_with_the_workspace_
     (ws,) = workspaces("pkg")
     assert f"the workspace has been kept for inspection: {ws}" in err
     assert not (package / "results").exists()
+
+
+VM_MANIFEST = {
+    **MANIFEST,
+    "provider": "cursor",
+    "driver": "vm",
+    "version_source": {"kind": "vm"},
+}
+VM_DRIVER = {"_common/app.sh": "1" * 40, "grok-vm.sh": "2" * 40}
+
+
+@pytest.fixture
+def vm_ws(tmp_path: Path) -> Path:
+    """A finished VM run's workspace, as `record.compute` reads one."""
+    workspace = tmp_path / "vm-ws"
+    (workspace / "capture").mkdir(parents=True)
+    (workspace / "capture" / "payloads.jsonl").write_text("{}\n")
+    (workspace / "tool_version").write_text("3.36.19\n")
+    (workspace / "vm_driver.json").write_text(json.dumps(VM_DRIVER) + "\n")
+    return workspace
+
+
+def _compute_vm(tmp_path: Path, ws: Path, *, dry_run: bool = False) -> RecordV2:
+    path = tmp_path / "probe.json"
+    path.write_text(json.dumps(VM_MANIFEST) + "\n")
+    result = record.JudgeResult(record.Observed("high"))
+    source_ids = {"experiments/pkg/probe.py": "0" * 40}
+    return record.compute(
+        parse_manifest(path), ws, result, dry_run=dry_run, source=source_ids
+    ).record
+
+
+def test_a_vm_workspace_records_its_tool_version_and_its_driver_s_files(
+    tmp_path: Path, vm_ws: Path
+) -> None:
+    written = _compute_vm(tmp_path, vm_ws)
+    assert written.tool_version == "3.36.19"
+    assert written.vm_driver == VM_DRIVER
+
+
+@pytest.mark.parametrize("content", [None, "[]", "{}", '{"grok-vm.sh": "not an id"}'], ids=repr)
+def test_a_vm_workspace_that_cannot_name_its_driver_is_only_judged_dry(
+    tmp_path: Path, vm_ws: Path, content: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ids = vm_ws / "vm_driver.json"
+    if content is None:
+        ids.unlink()
+    else:
+        ids.write_text(content)
+    problem = (
+        f"{ids} is missing or is not a map of blob ids, so a record could not name the driver "
+        "that ran the probe"
+    )
+
+    with pytest.raises(record.RecordRefused) as exc:
+        _compute_vm(tmp_path, vm_ws)
+    assert exc.value.lines == (problem,)
+
+    assert _compute_vm(tmp_path, vm_ws, dry_run=True).vm_driver is MISSING
+    assert problem in capsys.readouterr().err
+
+
+def test_a_vm_workspace_with_no_tool_version_is_refused(tmp_path: Path, vm_ws: Path) -> None:
+    (vm_ws / "tool_version").unlink()
+    with pytest.raises(record.RecordRefused) as exc:
+        _compute_vm(tmp_path, vm_ws)
+    assert exc.value.lines == (
+        f"no recorded tool version in {vm_ws}",
+        "re-run the probe; a later judge starts no VM.",
+    )
+
+
+def test_a_vm_workspace_with_an_empty_capture_is_refused(tmp_path: Path, vm_ws: Path) -> None:
+    payloads = vm_ws / "capture" / "payloads.jsonl"
+    payloads.write_text("")
+    with pytest.raises(record.RecordRefused) as exc:
+        _compute_vm(tmp_path, vm_ws)
+    assert exc.value.lines == (f"capture payloads absent or empty: {payloads}",)

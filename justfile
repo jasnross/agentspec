@@ -54,7 +54,7 @@ probe-lint:
     for definition in */probe.py; do uv run --locked mypy "$definition"; done
 
 # Run the probes this invocation authorizes. Free ones always; --billed and
-# --manual each add their driver, --all adds every one, and the flags stack.
+# --manual each add their driver, --all adds both, and the flags stack.
 # --stale narrows to the probes owed a run: never recorded, or version drift.
 probe-run *args:
     experiments/probe run {{args}}

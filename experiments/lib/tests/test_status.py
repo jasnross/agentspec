@@ -215,6 +215,28 @@ def test_a_capture_sourced_version_computes_no_drift(cli: Cli, tree: Path) -> No
     assert "0 version drift" in result.output
 
 
+def test_a_vm_package_s_version_computes_no_drift(cli: Cli, tree: Path) -> None:
+    put_record(tree, "alpha", "2026-06-01T000000", "cursor", "confirmed", "3.16.17")
+    write_manifest(
+        tree,
+        "alpha",
+        {
+            "schema_version": 2,
+            "provider": "cursor",
+            "driver": "vm",
+            "depth": None,
+            "question": "q",
+            "version_source": {"kind": "vm"},
+            "assertion": {"expected": 1},
+        },
+    )
+
+    result = cli("status")
+    assert result.returncode == 0
+    assert "from a VM run" in result.output
+    assert "0 version drift" in result.output
+
+
 def test_a_version_string_beginning_with_a_sentinel_word_still_counts_as_drift(
     cli: Cli, tree: Path
 ) -> None:

@@ -32,8 +32,10 @@ from probe_harness.contract import (
     RecordAssertionV2,
     RecordV2,
     Status,
+    VmSource,
 )
 from probe_harness.json_values import JsonValue
+from probe_harness.source import read_ids
 
 # Bounds a version command, so a wedged one cannot hang a run or `just check`.
 VERSION_COMMAND_TIMEOUT_SECONDS = 10
@@ -112,8 +114,9 @@ def compute(
 ) -> ComputedRecord:
     """Compare a judged workspace's result and return the record; raise `RecordRefused`.
 
-    The record carries <source>, and <arranged> when given. Writes nothing. Prints only the
-    dry-run warning for a workspace with no recorded tool version.
+    The record carries <source>, <arranged> when given, and for a `vm` probe the workspace's
+    `vm_driver.json`. Writes nothing. Prints only the dry-run warnings for a workspace that
+    lacks its tool version or its VM driver's ids.
     """
     # Each outcome pairs with one assertion shape; a mismatch is a wiring error, since an
     # `Observed` value compared against an option set's `expected` would record a false
@@ -129,7 +132,7 @@ def compute(
 
     # The non-empty check reads the file the *provider* wrote, never the view, which the
     # judge writes moments before recording. A hook that never fired is what it catches.
-    if manifest.driver == Driver.MANUAL:
+    if manifest.driver in (Driver.MANUAL, Driver.VM):
         payloads = ws / "capture" / "payloads.jsonl"
         if not _non_empty(payloads):
             raise RecordRefused(f"capture payloads absent or empty: {payloads}")
@@ -154,6 +157,7 @@ def compute(
         status = Status.REFUTED
 
     tool_version = _tool_version(manifest, ws, result, dry_run=dry_run)
+    vm_driver = _vm_driver(manifest, ws, dry_run=dry_run)
 
     # One UTC clock read feeds both the record's `date` and the filename. The time
     # component stops a same-day re-run at the same version from overwriting its
@@ -170,6 +174,7 @@ def compute(
             tool_version=version,
             source=dict(source),
             arranged=MISSING if arranged is None else dict(arranged),
+            vm_driver=MISSING if vm_driver is None else vm_driver,
             assertion=_assertion(manifest, observed),
         )
     except ValidationError as e:
@@ -229,9 +234,9 @@ def _select(manifest: Manifest, selection: str) -> tuple[str, str]:
 def _tool_version(manifest: Manifest, ws: Path, result: JudgeResult, *, dry_run: bool) -> str:
     version: str
     match manifest.version_source:
-        case CommandSource():
-            # The run read the version just before Act. Running the command here would
-            # record whatever is installed by now, so a judge never does.
+        case CommandSource() | VmSource():
+            # The run read the version just before Act. Reading it again here would record
+            # whatever is installed by now, so a judge never does.
             recorded = ws / "tool_version"
             if recorded.is_file():
                 version = recorded.read_text(encoding="utf-8").rstrip("\n")
@@ -239,9 +244,13 @@ def _tool_version(manifest: Manifest, ws: Path, result: JudgeResult, *, dry_run:
                 console.say(f"no recorded tool version in {ws}; the record would carry null")
                 version = ""
             else:
+                later_judge = (
+                    "a later judge starts no VM."
+                    if isinstance(manifest.version_source, VmSource)
+                    else "a later judge never runs the version command."
+                )
                 raise RecordRefused(
-                    f"no recorded tool version in {ws}",
-                    "re-run the probe; a later judge never runs the version command.",
+                    f"no recorded tool version in {ws}", f"re-run the probe; {later_judge}"
                 )
         case CaptureSource():
             # The judge computed it with the definition's `capture_version`.
@@ -249,6 +258,25 @@ def _tool_version(manifest: Manifest, ws: Path, result: JudgeResult, *, dry_run:
         case NoSource():
             version = ""
     return version
+
+
+def _vm_driver(manifest: Manifest, ws: Path, *, dry_run: bool) -> dict[str, str] | None:
+    """The blob ids of the VM driver that ran the workspace; None for every other driver."""
+    if manifest.driver != Driver.VM:
+        return None
+    path = ws / "vm_driver.json"
+    ids = read_ids(path)
+    # An empty map names no driver either.
+    if not ids:
+        problem = (
+            f"{path} is missing or is not a map of blob ids, so a record could not name the "
+            "driver that ran the probe"
+        )
+        if not dry_run:
+            raise RecordRefused(problem)
+        console.say(problem)
+        return None
+    return ids
 
 
 def run_version_command(argv: tuple[str, ...], *, timeout: float | None) -> str:

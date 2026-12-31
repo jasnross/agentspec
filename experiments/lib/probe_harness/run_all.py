@@ -1,9 +1,10 @@
 """Run the probes an invocation has authorized, and record each.
 
-Every package is runnable here, including the `manual` ones, which block through a live
-provider session. What separates them is cost: an `unattended` probe costs nothing, a
-`billed` one spends model quota, and a `manual` one spends a person's afternoon. So a run
-is defined by what it is willing to spend.
+Every package but a `vm` one is runnable here, including the `manual` ones, which block
+through a live provider session. What separates them is cost: an `unattended` probe costs
+nothing, a `billed` one spends model quota, and a `manual` one spends a person's afternoon.
+So a run is defined by what it is willing to spend. A `vm` probe sends chats within totals
+the user approved, which no flag here carries, so it is always withheld.
 
 Two orthogonal questions decide each package, in this order:
 
@@ -24,7 +25,13 @@ import sys
 from pathlib import Path
 
 from probe_harness import console
-from probe_harness.contract import DRIVERS, FREE_DRIVER, Driver, ManifestError, parse_manifest
+from probe_harness.contract import (
+    BATCH_DRIVERS,
+    FREE_DRIVER,
+    Driver,
+    ManifestError,
+    parse_manifest,
+)
 from probe_harness.state import needs_run
 
 # The CLI this loop runs each package through: the `experiments/probe` beside `lib/`.
@@ -34,7 +41,7 @@ PROBE_SCRIPT = Path(__file__).resolve().parents[2] / "probe"
 def main(
     *, billed: bool, manual: bool, all_drivers: bool, stale: bool, experiments_dir: Path
 ) -> int:
-    known = {d.value for d in DRIVERS}
+    known = {d.value for d in BATCH_DRIVERS}
     authorized: list[str] = [FREE_DRIVER.value]
 
     def authorize(driver: str) -> None:
@@ -44,6 +51,12 @@ def main(
     # The environment form exists so a caller that cannot pass arguments can still opt in.
     # It seeds the same set the flags add to.
     for driver in os.environ.get("PROBE_AUTHORIZE_DRIVERS", "").split():
+        if driver == Driver.VM:
+            console.say(
+                "PROBE_AUTHORIZE_DRIVERS cannot authorize vm: it needs totals that the user "
+                "approved"
+            )
+            return 2
         if driver not in known:
             console.say(f"PROBE_AUTHORIZE_DRIVERS names an unknown driver: {driver}")
             return 2
@@ -54,7 +67,7 @@ def main(
     if manual:
         authorize(Driver.MANUAL.value)
     if all_drivers:
-        authorized = [d.value for d in DRIVERS]
+        authorized = [d.value for d in BATCH_DRIVERS]
     stale_only = stale
 
     ran = 0
@@ -99,9 +112,14 @@ def main(
             _out(f"skipped  {name:<32} driver {driver} — {_withheld_note(driver, name)}\n")
             withheld.append(driver)
 
-    # One segment per withheld driver, generated from the enum. `unattended` is skipped: it
-    # is always authorized, so a segment for it would be a structural zero.
-    segments = [f"{withheld.count(d.value)} need --{d.value}" for d in DRIVERS if d != FREE_DRIVER]
+    # One segment per driver a flag can authorize. `unattended` is skipped: it is always
+    # authorized, so a segment for it would be a structural zero.
+    segments = [
+        f"{withheld.count(d.value)} need --{d.value}" for d in BATCH_DRIVERS if d != FREE_DRIVER
+    ]
+    approvals = withheld.count(Driver.VM.value)
+    if approvals:
+        segments.append(f"{approvals} need an approved run")
     withheld_total = len(withheld)
     # `fresh` appears only under `--stale`: printing `0 fresh` on a run that never
     # evaluated freshness would claim it had been evaluated and found nothing.
@@ -122,6 +140,8 @@ def _withheld_note(driver: str, name: str) -> str:
             return "spends model quota; authorize with --billed"
         case Driver.MANUAL:
             return f"needs a live session; authorize with --manual, following {name}/README.md"
+        case Driver.VM:
+            return "sends chats in a VM; needs an approved run"
         case _:
             return "authorize with --all"
 

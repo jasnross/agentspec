@@ -58,8 +58,8 @@ class Provider(StrEnum):
 class Driver(StrEnum):
     """What `probe run` must have before it can execute a package.
 
-    Nothing, an explicit opt-in because the run spends model quota, or a person present.
-    Ordered by escalating requirement, and mutually exclusive because only the strictest
+    Nothing, an explicit opt-in because the run spends model quota, a person present, or for
+    `vm` totals of chats and messages that the user approved. Mutually exclusive, because one
     requirement governs scheduling. It deliberately does not encode who *answers* the
     question; that is the assertion's shape.
     """
@@ -67,11 +67,13 @@ class Driver(StrEnum):
     UNATTENDED = "unattended"
     BILLED = "billed"
     MANUAL = "manual"
+    VM = "vm"
 
 
-# The drivers in escalating order. The run loop derives both its authorization set and
-# its per-driver reporting from this, so a fourth driver is one entry here plus its flag.
-DRIVERS: tuple[Driver, ...] = (Driver.UNATTENDED, Driver.BILLED, Driver.MANUAL)
+# The drivers a batch run can authorize, in escalating order. The run loop derives both its
+# authorization set and its per-driver reporting from this. `vm` is not one, because no flag
+# carries the totals the user approved.
+BATCH_DRIVERS: tuple[Driver, ...] = (Driver.UNATTENDED, Driver.BILLED, Driver.MANUAL)
 
 # The driver a run authorizes for free. Every other driver costs something, money or a
 # person's session, so it has to be asked for by name.
@@ -134,6 +136,13 @@ class CaptureSource(HarnessModel):
     kind: Literal["capture"]
 
 
+class VmSource(HarnessModel):
+    """The driver of the VM reports the app's version, which the run writes to
+    `<ws>/tool_version`."""
+
+    kind: Literal["vm"]
+
+
 class NoSource(HarnessModel):
     kind: Literal["none"] = "none"
 
@@ -142,8 +151,8 @@ def _version_kind(value: Any) -> str | None:
     """The tag of a version source; a missing `kind` means `none`."""
     if isinstance(value, dict):
         kind = value.get("kind", "none")
-        return kind if kind in ("command", "capture", "none") else None
-    if isinstance(value, CommandSource | CaptureSource | NoSource):
+        return kind if kind in ("command", "capture", "vm", "none") else None
+    if isinstance(value, CommandSource | CaptureSource | VmSource | NoSource):
         return value.kind
     return None
 
@@ -151,12 +160,13 @@ def _version_kind(value: Any) -> str | None:
 _VERSION_SOURCE_DISCRIMINATOR = Discriminator(
     _version_kind,
     custom_error_type="version_source",
-    custom_error_message="must be an object whose kind is command, capture, or none",
+    custom_error_message="must be an object whose kind is command, capture, vm, or none",
 )
 
 type VersionSource = Annotated[
     Annotated[CommandSource, Tag("command")]
     | Annotated[CaptureSource, Tag("capture")]
+    | Annotated[VmSource, Tag("vm")]
     | Annotated[NoSource, Tag("none")],
     _VERSION_SOURCE_DISCRIMINATOR,
 ]
@@ -261,6 +271,8 @@ class Manifest(HarnessModel):
     @model_validator(mode="after")
     def _cohere(self) -> Self:
         _options_cohere(self.assertion, self.driver)
+        if (self.driver == Driver.VM) != isinstance(self.version_source, VmSource):
+            raise ValueError("a vm driver and a vm version source go together")
         return self
 
 
@@ -300,6 +312,8 @@ class RecordV2(HarnessModel):
 
     `source` maps each repository-relative path that judged the workspace to its blob id;
     `arranged` is present only when the code that arranged the workspace differed.
+    `vm_driver` is present only for a probe that ran in a VM: the blob id of each file of the
+    VM driver that ran it, keyed by its path beneath the driver's folder.
     """
 
     schema_version: SchemaV2
@@ -310,6 +324,7 @@ class RecordV2(HarnessModel):
     tool_version: str | None
     source: dict[NonEmpty, BlobId]
     arranged: dict[NonEmpty, BlobId] | MISSING = MISSING
+    vm_driver: dict[NonEmpty, BlobId] | MISSING = MISSING
     assertion: RecordAssertionV2
 
 

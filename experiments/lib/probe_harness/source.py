@@ -64,7 +64,7 @@ def source_map(package: Path) -> dict[str, str]:
         for root in base.roots:
             files += _files_under(root) if root.is_dir() else [root]
         covered += ((base.directory, path) for path in files if _regular(path))
-    ids = _hash_objects([path for _, path in covered])
+    ids = hash_objects([path for _, path in covered])
     if len(ids) != len(covered):
         raise SourceMapError(
             f"could not compute the source map: git hash-object returned {len(ids)} ids "
@@ -85,16 +85,31 @@ def write_source(ws: Path, source: Mapping[str, str]) -> None:
 
 def read_source(ws: Path) -> dict[str, str] | None:
     """The map a run wrote to `<ws>/source.json`; `None` when absent or not such a map."""
+    return read_ids(ws / "source.json")
+
+
+def read_ids(path: Path) -> dict[str, str] | None:
+    """The JSON map of file paths to blob ids at <path>; `None` when absent or not such a map."""
     try:
-        document = json_values.loads((ws / "source.json").read_text(encoding="utf-8"))
+        document = json_values.loads(path.read_text(encoding="utf-8"))
     except ValueError, OSError:
         return None
     if not isinstance(document, dict):
         return None
-    source = {key: value for key, value in document.items() if isinstance(value, str)}
-    if len(source) != len(document) or not all(map(_BLOB_ID.fullmatch, source.values())):
+    ids = {key: value for key, value in document.items() if isinstance(value, str)}
+    if len(ids) != len(document) or not all(map(_BLOB_ID.fullmatch, ids.values())):
         return None
-    return source
+    return ids
+
+
+def hash_objects(paths: Sequence[Path]) -> list[str]:
+    """The git blob id of each file's content, in order; `SourceMapError` when git fails."""
+    if not paths:
+        return []
+    out = _git(
+        ["hash-object", "--stdin-paths"], HARNESS_ROOT, stdin="".join(f"{p}\n" for p in paths)
+    )
+    return out.split()
 
 
 _BLOB_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
@@ -268,15 +283,6 @@ def _walk(directory: Path) -> Iterator[Path]:
 
 def _regular(path: Path) -> bool:
     return path.is_file() and not path.is_symlink()
-
-
-def _hash_objects(paths: Sequence[Path]) -> list[str]:
-    if not paths:
-        return []
-    out = _git(
-        ["hash-object", "--stdin-paths"], HARNESS_ROOT, stdin="".join(f"{p}\n" for p in paths)
-    )
-    return out.split()
 
 
 def _git(args: list[str], cwd: Path, *, check: bool = True, stdin: str | None = None) -> str:

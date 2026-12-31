@@ -33,9 +33,9 @@ REAL_ENVIRONMENT = dict(os.environ)
 RECORD_KEYS = ["assertion", "date", "depth", "provider", "schema_version", "status", "tool_version"]
 
 # A v2 record: the seven, plus the source map that judged it, plus `arranged` when the code
-# that arranged its workspace differed.
+# that arranged its workspace differed, plus `vm_driver` when it ran in a VM.
 RECORD_V2_KEYS = sorted([*RECORD_KEYS, "source"])
-RECORD_V2_OPTIONAL_KEYS = ["arranged"]
+RECORD_V2_OPTIONAL_KEYS = ["arranged", "vm_driver"]
 
 BLOB_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 
@@ -187,7 +187,7 @@ def put_package(tree: Path) -> Callable[..., Path]:
             "driver": driver,
             "depth": None,
             "question": "q",
-            "version_source": {"kind": "none"},
+            "version_source": {"kind": "vm" if driver == "vm" else "none"},
             "assertion": {"expected": 1},
         }
         (package / "probe.json").write_text(json.dumps(manifest, indent=2) + "\n")

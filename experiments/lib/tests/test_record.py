@@ -731,7 +731,7 @@ def test_a_manifest_with_an_unknown_driver_is_refused(
 
     result = cli("record", "pkg", view.parent)
     assert result.returncode != 0
-    assert "  driver: Input should be 'unattended', 'billed' or 'manual'" in result.output
+    assert "  driver: Input should be 'unattended', 'billed', 'manual' or 'vm'" in result.output
     assert not (pkg / "results").is_dir()
 
 
