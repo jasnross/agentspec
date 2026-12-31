@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, assert_never
 
 from probe_harness import console, record
+from probe_harness.capture import CAPTURE_DIR
 from probe_harness.contract import (
     CaptureSource,
     Driver,
@@ -515,9 +516,9 @@ def _variant_trees(name: str, definition: ProbeDefinition, package: Path) -> str
 def _capture_is_not_a_variant(name: str, definition: ManualProbe[Any]) -> str | None:
     # `fixtures/capture/` is the shared apparatus; a variant of that name would copy it into
     # the project the operator opens, where the provider could read it.
-    if manual.CAPTURE_DIR in definition.variants:
+    if CAPTURE_DIR in definition.variants:
         return (
-            f"{name} declares fixture variant {manual.CAPTURE_DIR}, the name a manual "
+            f"{name} declares fixture variant {CAPTURE_DIR}, the name a manual "
             "probe's capture apparatus reserves"
         )
     return None

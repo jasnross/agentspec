@@ -10,13 +10,9 @@ the person says whether its tab closed, and the README records it.
 
 from collections.abc import Sequence
 
+from probe_harness.capture import CaptureLine, Unparsed
 from probe_harness.families.base import ProbeFunctions
-from probe_harness.families.manual import (
-    CaptureLine,
-    ManualProbe,
-    Unparsed,
-    refuse_shell_significant_root,
-)
+from probe_harness.families.manual import ManualProbe, refuse_shell_significant_root
 from probe_harness.json_values import JsonValue
 from probe_harness.models.cursor_hook import (
     CursorAnswerLine,

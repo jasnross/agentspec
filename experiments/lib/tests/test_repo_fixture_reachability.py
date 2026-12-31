@@ -15,11 +15,12 @@ import sys
 from pathlib import Path
 
 import pytest
+from probe_harness.capture import CAPTURE_DIR
 from probe_harness.families import DEFINITION_TYPES, ProbeDefinition
 from probe_harness.families.claude_fake import SETTINGS, ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitArm, ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, McpConfig, PluginDir
-from probe_harness.families.manual import CAPTURE_DIR, ManualProbe
+from probe_harness.families.manual import ManualProbe
 from probe_harness.loader import load_definition
 
 from tests.conftest import (

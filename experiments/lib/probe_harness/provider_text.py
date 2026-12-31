@@ -17,7 +17,7 @@ from enum import Enum
 from typing import Literal
 
 from probe_harness import assertions, workspace
-from probe_harness.families import manual
+from probe_harness.capture import UNPARSED_KEY
 from probe_harness.gates import claude_otel
 from probe_harness.models.cursor_hook import CursorAnswerLine
 
@@ -529,7 +529,7 @@ CATALOG: tuple[Entry, ...] = (
         "call_outcome's key for reply text it does not recognize",
         claude_otel.UNRECOGNIZED,
     ),
-    Entry("harness", "the manual hook's key for a payload that was not JSON", manual.UNPARSED_KEY),
+    Entry("harness", "the manual hook's key for a payload that was not JSON", UNPARSED_KEY),
     *_each(
         "harness",
         "a key `cursor-answer-hook.sh` writes around a payload",

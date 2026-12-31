@@ -6,13 +6,9 @@ answer is read from the captured payloads.
 
 from collections.abc import Sequence
 
+from probe_harness.capture import CaptureLine, Unparsed
 from probe_harness.families.base import GateFailure, ProbeFunctions
-from probe_harness.families.manual import (
-    CaptureLine,
-    ManualProbe,
-    Unparsed,
-    refuse_shell_significant_root,
-)
+from probe_harness.families.manual import ManualProbe, refuse_shell_significant_root
 from probe_harness.json_values import JsonValue
 from probe_harness.models.cursor_hook import CursorSubagentPayload, cursor_version
 from pydantic import MISSING

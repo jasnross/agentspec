@@ -32,6 +32,7 @@ from typing import Any, Literal, assert_never
 from pydantic import MISSING, BaseModel, RootModel
 
 from probe_harness import json_values, provider_text
+from probe_harness.capture import Unparsed, Unrecognized, line_document, recognized
 from probe_harness.contract import (
     Manifest,
     Sample,
@@ -51,8 +52,7 @@ from probe_harness.families.base import (
 from probe_harness.families.claude_fake import ClaudeFakeProbe
 from probe_harness.families.claude_init import ClaudeInitProbe
 from probe_harness.families.claude_otel import ClaudeOtelProbe, expression_input
-from probe_harness.families.manual import ManualProbe, Unparsed, Unrecognized, recognized
-from probe_harness.families.manual import line_document as manual_line_document
+from probe_harness.families.manual import ManualProbe
 from probe_harness.families.opencode_debug import OpenCodeDebugProbe
 from probe_harness.families.opencode_fake import OpenCodeFakeProbe
 from probe_harness.gates import GateFailure
@@ -610,7 +610,7 @@ def _differing(a: SampleResults, b: SampleResults) -> list[tuple[str, str, str]]
 
 def _line(line: object, transform: Callable[[object], JsonValue]) -> JsonValue:
     if isinstance(line, Unparsed | Unrecognized):
-        return manual_line_document(line)
+        return line_document(line)
     return transform(line)
 
 

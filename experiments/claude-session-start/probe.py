@@ -6,8 +6,9 @@ values, so a person drives Claude but nobody has to interpret the answer.
 
 from collections.abc import Sequence
 
+from probe_harness.capture import CaptureLine, Unparsed
 from probe_harness.families.base import WrongVersion
-from probe_harness.families.manual import CaptureLine, ManualProbe, Unparsed
+from probe_harness.families.manual import ManualProbe
 from probe_harness.json_values import JsonValue
 from probe_harness.models.claude_hook import ClaudeHookPayload
 from pydantic import MISSING

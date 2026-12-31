@@ -7,8 +7,9 @@ agent repeating it. The capture proves that the hook answered and that the chat 
 
 from collections.abc import Sequence
 
+from probe_harness.capture import CaptureLine
 from probe_harness.families.base import ProbeFunctions
-from probe_harness.families.manual import CaptureLine, ManualProbe, refuse_shell_significant_root
+from probe_harness.families.manual import ManualProbe, refuse_shell_significant_root
 from probe_harness.models.cursor_hook import (
     CursorAnswerLine,
     answer_lines,

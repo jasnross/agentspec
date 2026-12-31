@@ -6,7 +6,8 @@ Human-judged: whether the agent knew the planted fact is a person's call.
 
 from collections.abc import Sequence
 
-from probe_harness.families.manual import CaptureLine, ManualProbe, Unparsed
+from probe_harness.capture import CaptureLine, Unparsed
+from probe_harness.families.manual import ManualProbe
 from probe_harness.models.cursor_hook import CursorHookPayload, cursor_version
 
 
