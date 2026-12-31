@@ -213,7 +213,7 @@ On `stop`, a deny and added context do the same thing: the agent goes on, with t
 When a folder is open in the Agents Window and in no editor window, Cursor 3.36.4 did not run two kinds of hook:
 
 - **A `stop` hook in the project's `hooks.json`.** Cursor runs a command from that file only once the user has approved that exact command, and it can ask only while the agent is working. A command that appears only on `stop` is skipped. agentspec gives each event its own command, so a hook synced with `mode = "project"` should be skipped too, which is inferred and not measured with agentspec's own output. Hooks synced with `mode = "user"` should need no approval, by the app's code.
-- **A `subagent_stop` hook.** The event did not fire, so a script there can't rely on a stop for every start. It did fire for both subagents of the same task in an editor window: [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/).
+- **A `subagent_stop` hook.** The event did not fire, so a script there can't rely on a stop for every start. It did fire for both subagents of the same task in an editor window. Cursor 3.36.19 behaves the same: [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/).
 
 #### Context from a slow `session_start` hook on Cursor
 
@@ -231,7 +231,7 @@ The Claude Code results were measured on 2.1.356 on 2026-12-27, against a local 
 
 The Cursor results were measured on 3.36.4 on 2026-12-27, on one model, Grok 4.7. They come from the Agents Window, except the two marked as from an editor window. The two kinds of window can behave differently.
 
-- [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/): a deny blocks the prompt, and the app shows the reason
+- [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/): a deny blocks the prompt, and the app shows the reason, measured again on 3.36.19 on 2026-12-31
 - [`cursor-stop-follow-up`](../experiments/cursor-stop-follow-up/): a follow-up on `stop`, and the two fields that decide it
 - [`cursor-stop-several-hooks`](../experiments/cursor-stop-several-hooks/): whose message arrives when two `stop` hooks answer, and which hooks need approval
 - [`cursor-subagent-stop-follow-up`](../experiments/cursor-subagent-stop-follow-up/): a follow-up on `subagent_stop` does nothing, in an editor window
@@ -424,7 +424,7 @@ Cursor has a partial implementation of three canonical output fields. Each row s
 | --- | --- | --- |
 | **`user_message`** on `pre_tool_use` | Does not surface in the Cursor UI. A denial shows a generic message. | Cursor 3.24.12, 2026-10-12 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
 | **`user_message`** on `subagent_start` | Does not surface in the Cursor UI, which shows the subagent as "Stopped with error". The agent gets the message. | Cursor 3.36.4, 2026-12-27 — [`cursor-subagent-deny-output`](../experiments/cursor-subagent-deny-output/) |
-| **`user_message`** on `user_prompt_submit` | **Does surface.** The app shows it when a deny blocks the prompt. | Cursor 3.36.4, 2026-12-27 — [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/) |
+| **`user_message`** on `user_prompt_submit` | **Does surface.** The app shows it when a deny blocks the prompt. | Cursor 3.36.19, 2026-12-31 — [`cursor-prompt-block-output`](../experiments/cursor-prompt-block-output/) |
 | **`agent_message`** | **Does reach the agent context.** The agent can quote it back and identifies it as the hook's message to it. | Cursor 3.24.12, 2026-10-12 — [`cursor-gate-19-output-json`](../experiments/cursor-gate-19-output-json/) |
 | **`additional_context`** | Required for context injection: plain stdout is not injected, so the JSON envelope is not optional. | Cursor 3.19.19, 2026-10-11 — [`cursor-gate-21-plain-stdout`](../experiments/cursor-gate-21-plain-stdout/) |
 
@@ -508,7 +508,7 @@ fi
 
 ### Subagent IDs on Cursor
 
-Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends on a subagent's start, stop, and tool calls, and how often those hooks ran, was measured on Cursor 3.36.4 on 2026-12-28 by [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/). The shim reads every other event inside a subagent the way it reads a tool call, which that probe did not cover. What Claude Code sends was measured on Claude Code 2.1.356 on the same day, in one session with subagents nested three deep.
+Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends on a subagent's start, stop, and tool calls, and how often those hooks ran, was measured on Cursor 3.36.19 on 2026-12-31 by [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/). The shim reads every other event inside a subagent the way it reads a tool call, which that probe did not cover. What Claude Code sends was measured on Claude Code 2.1.356 on 2026-12-28, in one session with subagents nested three deep.
 
 - **At `subagent_start`, `agent_id` differs from the `agent_id` on the same subagent's tool calls and `subagent_stop`.** Cursor has not sent the subagent's conversation ID yet, so the start carries its launch ID, which is the ID of the tool call that launched it. On Claude Code, one `agent_id` covers all of these events.
 - **A script pairs a start with its stop by the launch ID.** The command below works on both providers. `gsub` is there because the launch ID can hold a line break.
@@ -519,7 +519,7 @@ Cursor's IDs do not behave like Claude Code's in every case. What Cursor sends o
 
 - **A script can't match a start to that subagent's tool calls until the stop.** Nothing in a tool call's payload reliably names the launch ID. The stop carries both IDs.
 - **When a subagent starts another subagent, the inner one's `session_id` is the outer one's ID, not the main conversation's.** Claude Code gave the main session's ID at all three depths.
-- **`subagent_start` hooks can run twice for one subagent, with the same IDs both times.** This happened when an editor window had the project open, and not when only the Agents Window did. A script that counts starts should skip an `agent_id` it has already seen.
+- **`subagent_start` hooks can run twice for one subagent, with the same IDs both times.** This happened on Cursor 3.36.4 when an editor window had the project open, and not when only the Agents Window did. On 3.36.19 they ran once in both cases, and why is not certain. A script that counts starts should skip an `agent_id` it has already seen.
 - **A start may have no `subagent_stop`.** These hooks are among those that [do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window).
 - **A Cursor version that doesn't send `parent_agent_id` makes a subagent's tool calls look like a main conversation's.** `agent_id` is then `null`, and `session_id` is the subagent's own ID.
 

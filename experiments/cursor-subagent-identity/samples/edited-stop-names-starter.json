@@ -1,6 +1,6 @@
 {
   "origin": "edited",
-  "note": "The refuting run with the `child_conversation_id` of the `id-outer` stop in the editor window's chat set to that event's own `conversation_id`. Synthetic: no fixture makes Cursor name the starter as the subagent that stopped.",
+  "note": "The confirming run with the `child_conversation_id` of the `id-outer` stop in the editor window's chat set to that event's own `conversation_id`. Synthetic: no fixture makes Cursor name the starter as the subagent that stopped.",
   "input": {
     "lines": [
       {

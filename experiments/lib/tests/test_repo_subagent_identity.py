@@ -21,7 +21,7 @@ from tests.conftest import EXPERIMENTS_DIR
 PACKAGE = EXPERIMENTS_DIR / "cursor-subagent-identity"
 
 # The one that gives `expected`.
-SAMPLE = PACKAGE / "samples" / "edited-as-expected.json"
+SAMPLE = PACKAGE / "samples" / "confirming.json"
 
 type Payload = dict[str, Any]
 type Edit = Callable[[list[Payload]], None]
@@ -155,6 +155,18 @@ def test_a_subagent_started_twice_in_one_chat_is_refused(window: int, name: str)
         payloads.insert(payloads.index(start) + 1, again)
 
     assert f"started `{name}` 2 times" in refusal(start_again)
+
+
+@pytest.mark.parametrize("name", ["id-outer", "id-inner"])
+def test_a_start_hook_that_ran_twice_for_one_subagent_is_accepted(name: str) -> None:
+    def repeat_the_hook(payloads: list[Payload]) -> None:
+        start = [p for p in payloads if is_event(p, "subagentStart", name)][-1]
+        payloads.insert(payloads.index(start) + 1, {**start})
+
+    definition, run = judged(repeat_the_hook)
+    assert definition.functions.judge is not None
+    assert definition.wait_for(run)
+    definition.functions.judge(run)
 
 
 @pytest.mark.parametrize("window", [0, 1])

@@ -74,16 +74,23 @@ Each subagent has these keys. A key that asks about events that never ran is `nu
 - **One with an `unparsed` line.** The hook could not read a payload, and it may be a stop that would then count as never run.
 - **One where two chats ran the same first command.** Their two sets of subagents could not be told apart.
 - **One where the editor window continued the Agents Window's chat.** The two chats then share one conversation.
-- **One where a chat started the same subagent twice.** The second start would read as a repeated hook. Cursor's own repeated start hooks carry one launch ID, so they are not refused.
+- **One where a chat started the same subagent twice.** The second start would read as a repeated hook. A start hook that Cursor itself repeats carries the same launch ID, so it is not refused.
 - **One where the main agent and the two subagents did not each do their own steps.** The steps are the commands, and starting `id-outer` and `id-inner`. A subagent that was never started would read as one whose hooks never ran, and one started by the wrong agent would seem to name the wrong starter.
 - **One where the command that has to fail was run with more after it.** Text such as `|| true` makes it succeed, and `calls` then lacks `postToolUseFailure`.
 - **One where a subagent of the Agents Window's chat stopped after the editor window's chat began,** its approval command included. Neither window's stops can then be counted.
 
 Agents are told apart by `conversation_id`. If Cursor began to give a subagent's tool calls their starter's `conversation_id`, `_judge` would refuse the capture rather than record the change. When a second run is refused in the same way, read the kept capture before asking for another.
 
+## The editor window's start hooks
+
+**On Cursor 3.36.4 the editor window ran each `subagentStart` hook twice, and on 3.36.19 it ran each once.** `expected` holds the later answer. Every other key was the same on both versions. The record from 2026-12-31 says `refuted` because `expected` still held two starts when it was written.
+
+- **Three captures on 3.36.4 show the double start:** the one behind the records from 2026-12-28, and two hand captures. Both starts of a pair carried one launch ID.
+- **The run on 3.36.19 missed no start.** The app's own hook log for that run holds one request and one hook run for each of the two subagents.
+- **The cause is not certain.** A change in the app is likely, since neither the model nor the third-party setting explains the difference: see "Limits". But the older captures came from a person's own Mac, and the run on 3.36.19 from a clean VM, where the editor window's chat also ran an approval command first.
+
 ## Limits
 
-- **On 3.36.19 the editor window ran each `subagentStart` hook once, not twice as `expected` says.** That is the one difference, and it makes the run `refuted`. Whether the app changed isn't settled, because the older run also differed in other ways: a person ran it on their own Mac, and its editor window ran no approval command first.
 - **It ran on one model,** Grok 4.7 High Fast in both windows.
 - **The records from 2026-12-28 had two models.** They are of Cursor 3.36.4. The Agents Window's chat used Grok 4.7 and the editor window's chat used GPT-6.2 Sol, so those records alone can't separate the window from the model. A hand capture of an editor window on Grok 4.7 and Cursor 3.36.4 showed the same IDs, the same double start, and one stop per subagent, which points to the window.
 - **The Agents Window stayed open during the editor window's chat.** The record can't say what an editor window does alone.
@@ -93,12 +100,12 @@ Agents are told apart by `conversation_id`. If Cursor began to give a subagent's
 
 | Sample | Origin | `assertion` | `wait_for` |
 | --- | --- | --- | --- |
-| `refuting.json` | `capture` | `starts` is `1` for both of the editor window's subagents | `true` |
-| `before-editor-window-done.json` | `prefix` | as in `refuting.json` | `false` |
-| `edited-as-expected.json` | `edited` | equals `expected` | `true` |
-| `edited-stop-names-starter.json` | `edited` | as in `refuting.json`, and `stop_id` is `"other"` for the editor window's `id-outer` | `true` |
+| `confirming.json` | `capture` | equals `expected` | `true` |
+| `before-editor-window-done.json` | `prefix` | equals `expected` | `false` |
+| `edited-editor-starts-twice.json` | `edited` | `starts` is `2` for both of the editor window's subagents | `true` |
+| `edited-stop-names-starter.json` | `edited` | `stop_id` is `"other"` for the editor window's `id-outer` | `true` |
 
-`before-editor-window-done.json` is the capture cut with `--lines 38`, before the editor window's last command. The two edited samples are synthetic, as their `note`s record. `edited-as-expected.json` repeats the editor window's `subagentStart` lines. `edited-stop-names-starter.json` exists because no fixture makes Cursor name the starter as the subagent that stopped. `just probe-test` re-proves every result on every run.
+`before-editor-window-done.json` is the capture cut with `--lines 38`, before the editor window's last command. The two edited samples are synthetic, as their `note`s record. `edited-editor-starts-twice.json` repeats the editor window's `subagentStart` lines, as Cursor 3.36.4 left them. `edited-stop-names-starter.json` exists because no fixture makes Cursor name the starter as the subagent that stopped. `just probe-test` re-proves every result on every run.
 
 The package has no discriminator variant, for the same reason: Cursor writes these IDs, and nothing in a fixture changes them.
 

@@ -41,7 +41,7 @@
         "sends_version": true,
         "main_calls_name_a_parent": false,
         "outer": {
-          "starts": 2,
+          "starts": 1,
           "start_id": "launch",
           "start_names_starter": true,
           "calls": ["postToolUse", "postToolUseFailure", "preToolUse"],
@@ -53,7 +53,7 @@
           "stop_names_starter": true
         },
         "inner": {
-          "starts": 2,
+          "starts": 1,
           "start_id": "launch",
           "start_names_starter": true,
           "calls": ["postToolUse", "preToolUse"],

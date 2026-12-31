@@ -1,6 +1,6 @@
 {
   "origin": "edited",
-  "note": "The refuting run with each `subagentStart` line of the editor window's chat repeated, as Cursor 3.36.4 left them. Synthetic: the run on 3.36.19 has each of them once.",
+  "note": "The confirming run with each `subagentStart` line of the editor window's chat repeated, as Cursor 3.36.4 left them. Synthetic: the run on 3.36.19 has each of them once.",
   "input": {
     "lines": [
       {

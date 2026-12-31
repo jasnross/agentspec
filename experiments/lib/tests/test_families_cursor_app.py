@@ -177,7 +177,7 @@ def _identity_sends() -> list[_Line]:
                 *_ran("a-main", _HEADLESS, "echo probe-approve-hooks"),
             ]
         },
-        {"lines": _identity_task("a", _HEADLESS, "agents", starts=1, stops=0)},
+        {"lines": _identity_task("a", _HEADLESS, "agents", stops=0)},
         {
             "lines": [
                 _event("sessionStart", "e-main", _VERSION),
@@ -185,7 +185,7 @@ def _identity_sends() -> list[_Line]:
                 *_ran("e-main", _VERSION, 'echo "probe-approve-editor-hooks"'),
             ]
         },
-        {"lines": _identity_task("e", _VERSION, "editor", starts=2, stops=1)},
+        {"lines": _identity_task("e", _VERSION, "editor", stops=1)},
     ]
 
 
@@ -199,7 +199,7 @@ def _ran(
     ]
 
 
-def _identity_task(chat: str, version: str, window: str, *, starts: int, stops: int) -> list[_Line]:
+def _identity_task(chat: str, version: str, window: str, *, stops: int) -> list[_Line]:
     """A chat whose main agent starts `id-outer`, which starts `id-inner`."""
     main, outer, inner = f"{chat}-main", f"{chat}-outer", f"{chat}-inner"
 
@@ -215,8 +215,7 @@ def _identity_task(chat: str, version: str, window: str, *, starts: int, stops: 
         }
         return [
             _event("preToolUse", starter, version, **call),
-            *[_event("subagentStart", starter, version, tool_call_id=f"{own}-launch", **ids)]
-            * starts,
+            _event("subagentStart", starter, version, tool_call_id=f"{own}-launch", **ids),
             *does,
             *[_event("subagentStop", starter, version, child_conversation_id=own, **ids)] * stops,
             _event("postToolUse", starter, version, **call),
