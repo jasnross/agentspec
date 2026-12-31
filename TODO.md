@@ -178,11 +178,11 @@
   - The Claude family checks MCP stamps before writing `view.json`; the fake-OpenCode family checks them after.
   - `claude -p` and `opencode debug` inherit the caller's stdin; the fake-OpenCode family passes `subprocess.DEVNULL`.
   - No provider subprocess (`claude_otel.py`, `opencode_fake.py`, `opencode_debug.py`) runs with a timeout.
-  - `create_workspace` makes a `capture/` directory for every family, though only the manual family uses it.
-  - `PROBE_TIMEOUT_SECONDS` is parsed for every family but read only by the manual runner.
+  - `create_workspace` makes a `capture/` directory for every family, though only the manual and VM families use it.
+  - `PROBE_TIMEOUT_SECONDS` is parsed for every family but read only by the manual and VM runners.
 - #54 **Consider pinning provider versions through mise for probe runs.** mise can run a specific `claude` or `opencode` version, which would make a probe run reproducible at a recorded `tool_version` and tie "owed a run" to an explicit pin bump rather than to whatever is installed.
   - Cost: a probe would measure the pinned version, not the one in daily use, and Claude Code auto-updates outside mise.
-  - Cursor cannot be pinned the same way, so its probes stay capture-sourced either way.
+  - A Cursor probe that runs in the VM is already pinned: `probe request --app-version` names the version, and the record carries it.
 - #55 **Re-measure the OpenCode probes against OpenCode 2.x.** Every committed OpenCode record was taken on 1.18.34; until this is done, run the probes as `mise exec opencode@1.18.34 claude@2.1.287 -- experiments/probe run …`. On 2.1.0 every unattended OpenCode package fails during Act:
   - The `opencode debug` family (`opencode-agent-variant`, `opencode-command-variant`, `opencode-skill-frontmatter-discard`): 2.x has no `opencode debug agent` ("Did you mean this? agents"), so `families/opencode_debug.py`'s oracle needs its 2.x equivalent, and the projections may need to follow its output.
   - The fake-OpenCode family: through a mise shim, `opencode` under the probes' isolated `HOME` refuses `~/.config/mise/config.toml` as untrusted. Running the real binary rather than the shim avoids that; see TODO #56.

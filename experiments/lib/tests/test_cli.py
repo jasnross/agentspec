@@ -35,6 +35,42 @@ def test_accept_results_without_regenerate_exits_2(cli: Cli) -> None:
     assert "--accept-results applies only with --regenerate" in result.stderr
 
 
+APPROVAL = ("--approval", "20261231-181500-a1b2")
+TOTALS = ("--max-chats", "1", "--max-messages", "2")
+MODEL = ("--model", "Grok 4.7 High")
+ALONE = "--approval takes no package and no other flag: the request names the probes"
+
+
+@pytest.mark.parametrize(
+    ("args", "error"),
+    [
+        (APPROVAL, "--approval also needs --max-chats, --max-messages, --model"),
+        ((*APPROVAL, *MODEL), "--approval also needs --max-chats, --max-messages"),
+        ((*APPROVAL, *TOTALS), "--approval also needs --model"),
+        ((*TOTALS, *MODEL), "--max-chats also needs --approval"),
+        (("vm-pkg", *MODEL), "--model also needs --approval, --max-chats, --max-messages"),
+        (("vm-pkg", *APPROVAL, *TOTALS, *MODEL), ALONE),
+        *(
+            ((*APPROVAL, *TOTALS, *MODEL, flag), ALONE)
+            for flag in ("--billed", "--manual", "--all", "--stale", "--unknown")
+        ),
+        (("--max-chats", "-1"), "argument --max-chats: must be a non-negative integer (got: -1)"),
+        (("--model", ""), "argument --model: must not be empty"),
+    ],
+    ids=str,
+)
+def test_a_wrong_mix_of_run_arguments_exits_2(cli: Cli, args: tuple[str, ...], error: str) -> None:
+    result = cli("run", *args)
+    assert result.returncode == 2
+    assert result.stderr.endswith(f"probe run: error: {error}\n")
+
+
+def test_a_request_without_an_app_version_exits_2(cli: Cli) -> None:
+    result = cli("request", "vm-pkg")
+    assert result.returncode == 2
+    assert "the following arguments are required: --app-version" in result.stderr
+
+
 def _record_file(directory: Path, document: dict[str, Any]) -> Path:
     results = directory / "results"
     results.mkdir(parents=True, exist_ok=True)

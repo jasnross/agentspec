@@ -15,8 +15,8 @@ from probe_harness.contract import HarnessModel, NonEmpty, Option
 
 # How long a human-driven probe waits for its capture, in seconds. It is generous because
 # its job is diagnostic: an expiry means the hook never fired, which is worth an hour of an
-# operator's patience to tell apart from a slow session. `PROBE_TIMEOUT_SECONDS` overrides
-# it.
+# operator's patience to tell apart from a slow session. A VM run waits as long for its turn
+# behind another run. `PROBE_TIMEOUT_SECONDS` overrides it.
 DEFAULT_TIMEOUT_SECONDS = 3600
 
 POLL_INTERVAL_SECONDS = 2

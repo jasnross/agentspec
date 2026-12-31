@@ -141,7 +141,7 @@ def _withheld_note(driver: str, name: str) -> str:
         case Driver.MANUAL:
             return f"needs a live session; authorize with --manual, following {name}/README.md"
         case Driver.VM:
-            return "sends chats in a VM; needs an approved run"
+            return f"sends chats in a VM; ask for a run with: experiments/probe request {name}"
         case _:
             return "authorize with --all"
 

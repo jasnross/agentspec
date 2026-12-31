@@ -9,6 +9,9 @@ from typing import Any
 import pytest
 from probe_harness.capture import line_document
 from probe_harness.contract import Manifest
+from probe_harness.cursor_app import session as session_module
+from probe_harness.cursor_app.driver import Driver, Limits
+from probe_harness.cursor_app.session import GuestWorkspace
 from probe_harness.families import cursor_app, load_package, record_package
 from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.gates import GateFailure
@@ -20,6 +23,7 @@ from tests.conftest import (
     STUBS,
     VM_CHAT,
     VM_SIGHTING,
+    GrokVm,
     finish_vm_run,
     put_vm_package,
 )
@@ -118,6 +122,36 @@ def _committed_variants() -> list[tuple[str, str]]:
 def test_every_vm_package_arranges(name: str, variant: str) -> None:
     ws = cursor_app.arrange(EXPERIMENTS_DIR / name, name, variant)
     assert os.access(ws / "capture" / "dump-hook.sh", os.X_OK)
+
+
+def test_acting_leaves_a_capture_that_never_satisfies_wait_for_to_the_judge(
+    package: Path, ws: Path, grok_vm: GrokVm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cursor_app, "WAIT_FOR_SECONDS", 0.05)
+    monkeypatch.setattr(session_module, "_POLL_SECONDS", 0.01)
+    grok_vm.configure(sends=[{"lines": [{"hook_event_name": "start"}]}])
+    definition, _ = _loaded(package)
+    driver, guest = Driver.from_environment(), GuestWorkspace.of("vm-pkg", ws)
+    driver.start("3.36.19", definition.limits, ("Grok 4.7 High",))
+    used: list[Limits] = []
+
+    cursor_app.act(driver, ws, guest, definition, "3.36.19")
+    assert cursor_app.end_run(driver, ws, guest, count=used.append)
+
+    assert used == [Limits(chats=1, messages=1)]
+    assert (ws / "tool_version").read_text(encoding="utf-8") == "3.36.19\n"
+    (ws / "unfinished").unlink()
+    assert _refusal(package, ws)[0] == "the run does not satisfy the wait_for of vm-pkg"
+
+
+def test_the_hooks_named_for_approval_are_the_project_s_each_once(ws: Path) -> None:
+    config = {"hooks": {"stop": [{"command": "b"}, {"command": "a"}], "start": [{"command": "b"}]}}
+    path = ws / "project" / ".cursor" / "hooks.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    assert cursor_app._hook_commands(ws) == ("b", "a")
+
+    path.unlink()
+    assert cursor_app._hook_commands(ws) == ()
 
 
 def test_a_finished_run_is_judged_from_its_capture_and_its_observations(

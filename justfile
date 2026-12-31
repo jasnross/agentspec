@@ -56,6 +56,7 @@ probe-lint:
 # Run the probes this invocation authorizes. Free ones always; --billed and
 # --manual each add their driver, --all adds both, and the flags stack.
 # --stale narrows to the probes owed a run: never recorded, or version drift.
+# A probe that runs in a VM needs `experiments/probe request` instead.
 probe-run *args:
     experiments/probe run {{args}}
 

@@ -230,5 +230,8 @@ def test_probe_run_refuses_a_vm_package_before_any_workspace(cli: Cli, tree: Pat
     result = cli("run", "vm-pkg")
 
     assert result.returncode == 1, result.output
-    assert result.stderr == "probe run: vm-pkg runs in a VM, which needs an approved run\n"
+    assert result.stderr == (
+        "probe run: vm-pkg sends chats in a VM; ask for a run with: experiments/probe request "
+        "vm-pkg\n"
+    )
     assert workspaces("vm-pkg") == []

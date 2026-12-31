@@ -267,7 +267,9 @@ def test_a_vm_package_is_withheld_whatever_the_flags(
 
     result = cli("run", *flags)
     assert result.returncode == 0
-    assert "driver vm — sends chats in a VM; needs an approved run" in result.output
+    assert (
+        "driver vm — sends chats in a VM; ask for a run with: experiments/probe request alpha\n"
+    ) in result.output
     assert (
         "0 ran · 1 skipped (0 need --billed · 0 need --manual · 1 need an approved run)"
         in result.output

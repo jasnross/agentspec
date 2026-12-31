@@ -44,6 +44,7 @@ just probe-run --manual         # additionally run the probes that block on a li
 just probe-run --all            # every driver but vm; flags stack, so --billed --manual is the same thing
 just probe-run --stale          # narrow to the probes owed a run: never recorded, or version drift
 just probe-status               # report on committed probe records; invokes no probe
+experiments/probe request <probe>... --app-version <version>  # ask for a run of Cursor probes in a VM
 
 # Or without just:
 cargo build
@@ -184,13 +185,13 @@ src/setting.rs           ← provider-neutral setting vocabulary (SettingKey/Set
 
 ## Probes: Measured Provider Behavior
 
-When adding a rendering agentspec will emit, check whether a probe already answers the question: `jq -r '.question' experiments/*/probe.json`. Every package under [`experiments/`](experiments/README.md) carries a manifest, so that list is complete; `just probe-status` shows what each one measured and how stale it is. Write and run a probe if nothing covers it, then design against the measurement. **A `billed` probe spends model quota and a `manual` one spends a live session**, so `just probe-run` withholds both, naming the flag that authorizes each (`--billed`, `--manual`, or `--all`). Probes verify the _provider's_ contract using hand-authored provider config, so a probe can precede the feature it de-risks rather than gating it afterward.
+When adding a rendering agentspec will emit, check whether a probe already answers the question: `jq -r '.question' experiments/*/probe.json`. Every package under [`experiments/`](experiments/README.md) carries a manifest, so that list is complete; `just probe-status` shows what each one measured and how stale it is. Write and run a probe if nothing covers it, then design against the measurement. **A `billed` probe spends model quota and a `manual` one spends a live session**, so `just probe-run` withholds both, naming the flag that authorizes each (`--billed`, `--manual`, or `--all`). A `vm` probe sends chats in a VM, within totals the user approved, so no flag authorizes it: `probe request` prints what to ask. Probes verify the _provider's_ contract using hand-authored provider config, so a probe can precede the feature it de-risks rather than gating it afterward.
 
 **Read a record's `depth` before designing on it.** `resolved-config` proves the provider _read_ the field, not that it acts on it — OpenCode collapses an unrecognized variant at request-build time, well after `opencode debug agent` has printed it. Only `outbound-request` reaches the model, and no Cursor probe can ever get there. The contract's Depth section states what each value licenses.
 
 **A capability accessor is a claim about a provider, so a probe is the thing to consult before changing one.** `answer_route`, `events_hiding_user_message`, and `session_start_fires_on_resume` name the probes their values came from, which is worth doing where a value was measured — but the manifest's `expected` is the binding record of that belief, not the doc comment. When a probe refutes one, correct whatever encoded the old belief _and_ the manifest's `expected` — see the contract's "life of a refutation," which exists because leaving them disagreeing is the drift this harness was built to stop.
 
-**A probe's expressions are typed Python, and its samples prove them.** The assertion, a manual probe's `wait_for` and capture version, and every custom check are callables on the definition in the package's `probe.py`. Every field they read is declared in a model under `experiments/lib/probe_harness/models/`, and the committed samples in the package's `samples/` show, under `just probe-test`, that each one takes both outcomes.
+**A probe's expressions are typed Python, and its samples prove them.** The assertion, a `wait_for`, a capture version, and every custom check are callables on the definition in the package's `probe.py`. Every field they read is declared in a model under `experiments/lib/probe_harness/models/`, and the committed samples in the package's `samples/` show, under `just probe-test`, that each one takes both outcomes.
 
 **Probe first when the outcome could change the design; defer when it can only confirm.** agentspec's tests compare emitted bytes against agentspec's own belief about what each provider reads, and that belief has been wrong — a design revision once asserted an OpenCode `provider/model#variant` suffix no parser would have accepted.
 

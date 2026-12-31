@@ -2,6 +2,10 @@
 
     probe run [--billed] [--manual] [--all] [--stale]   run every authorized probe
     probe run <package>                                 run one probe
+    probe request <name>... --app-version <version>     ask for a run of VM probes
+    probe run --approval <id> --max-chats <n> --max-messages <n> --model <name>...
+                                                        run the probes of an approved request
+    probe stop <workspace>                              end the VM run of a workspace
     probe record <package> <workspace> [--selection <id>] [--dry-run]
                                                         judge a kept workspace and record it
     probe status [--summary]                            report on committed records
@@ -47,12 +51,20 @@ def main(argv: list[str]) -> int:
         return _source(Path(args.record), Path(args.dir), arranged=args.arranged)
 
     # Imported only here, so `probe source` never loads a module that loads a definition.
-    from probe_harness import families, run_all, status
+    from probe_harness import families, run_all, status, vm_runs
+    from probe_harness.cursor_app.driver import Limits
 
     match args.command:
         case "run":
             run_parser = subparsers["run"]
             flags = [f for f in ("billed", "manual", "all", "stale") if getattr(args, f)]
+            if _approved_run(run_parser, args, [*flags, *extra]):
+                return vm_runs.run(
+                    args.approval,
+                    Limits(chats=args.max_chats, messages=args.max_messages),
+                    args.model,
+                    experiments_dir(),
+                )
             if args.package is None:
                 if extra:
                     run_parser.error(f"unexpected argument: {extra[0]}")
@@ -67,6 +79,12 @@ def main(argv: list[str]) -> int:
                 stray = extra[0] if extra else f"--{flags[0]}"
                 run_parser.error(f"unexpected argument: {stray}; {_RUN_ENVIRONMENT}")
             return families.run_package(args.package, experiments_dir())
+        case "request":
+            _no_extra(subparsers["request"], extra)
+            return vm_runs.request(args.names, args.app_version, experiments_dir())
+        case "stop":
+            _no_extra(subparsers["stop"], extra)
+            return vm_runs.stop(Path(args.workspace))
         case "record":
             _no_extra(subparsers["record"], extra)
             return families.record_package(
@@ -106,6 +124,17 @@ def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParse
     run.add_argument("--manual", action="store_true")
     run.add_argument("--all", action="store_true")
     run.add_argument("--stale", action="store_true")
+    run.add_argument("--approval", type=_text)
+    run.add_argument("--max-chats", type=_count)
+    run.add_argument("--max-messages", type=_count)
+    run.add_argument("--model", type=_text, action="append")
+
+    request_parser = commands.add_parser("request", prog="probe request", allow_abbrev=False)
+    request_parser.add_argument("names", nargs="+", metavar="name")
+    request_parser.add_argument("--app-version", type=_text, required=True)
+
+    stop_parser = commands.add_parser("stop", prog="probe stop", allow_abbrev=False)
+    stop_parser.add_argument("workspace")
 
     record_parser = commands.add_parser("record", prog="probe record", allow_abbrev=False)
     record_parser.add_argument("package")
@@ -131,11 +160,35 @@ def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParse
 
     return parser, {
         "run": run,
+        "request": request_parser,
+        "stop": stop_parser,
         "record": record_parser,
         "status": status_parser,
         "source": source_parser,
         "sample": sample_parser,
     }
+
+
+def _approved_run(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, others: list[str]
+) -> bool:
+    """Whether `probe run` was given an approval, whose four options go together and with nothing
+    else. <others> are the batch flags and the unknown arguments it was given."""
+    options = {
+        "--approval": args.approval,
+        "--max-chats": args.max_chats,
+        "--max-messages": args.max_messages,
+        "--model": args.model,
+    }
+    given = [name for name, value in options.items() if value is not None]
+    if not given:
+        return False
+    missing = [name for name in options if name not in given]
+    if missing:
+        parser.error(f"{given[0]} also needs {', '.join(missing)}")
+    if args.package is not None or others:
+        parser.error("--approval takes no package and no other flag: the request names the probes")
+    return True
 
 
 def _sample(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
@@ -185,6 +238,12 @@ def _sample(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         return 2
     print(written)
     return 0
+
+
+def _text(text: str) -> str:
+    if not text:
+        raise argparse.ArgumentTypeError("must not be empty")
+    return text
 
 
 def _count(text: str) -> int:

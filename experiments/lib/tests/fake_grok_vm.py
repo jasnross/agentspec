@@ -13,6 +13,9 @@ The `grok_vm` fixture installs it. Its first argument is a folder of the test's 
     versions      `run status`'s `versions`; null leaves the key out
     stopped       whether the VM has stopped, so that `run status` and `run exec` fail
     start_exit    the exit code of `run start`
+    start_hangs   whether `run start` lasts until this is taken out of the config
+    stop_hangs    the same for `run stop`
+    stop_fails    whether `run stop` fails, leaving the VM and the record
     plugins       a list of plugins for each `app plugins`; the last one repeats
     texts         a list of texts for each `app texts`; the last one repeats
     imports       the third-party imports setting at first
@@ -25,6 +28,10 @@ The `grok_vm` fixture installs it. Its first argument is a folder of the test's 
         unapproved  the hook commands that stay unapproved, of those the caller named. In an
                     editor window, so does one that is approved already: it shows no prompt
         uses        the chats and messages it uses, by default one of each for a new chat
+        hangs       whether the agent never finishes, so that `app wait-reply` lasts as long as
+                    the run does
+        replaced_by the ID of a run that someone else has started in place of this one by then
+        appends_to  a file on this Mac that gets one more line, such as one of the driver's own
 
 Once a run has used more than its limits, every `app` command fails, and `run status` prints
 the count with no version of the background program, as when the driver has closed the app.
@@ -35,6 +42,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -44,6 +52,8 @@ HOME = Path(sys.argv[1])
 ARGS = sys.argv[2:]
 RUN_DIR = Path(os.environ["XDG_STATE_HOME"]) / "grok-build-vm"
 RUN_FILE = RUN_DIR / "run.json"
+# How long a reply that never comes is waited for, should a test never end its run.
+HANG_SECONDS = 60
 VERSIONS = {"app": "3.36.19", "daemon": {"version": "3.36.19", "commit": "f95ea83"}}
 
 
@@ -55,8 +65,22 @@ CONFIG: dict[str, Any] = read(HOME / "config.json", {})
 STATE: dict[str, Any] = read(HOME / "state.json", {})
 
 
+def write_whole(path: Path, value: Any) -> None:
+    """Rename <value> into place, as the driver does, so that no reader sees part of it."""
+    unfinished = path.with_suffix(f".{os.getpid()}")
+    unfinished.write_text(json.dumps(value), encoding="utf-8")
+    unfinished.replace(path)
+
+
+def hang_while_told(key: str) -> None:
+    """Wait until the test takes <key> out of the config, for at most `HANG_SECONDS`."""
+    given_up = time.monotonic() + HANG_SECONDS
+    while read(HOME / "config.json", {}).get(key) and time.monotonic() < given_up:
+        time.sleep(0.05)
+
+
 def save_state() -> None:
-    (HOME / "state.json").write_text(json.dumps(STATE), encoding="utf-8")
+    write_whole(HOME / "state.json", STATE)
 
 
 def fail(*lines: str, code: int = 1) -> NoReturn:
@@ -130,6 +154,11 @@ def send(kind: str, window: str, project: str, chat: str | None) -> dict[str, An
     STATE["last"] = {**config, "chat": chat}
     STATE["later"] = {"project": project, "texts": config.get("later", [])}
     add_to_capture(project, "".join(json.dumps(v) + "\n" for v in config.get("lines", [])))
+    if other := config.get("replaced_by"):
+        write_whole(RUN_FILE, {**run_record(), "id": other})
+    if changed := config.get("appends_to"):
+        with Path(changed).open("a", encoding="utf-8") as file:
+            file.write("# changed\n")
     if blocked and "--allow-blocked" not in ARGS:
         fail("a hook blocked the message")
     approved = STATE.setdefault("approved", {"agents": [], "editor": []})[window]
@@ -150,8 +179,10 @@ def run_start() -> None:
         fail("a run is already active", code=3)
     if code := CONFIG.get("start_exit", 0):
         fail("the run could not start", code=code)
+    started = STATE.get("started", 0)
+    STATE["started"] = started + 1
     record = {
-        "id": "20261231-120000",
+        "id": f"20261231-{120000 + started}",
         "master": option("--master")[0],
         "limits": {
             "chats": int(option("--max-chats")[0]),
@@ -160,7 +191,8 @@ def run_start() -> None:
         "models": option("--model"),
     }
     RUN_DIR.mkdir(parents=True, exist_ok=True)
-    RUN_FILE.write_text(json.dumps(record), encoding="utf-8")
+    hang_while_told("start_hangs")
+    write_whole(RUN_FILE, record)
     STATE["used"] = {"chats": 0, "messages": 0}
     print(json.dumps(record, indent=2))
 
@@ -218,6 +250,9 @@ def run_get() -> None:
 
 def run_stop() -> None:
     evidence = RUN_DIR / "evidence" / run_record()["id"]
+    hang_while_told("stop_hangs")
+    if CONFIG.get("stop_fails"):
+        fail("the VM could not be deleted")
     evidence.mkdir(parents=True)
     shutil.move(RUN_FILE, evidence / "run.json")
     print(evidence)
@@ -252,6 +287,12 @@ def app_wait_reply() -> None:
     # The driver waits for the last message sent, whichever chat is open.
     if last.get("chat") != STATE.get("current"):
         fail(f"no reply finished within {option('--timeout')[0]} seconds")
+    if last.get("hangs"):
+        given_up = time.monotonic() + HANG_SECONDS
+        while RUN_FILE.exists() and time.monotonic() < given_up:
+            time.sleep(0.05)
+        # Not `fail`, which would write this command's old state over a later one's.
+        raise SystemExit(1)
     print(last.get("reply", "Done."))
 
 

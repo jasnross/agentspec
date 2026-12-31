@@ -99,7 +99,10 @@ def run_package(name: str, experiments_dir: Path) -> int:
     try:
         definition: ProbeDefinition = load_definition(package, DEFINITION_TYPES)
         if isinstance(definition, CursorAppProbe):
-            raise PreflightError(1, f"{name} runs in a VM, which needs an approved run")
+            raise PreflightError(
+                1,
+                f"{name} sends chats in a VM; ask for a run with: experiments/probe request {name}",
+            )
         manifest, options = run_preflight(package, definition.variants, _family_tools(definition))
         refusal = _definition_refusal(name, definition, manifest)
         if refusal is not None:

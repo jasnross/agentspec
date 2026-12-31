@@ -333,8 +333,14 @@ just probe-test                  # the harness test suite
 just probe-lint                  # ruff and mypy over the harness and every definition
 just shellcheck                  # lint the scripts a provider runs
 
-experiments/probe run <probe-name>   # run one package, whatever its driver
+experiments/probe run <probe-name>   # run one package, whatever its driver but vm
+
+experiments/probe request <name>... --app-version <version>   # ask for a run of vm probes
+experiments/probe run --approval <id> …                       # run them, as the request printed it
+experiments/probe stop <workspace>                            # end the run of a workspace's VM
 ```
+
+A `vm` probe runs only within totals the user approved; see [A VM run](#a-vm-run).
 
 The harness and its dev tools need Python 3.14 or newer, and `mise` supplies it along with uv and the pinned jq the manual capture hooks and the harness's own tests run. `probe-run`, `probe-status`, and the probe summary call `experiments/probe`; `probe-test` and `probe-lint` run through `uv`.
 
@@ -355,7 +361,7 @@ The harness and its dev tools need Python 3.14 or newer, and `mise` supplies it 
 
 **Authorization is a set, not a level.** Each flag adds its own driver; `--billed` never implies `--manual` and neither implies the other. They stack in any order, repeat harmlessly, and `--all` is the union of the two. `PROBE_AUTHORIZE_DRIVERS="billed manual"` seeds the same set for a caller that cannot pass arguments, and composes with flags rather than overriding them. The set is built from `BATCH_DRIVERS` in `lib/probe_harness/contract.py`, so another driver that a flag can authorize costs one entry there plus its flag — not a new combination in the run loop, and not a hand-maintained line in the summary breakdown.
 
-**No flag authorizes a `vm` probe.** It sends chats from the user's account, and the user approves the most chats and messages a run may use, which a flag cannot carry. So `--all` leaves it out, naming `vm` in `PROBE_AUTHORIZE_DRIVERS` exits 2, and a batch run lists it as needing an approved run.
+**No flag authorizes a `vm` probe.** It sends chats from the user's account, and the user approves the most chats and messages a run may use, which a flag cannot carry. So `--all` leaves it out, naming `vm` in `PROBE_AUTHORIZE_DRIVERS` exits 2, and a batch run lists it with the command that asks for a run; see [A VM run](#a-vm-run).
 
 A withheld package is printed with what would free it, a flag or an approved run, and the summary counts by driver for the same reason: the only useful thing to tell a reader looking at a skip is what to type next.
 
@@ -363,9 +369,9 @@ A withheld package is printed with what would free it, a flag or an approved run
 
 Selection is evaluated before authorization, so a fresh package is passed over whatever it would have cost — a `--stale` run does not ask you to authorize a probe whose answer cannot have changed. The two are otherwise independent: being owed a run is not permission to pay for one, so `--stale` alone reports a drifted `billed` package as needing `--billed`, and `--stale --billed` runs it.
 
-**"Cannot compare" counts as fresh, not as owed.** A `capture`-sourced version — every Cursor package — is knowable only by running the probe, and a `none`-sourced one only by a human. Treating unknowable as owed would put those packages permanently in the run set, which is the same as having no filter at all. `probe status` still shows them, annotated with why no comparison was possible. The two commands share one implementation of this judgement (`lib/probe_harness/state.py`) precisely so the report and the runner cannot come to disagree about what stale means.
+**"Cannot compare" counts as fresh, not as owed.** A Cursor probe's version comes from its capture (`capture`) or from its VM run (`vm`), and either is knowable only by running the probe, and a `none`-sourced one only by a human. Treating unknowable as owed would put those packages permanently in the run set, which is the same as having no filter at all. `probe status` still shows them, annotated with why no comparison was possible. The two commands share one implementation of this judgement (`lib/probe_harness/state.py`) precisely so the report and the runner cannot come to disagree about what stale means.
 
-`probe run` accepts no argument beyond those four, and exits 2 on one — as does an unknown driver in `PROBE_AUTHORIZE_DRIVERS` — rather than silently ignoring a token that was meant to authorize spending.
+Beside a package's name, or the four options of [an approved run](#a-vm-run), `probe run` accepts no argument beyond those four flags. It exits 2 on one — as does an unknown driver in `PROBE_AUTHORIZE_DRIVERS` — rather than silently ignoring a token that was meant to authorize spending.
 
 ### What the summary line can and cannot see
 
@@ -373,7 +379,7 @@ Selection is evaluated before authorization, so a fresh package is passed over w
 probes: 8 recorded · 0 refuted · 0 inconclusive · 1 version drift · 2 billed (drift not tracked)
 ```
 
-The drift count is **not** a claim that everything else is current. Every Cursor probe declares `version_source.kind: "capture"`, and a captured version is knowable only by running the probe — which `probe status` never does. So no drift is computable for those packages, and they contribute nothing to that count. Read `0 version drift` as "nothing computable drifted," not as "everything is current."
+The drift count is **not** a claim that everything else is current. A Cursor probe's version comes from its capture or from its VM run, and either is knowable only by running the probe — which `probe status` never does. So no drift is computable for those packages, and they contribute nothing to that count. Read `0 version drift` as "nothing computable drifted," not as "everything is current."
 
 **Billed packages sit in their own segment, and their drift is deliberately uncounted.** A batch run never refreshes one, so its recorded version falls behind the installed one and stays there until somebody pays for a `--billed` run. Counted, that drift would be structurally unable to reach zero — and a count that can never reach zero is a muted alarm: it hides the genuine drift of a package a free batch run could clear. The row still shows the installed version and names what would refresh it. The segment is omitted entirely when no package declares `billed`.
 
@@ -398,6 +404,48 @@ A workspace records what produced its capture. `run.json` names the package and 
 **Each capture line is parsed on its own while the run polls.** A manual definition names the `payload` model one line is parsed against, and its `wait_for` reads the parsed lines. A line that is not JSON, or fails the model, is reported once as it lands, with its line number and the field's path, and a `wait_for` that raises is reported once per distinct message; neither stops the poll, because the operator may still be mid-session. The judge then refuses any unrecognized line before an expression reads the capture, keeping the workspace — so a payload shape the model did not expect costs a model fix and a `probe record`, never the session.
 
 **A toolchain failure cannot cost a capture.** The Python version, the locked environment, the harness's imports, the manifest's gates, the required tools — the family's (jq, for a manual probe, whose capture hook runs it), git, and a `command` version source's — the `PROBE_*` environment variables, and for a real run [the clean-tree rule](#the-clean-tree-rule) are all checked before the workspace exists, so a failure among them surfaces before the operator is asked to open a provider. A manual workspace is kept whatever happens after that.
+
+## A VM run
+
+A VM probe is run in two steps, because it sends chats from the user's account and the user approves how many:
+
+```sh
+export PROBE_GROK_VM=<absolute path of grok-vm.sh>
+experiments/probe request <name>... --app-version <version>
+experiments/probe run --approval <id> --max-chats <n> --max-messages <n> --model <name>...
+```
+
+**`PROBE_GROK_VM` names the driver,** `grok-vm.sh`, in the `drive-app` skill of agentconfig's grok-build-vm plugin. The driver needs a VM of its own for the app version asked for, signed in to the user's Grok account (`grok-vm.sh masters list` shows them), and Grok Build closed on this Mac. A driver that lacks an ability the probes need is refused before a VM starts.
+
+**`probe request` prints what the user decides on, and starts nothing.** It lists each probe with the most chats and messages one run of it may use, the models, the totals, and the totals with room to repeat each probe once. A model marked `(subagent)` is one that a probe's subagents ask for themselves, which the driver can neither see nor limit. The request is saved under an ID, and its last line is the command to run once the user has said yes, with the larger totals filled in. Change the totals there when the user agreed to less.
+
+**The first `probe run --approval` saves what the user granted, and one approval covers the whole list.** The totals have to cover every probe in the request, and the models have to include every one it lists. Each probe gets a VM of its own, started with only that probe's limits and chat models. Other totals or models under the same ID are refused, and so is a probe whose models or limits changed since the request: both need a new request. The checks a run makes before a workspace exists, [the clean-tree rule](#the-clean-tree-rule) among them, are made for every probe that is still to run before the first VM starts.
+
+**The same command again goes on where the last one stopped.** A probe with a result is not run again under that approval, whatever the result says. There is one exception: when a command is killed right after a probe's record was written and before the approval was marked, the next one runs that probe again, within the same totals. Only one command at a time can use an approval.
+
+**A probe that gave no result is repeated once, after every probe on the list has had its first try.** A failing probe therefore can't use up what a later one was approved for. No result means that a step failed, the judge refused the capture, the driver's files changed during the run, or the result could not be recorded, as when the probe's own code changed during it. A try that was cut off, by an interruption or by something every later probe would meet too, doesn't count as one of the two. After two tries without a result, the probe needs a new request.
+
+**What a try used is counted before it is used.** The approval, in `$XDG_STATE_HOME/agentspec/probe-approvals/<id>.json` (`~/.local/state/…` when `XDG_STATE_HOME` is unset), gets each try with its probe's full limits before its VM starts. The driver's own count replaces them when the run ends, even one that is above them. A probe starts only when what is left covers its limits, and when its code, the harness's included, is still what it was when the command began. When that code changed, a result could not be recorded, so the list ends there; a dry run goes on. When a command was killed, the next one with the same approval first counts what it used and ends the VM it left behind, as soon as its totals and models are found to match. It does so even when a later check, such as the clean-tree rule, then refuses. One killed while its VM was still starting never learned the run's ID, so the next command only names the run that is active, for you to end with `grok-vm.sh run stop` if nobody else started it.
+
+**`<package>:<variant>` in a request runs another [fixture variant](#fixture-variants),** always as a dry run, and `PROBE_FIXTURE` is refused. `PROBE_DRY_RUN=1` makes the whole list a dry run. A dry run sends the same chats, so it needs the same approval and counts as the probe's result. The workspace it keeps of the `assertion` variant can be recorded later with `experiments/probe record <package> <workspace>`, which sends nothing. That is how a new probe gets its samples and its record from one set of chats, since a record needs the committed samples first.
+
+**One run exists at a time.** A command waits for its turn behind another one, and behind a run that someone started with the driver itself, for up to `PROBE_TIMEOUT_SECONDS`. It then refuses, naming that run. A command never ends a run it did not start. One that another probe command left behind ends with `experiments/probe stop <workspace>`.
+
+**A plugin that the probe didn't install ends the list.** The user's account brings its plugins into the VM, where they could change what the agent does. The app is checked before the first chat, each time it loads plugins, and once the steps are done. The message names the plugin, to be taken off the account or turned off. An app version other than the one asked for ends the list too, and so do a driver that reports no version and a VM that can't be started.
+
+A VM run's workspace also holds these. They stay on this Mac, because the evidence and the looks hold what the app showed:
+
+| File | What it is |
+| --- | --- |
+| `session.jsonl` | What the steps observed, which the expressions read. |
+| `vm_driver.json` | The git blob id of each of the driver's files, which the record names. |
+| `vm_run.json` | The driver's ID of the run, and the ID of the approval. |
+| `prompts/` | Each message sent. |
+| `looks/` | Every text the app showed at each `look`. |
+| `evidence/` | What the driver saved when the run ended: transcripts, logs, and screenshots. |
+| `unfinished` | Why the run gave no result. The judge refuses a workspace that has it, so a run that didn't finish can never be recorded. A run that finished and that the judge refused has none, and can be recorded once the definition is right. |
+
+**`PROBE_KEEP_VM=1` keeps the VM when a step fails,** to look at the app as the steps left it. The VM of a run whose steps all passed is ended even when the judge then refuses the run. It is accepted only for an approval of one probe, since a kept VM holds up every other run. `experiments/probe stop <workspace>` ends it and counts what it used, and the approval can't go on before that. `probe stop` also ends the run of a command that was killed. It ends a run only when it is the workspace's own.
 
 ## Re-verification
 

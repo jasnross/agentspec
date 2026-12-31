@@ -11,10 +11,15 @@ A run leaves these in its workspace for the judge:
     <ws>/tool_version             the app's version, as the driver reported it
     <ws>/unfinished               only when the run gave no result; it says why
 
+It also leaves its prompts, what each look read, and the evidence the driver saved, which only a
+person reads. `probe run --approval` (`vm_runs.py`) starts the VM, and calls `arrange`, `act`,
+`end_run` and `judge` in turn.
+
 `project/` and `capture/` are arranged on this Mac and copied into the VM, so the paths in them
 are the VM's.
 """
 
+import contextlib
 import shutil
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -23,7 +28,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from probe_harness import json_values, views
+from probe_harness import console, json_values, views
 from probe_harness.capture import (
     CAPTURE_DIR,
     FX_SERVER,
@@ -38,13 +43,21 @@ from probe_harness.capture import (
     template_tree,
 )
 from probe_harness.contract import Manifest
-from probe_harness.cursor_app.driver import DriverAbility, Limits
-from probe_harness.cursor_app.session import GuestWorkspace, ModelNames, Session
+from probe_harness.cursor_app.driver import Driver, DriverAbility, DriverError, Limits
+from probe_harness.cursor_app.session import (
+    GuestWorkspace,
+    ListEnded,
+    ModelNames,
+    Session,
+    SessionSetup,
+    StepFailed,
+)
 from probe_harness.families.base import (
     GateFailure,
     JudgeResult,
     ProbeFunctions,
     WrongVersion,
+    call,
     decide,
     file_lines,
     kept_on_failure,
@@ -112,6 +125,84 @@ def arrange(package: Path, name: str, variant: str) -> Path:
     return ws
 
 
+def act(
+    driver: Driver,
+    ws: Path,
+    guest: GuestWorkspace,
+    probe: CursorAppProbe[Any],
+    app_version: str,
+) -> None:
+    """Carry out the probe in the run that <driver> has started for <ws>.
+
+    Raises `ListEnded` for a problem that every later probe would meet too, and `StepFailed`,
+    `DriverError` or `GateFailure` for one that leaves only this run without a result. The run
+    is still active afterwards; `end_run` ends it.
+    """
+    _record_app_version(driver, ws, app_version)
+    session = Session(
+        SessionSetup(
+            driver=driver,
+            ws=ws,
+            guest=guest,
+            payload=probe.payload,
+            models=probe.models,
+            needs=probe.needs,
+            hook_commands=_hook_commands(ws),
+        )
+    )
+    session.check_plugins()
+    driver.put(ws / "project", guest.project)
+    driver.put(ws / CAPTURE_DIR, guest.capture)
+    driver.put(ws / "stubs", guest.stubs)
+
+    call("steps", probe.steps, session, refusals=(StepFailed, DriverError, ListEnded))
+
+    def arrived(run: AppRun[Any]) -> bool:
+        try:
+            return run_wait_for(probe.wait_for, run)
+        except GateFailure:
+            return False
+
+    # The judge checks `wait_for` again and says what is missing, so time running out is no
+    # failure here.
+    with contextlib.suppress(StepFailed):
+        session.wait_until(arrived, timeout=WAIT_FOR_SECONDS)
+    session.check_plugins()
+
+
+def end_run(
+    driver: Driver, ws: Path, guest: GuestWorkspace, *, count: Callable[[Limits], None]
+) -> bool:
+    """End the run of <ws> and bring what it left into <ws>; return whether its VM is gone.
+
+    <count> receives what the run used, and isn't called when the driver can't say. Each
+    failure is printed, and the steps after it still run.
+    """
+    try:
+        _fetch_capture(driver, ws, guest)
+    except DriverError as e:
+        _say_failure("the capture could not be copied out of the VM", e)
+    try:
+        # Read last before the stop, which closes the app: until then a hook can still send.
+        # Whatever the versions beside it are, since the driver closes the app when a run passes
+        # its limits, and the count matters most then.
+        count(driver.status().used)
+    except (DriverError, OSError) as e:
+        _say_failure(
+            "what the run used could not be read, so what the approval counts for it stays", e
+        )
+    try:
+        evidence = driver.stop()
+    except DriverError as e:
+        _say_failure(f"the VM is still there; end it with: experiments/probe stop {ws}", e)
+        return False
+    try:
+        shutil.copytree(evidence, ws / "evidence", dirs_exist_ok=True)
+    except OSError as e:
+        _say_failure(f"the evidence could not be copied from {evidence}", e)
+    return True
+
+
 def parse[P: ProviderModel](
     ws: Path, probe: CursorAppProbe[P], *, lines: int | None = None
 ) -> AppRun[P]:
@@ -164,7 +255,7 @@ def judge(manifest: Manifest, ws: Path, probe: CursorAppProbe[Any]) -> JudgeResu
             f"it lacks something this probe waits for; see {payloads} and {ws / SESSION_FILE}.",
         )
     if probe.functions.judge is not None:
-        probe.functions.judge(run)
+        call("judge function", probe.functions.judge, run)
     return decide(probe.assertion, run)
 
 
@@ -201,6 +292,59 @@ def _materialize(package: Path, ws: Path, guest: GuestWorkspace, variant: str) -
     )
 
 
+def _record_app_version(driver: Driver, ws: Path, app_version: str) -> None:
+    """Write the app's version to `<ws>/tool_version`, refusing any but <app_version>."""
+    status = driver.status()
+    versions = {"the app": status.app_version, "its background program": status.daemon_version}
+    if not any(versions.values()):
+        raise ListEnded(
+            "the driver reports no app version: Grok Build isn't running in the VM, or the driver "
+            "is older than every VM probe needs"
+        )
+    # A wrong version comes first: every later run would meet it, whatever else is missing.
+    known = {program: version for program, version in versions.items() if version is not None}
+    if set(known.values()) != {app_version}:
+        raise ListEnded(
+            f"the run was to be on app version {app_version}, but "
+            + " and ".join(f"{program} is on {version}" for program, version in known.items())
+        )
+    for program in versions.keys() - known.keys():
+        raise GateFailure(
+            f"the driver reports no version of {program}: it isn't running, or the driver is "
+            "older than this probe needs"
+        )
+    (ws / "tool_version").write_text(f"{app_version}\n", encoding="utf-8")
+
+
+def _hook_commands(ws: Path) -> tuple[str, ...]:
+    """Every command that the arranged project's hooks run, each once, in the file's order."""
+    path = ws / "project" / ".cursor" / "hooks.json"
+    if not path.is_file():
+        return ()
+    config = json_values.loads(path.read_text(encoding="utf-8"))
+    return tuple(dict.fromkeys(_texts_at("command", config)))
+
+
+def _fetch_capture(driver: Driver, ws: Path, guest: GuestWorkspace) -> None:
+    payloads = ws / CAPTURE_DIR / "payloads.jsonl"
+    if payloads.exists():
+        return
+    found = driver.exec(
+        *("sh", "-c", 'if test -f "$1"; then echo yes; fi', "find-capture", guest.payloads)
+    )
+    # A run in which no hook fired has none, which the judge then refuses.
+    if found.strip():
+        driver.get(guest.payloads, payloads)
+
+
+def _say_failure(problem: str, failure: DriverError | OSError) -> None:
+    console.say(problem)
+    if isinstance(failure, DriverError):
+        console.say_refusal(failure)
+    else:
+        console.say(str(failure))
+
+
 def _read_observations(path: Path) -> tuple[Observation, ...]:
     if not path.is_file():
         raise GateFailure(f"no observations at {path}", "the run's steps noted nothing.")
@@ -235,7 +379,8 @@ def _refuse_another_version(ws: Path, lines: Sequence[ProviderModel | Unparsed])
         return
     version = recorded.read_text(encoding="utf-8").rstrip("\n")
     others = sorted(
-        {sent for line in lines for sent in _sent_versions(line_document(line))}
+        # However deep, since a hook may wrap the payload it got.
+        {sent for line in lines for sent in _texts_at("cursor_version", line_document(line))}
         - {version, _HEADLESS}
     )
     if others:
@@ -245,17 +390,17 @@ def _refuse_another_version(ws: Path, lines: Sequence[ProviderModel | Unparsed])
         )
 
 
-def _sent_versions(value: JsonValue) -> Iterator[str]:
-    """Every `cursor_version` in <value>, however deep: a hook may wrap the payload it got."""
+def _texts_at(key: str, value: JsonValue) -> Iterator[str]:
+    """Every text that <key> holds in <value>, however deep, in document order."""
     match value:
         case dict():
-            for key, item in value.items():
-                if key == "cursor_version" and isinstance(item, str):
+            for name, item in value.items():
+                if name == key and isinstance(item, str):
                     yield item
                 else:
-                    yield from _sent_versions(item)
+                    yield from _texts_at(key, item)
         case list():
             for item in value:
-                yield from _sent_versions(item)
+                yield from _texts_at(key, item)
         case _:
             pass

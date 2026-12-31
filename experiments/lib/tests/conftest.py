@@ -428,6 +428,7 @@ PROBE = CursorAppProbe(
     models=@models@,
     limits=@limits@,
     variants=@variants@,
+    @fields@
 )
 """
 
@@ -450,9 +451,12 @@ def put_vm_package(
     models: str = '(("Grok 4.7 High",),)',
     limits: str = "Limits(chats=1, messages=1)",
     variants: str = '("assertion",)',
+    name: str = "vm-pkg",
+    fields: str = "",
 ) -> Path:
-    """A package `vm-pkg` defining `VM_PROBE_PY`, whose fixtures use every placeholder."""
-    package = tree / "vm-pkg"
+    """A package <name> defining `VM_PROBE_PY`, whose fixtures use every placeholder. <fields>
+    is the source of more arguments for its definition."""
+    package = tree / name
     capture = package / "fixtures" / "capture"
     capture.mkdir(parents=True)
     (capture / "dump-hook.sh").write_text(
@@ -479,7 +483,8 @@ def put_vm_package(
     }
     (package / "probe.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     definition = VM_PROBE_PY
-    for key, value in (("models", models), ("limits", limits), ("variants", variants)):
+    values = {"models": models, "limits": limits, "variants": variants, "fields": fields}
+    for key, value in values.items():
         definition = definition.replace(f"@{key}@", value)
     (package / "probe.py").write_text(definition, encoding="utf-8")
     return package
@@ -566,7 +571,10 @@ class GrokVm:
 
     def configure(self, **config: Any) -> None:
         """Replace what the stand-in was told."""
-        (self.home / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        # Renamed into place, since a command under way may be reading it.
+        unfinished = self.home / "config.next"
+        unfinished.write_text(json.dumps(config), encoding="utf-8")
+        unfinished.replace(self.home / "config.json")
 
     def commands(self, *start: str) -> list[list[str]]:
         """Every command the stand-in got that begins with <start>, oldest first."""

@@ -278,14 +278,23 @@ def record_result(manifest: Manifest, ws: Path, result: JudgeResult, options: Ru
     return 0
 
 
-def call[V, R](name: str, function: Callable[[V], R], value: V) -> R:
-    """<function> over <value>; an exception it raises becomes a `GateFailure` naming <name>."""
+def call[V, R](
+    name: str,
+    function: Callable[[V], R],
+    value: V,
+    *,
+    refusals: tuple[type[Exception], ...] = (),
+) -> R:
+    """<function> over <value>; an exception it raises becomes a `GateFailure` naming <name>.
+
+    A `GateFailure` and each of <refusals> pass through: they already say what is wrong.
+    """
     try:
         return function(value)
-    except GateFailure:
-        # A definition refusing in its own words.
-        raise
     except Exception as e:
+        if isinstance(e, (GateFailure, *refusals)):
+            # A refusal in its own words.
+            raise
         raise GateFailure(
             f"the {name} raised {type(e).__name__}: {e}", detail=_traceback_lines(e)
         ) from None

@@ -12,6 +12,10 @@ session may first surface at record time. The version guard and the imports run 
 
 The definition's own preflight function and any family-specific check run next, in the
 family runner, still before a workspace exists.
+
+`probe run --approval` runs a list of probes, whose fixture variants the approval names. It
+takes each one's options from `entry_options`, which makes the checks of steps 2 to 4 that
+apply to it.
 """
 
 import os
@@ -62,21 +66,21 @@ def run(
     tools = [*family_tools, "git"]
     if isinstance(manifest.version_source, CommandSource):
         tools.append(manifest.version_source.argv[0])
-    try:
-        require_tools(*dict.fromkeys(tools))
-    except SystemExit as e:
-        raise PreflightError(int(e.code or 1)) from None
+    _require_tools(*dict.fromkeys(tools))
     dry_run, variant, timeout = _environment(variants)
     # Last, so a usage error in a `PROBE_*` variable is reported before any git work.
-    try:
-        source = source_map(package)
-        # A record names its code by blob id alone, so the ids must be committed ones.
-        refusal = clean_tree_refusal(source, package) if not dry_run else None
-    except SourceMapError as e:
-        raise PreflightError(1, *e.lines) from None
-    if refusal is not None:
-        raise PreflightError(1, *refusal)
-    return manifest, RunOptions(dry_run, variant, timeout, source)
+    return manifest, RunOptions(dry_run, variant, timeout, _checked_source(package, dry_run))
+
+
+def entry_options(package: Path, variant: str, *, dry_run: bool) -> RunOptions:
+    """The options of one entry of an approved list, raising `PreflightError` as `run` does.
+
+    With <dry_run>, nothing is recorded. A variant other than `assertion` never is.
+    """
+    _require_tools("git")
+    dry_run = dry_run or variant != ASSERTION_VARIANT
+    timeout = timeout_from_environment()
+    return RunOptions(dry_run, variant, timeout, _checked_source(package, dry_run))
 
 
 def run_options(variants: tuple[str, ...], source: Mapping[str, str]) -> RunOptions:
@@ -86,10 +90,26 @@ def run_options(variants: tuple[str, ...], source: Mapping[str, str]) -> RunOpti
 
 def dry_run_from_environment() -> bool:
     """Whether `PROBE_DRY_RUN` asks for a dry run; `PreflightError` (exit 2) if malformed."""
-    dry_run = os.environ.get("PROBE_DRY_RUN", "")
-    if dry_run not in ("", "0", "1"):
-        raise PreflightError(2, f"PROBE_DRY_RUN must be 0 or 1 (got: {dry_run})")
-    return dry_run == "1"
+    return switch_from_environment("PROBE_DRY_RUN")
+
+
+def switch_from_environment(name: str) -> bool:
+    """Whether the variable <name> is `1`; `PreflightError` (exit 2) unless it is 0, 1 or unset."""
+    value = os.environ.get(name, "")
+    if value not in ("", "0", "1"):
+        raise PreflightError(2, f"{name} must be 0 or 1 (got: {value})")
+    return value == "1"
+
+
+def timeout_from_environment() -> int:
+    """`PROBE_TIMEOUT_SECONDS`, or its default; `PreflightError` (exit 2) if malformed."""
+    # Empty is unset, as the shell's `${PROBE_TIMEOUT_SECONDS:-…}` read it.
+    text = os.environ.get("PROBE_TIMEOUT_SECONDS", "")
+    if not text:
+        return DEFAULT_TIMEOUT_SECONDS
+    if not (text.isascii() and text.isdecimal() and int(text) > 0):
+        raise PreflightError(2, f"PROBE_TIMEOUT_SECONDS must be a positive integer (got: {text})")
+    return int(text)
 
 
 def _environment(variants: tuple[str, ...]) -> tuple[bool, str, int]:
@@ -109,17 +129,27 @@ def _environment(variants: tuple[str, ...]) -> tuple[bool, str, int]:
             DISAGREEING_FIXTURE,
         )
 
-    # Empty is unset, as the shell's `${PROBE_TIMEOUT_SECONDS:-…}` read it.
-    timeout_text = os.environ.get("PROBE_TIMEOUT_SECONDS", "")
-    timeout = DEFAULT_TIMEOUT_SECONDS
-    if timeout_text:
-        if not (timeout_text.isascii() and timeout_text.isdecimal() and int(timeout_text) > 0):
-            raise PreflightError(
-                2, f"PROBE_TIMEOUT_SECONDS must be a positive integer (got: {timeout_text})"
-            )
-        timeout = int(timeout_text)
+    return dry_run, variant, timeout_from_environment()
 
-    return dry_run, variant, timeout
+
+def _checked_source(package: Path, dry_run: bool) -> dict[str, str]:
+    """<package>'s source map, which must equal `HEAD`'s ids unless this is a dry run."""
+    try:
+        source = source_map(package)
+        # A record names its code by blob id alone, so the ids must be committed ones.
+        refusal = clean_tree_refusal(source, package) if not dry_run else None
+    except SourceMapError as e:
+        raise PreflightError(1, *e.lines) from None
+    if refusal is not None:
+        raise PreflightError(1, *refusal)
+    return source
+
+
+def _require_tools(*tools: str) -> None:
+    try:
+        require_tools(*tools)
+    except SystemExit as e:
+        raise PreflightError(int(e.code or 1)) from None
 
 
 def _parse(package: Path) -> Manifest:
