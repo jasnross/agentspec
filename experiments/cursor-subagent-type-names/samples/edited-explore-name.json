@@ -1,0 +1,1376 @@
+{
+  "origin": "edited",
+  "note": "The confirming run with the `subagent_type` of the editor window's explore starts set to `Explore`. Synthetic: no fixture makes Cursor rename a type. The line of the `^explore$` entry is kept, though that matcher would not fire for `Explore`.",
+  "authored": ["Explore"],
+  "input": {
+    "lines": [
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "model_params": [{}, {}, {}],
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "hook_event_name": "",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "model_params": [{}, {}, {}],
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "hook_event_name": "",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "model_params": [{}, {}, {}],
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "hook_event_name": "",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "4d09f1dd-b5cb-4e37-a863-ce4702a3d12b",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "4d09f1dd-b5cb-4e37-a863-ce4702a3d12b",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "4d09f1dd-b5cb-4e37-a863-ce4702a3d12b",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-541d7a85-0b56-4594-971d-20340850e2d9-2\nfc_b807c5ed-ff67-9abc-b2f4-cca500cfecb7_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "subagent_type": "explore",
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "subagent_model": "composer-2.5-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "subagent_type": "explore",
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-d99da6a7-c137-4f68-8c2f-b0bb87cf255c-3\nfc_0c2d044d-16e9-938c-a989-413f9ec8a920_0",
+          "subagent_model": "composer-2.5-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "94ba9b29-7db6-4d41-96b6-0c6df58e8b7b",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "parent_conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "tool_call_id": "call-f800279a-6b7e-479e-91e4-a9595c86a023-4\nfc_47cbc1b0-7770-963e-a548-b723dce0f75a_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "parent_agent_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "14dcd460-94ad-47a7-b39f-4b4349ee4e23",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "14dcd460-94ad-47a7-b39f-4b4349ee4e23",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "generation_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-agents-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "14dcd460-94ad-47a7-b39f-4b4349ee4e23",
+          "session_id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "",
+          "model": "",
+          "model_id": "",
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "",
+          "model": "",
+          "model_id": "",
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "",
+          "model": "",
+          "model_id": "",
+          "is_background_agent": false,
+          "composer_mode": "agent",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f28a32f9-2c1e-40c4-9034-2f03c950d6c6",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f28a32f9-2c1e-40c4-9034-2f03c950d6c6",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-start",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f28a32f9-2c1e-40c4-9034-2f03c950d6c6",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-general-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_type": "general-purpose",
+          "status": "",
+          "duration_ms": 3374,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "e8c9a670-3730-46f0-a840-28972026da35",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-b8ac2e54-2904-4600-ac29-3250c1e92984-2\nfc_458885a2-46d0-95ca-ac9c-222bd9a9c223_0",
+          "subagent_type": "general-purpose",
+          "status": "",
+          "duration_ms": 3374,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "e8c9a670-3730-46f0-a840-28972026da35",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-general-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-explore-marker and use no tools.",
+            "subagent_type": "explore",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_type": "Explore",
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_model": "composer-2.5-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_type": "Explore",
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_model": "composer-2.5-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_type": "explore",
+          "status": "",
+          "duration_ms": 2404,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "0b020c29-6b2b-4366-8914-d117b8a6e6c9",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "composer-2.5-fast",
+          "subagent_id": "call-2310c89c-bc63-4933-87cf-8e0af325d0f3-3\nfc_2e417dc6-a54a-9b17-a83d-b27812834103_0",
+          "subagent_type": "explore",
+          "status": "",
+          "duration_ms": 2404,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "0b020c29-6b2b-4366-8914-d117b8a6e6c9",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-explore-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "",
+          "tool_name": "",
+          "tool_input": {
+            "description": "",
+            "prompt": "Reply with the single word probe-plan-marker and use no tools.",
+            "subagent_type": "generalPurpose",
+            "run_in_background": false
+          },
+          "tool_use_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_type": "generalPurpose",
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "tool_call_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_model": "grok-4.7-high-fast",
+          "is_parallel_worker": false,
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStart",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_type": "general-purpose",
+          "status": "",
+          "duration_ms": 2520,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "bc3d5979-ec9d-4ee4-8223-eeed99008bdd",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7-high-fast",
+          "subagent_id": "call-c7b2392f-8935-45a7-991e-d7303ab84bca-4\nfc_d87ceb0d-745b-977e-b16a-0f9f41c42eab_0",
+          "subagent_type": "general-purpose",
+          "status": "",
+          "duration_ms": 2520,
+          "parent_conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "child_conversation_id": "bc3d5979-ec9d-4ee4-8223-eeed99008bdd",
+          "message_count": 0,
+          "tool_call_count": 0,
+          "loop_count": 0,
+          "task": "Reply with the single word probe-plan-marker and use no tools.",
+          "description": "",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "subagentStop",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "parent_agent_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "user_email": "",
+          "transcript_path": null,
+          "agent_transcript_path": null
+        }
+      },
+      {
+        "case": "any",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f4e5adca-7b6e-4262-9e78-84e0569bc2b5",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "general",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f4e5adca-7b6e-4262-9e78-84e0569bc2b5",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "explore",
+        "payload": {
+          "conversation_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "generation_id": "d605bf65-596e-4ee8-9d95-25c8495525a6",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-editor-window-done",
+            "cwd": "",
+            "timeout": 30000
+          },
+          "tool_use_id": "f4e5adca-7b6e-4262-9e78-84e0569bc2b5",
+          "session_id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "3.36.19",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-subagent-type-names/2026-12-31T213550-assertion/project"
+          ],
+          "user_email": "",
+          "transcript_path": null
+        }
+      }
+    ],
+    "observations": [
+      {
+        "kind": "setting",
+        "setting": "third-party-imports",
+        "on": false
+      },
+      {
+        "kind": "chat",
+        "name": "agents",
+        "id": "d025f977-1dcc-43c5-871b-622f6a0bb672",
+        "window": "agents",
+        "model": "Grok 4.7 High Fast",
+        "blocked": false
+      },
+      {
+        "kind": "chat",
+        "name": "editor",
+        "id": "0eb08aa2-8041-4007-88f1-1bd148bf42a2",
+        "window": "editor",
+        "model": "Grok 4.7 High Fast",
+        "blocked": false
+      }
+    ]
+  },
+  "results": {
+    "assertion": {
+      "agents_window": {
+        "sends_version": false,
+        "start": {
+          "general": ["generalPurpose"],
+          "explore": ["explore"]
+        },
+        "stop": {
+          "general": [],
+          "explore": []
+        },
+        "matched_at_start": {
+          "general": ["general"],
+          "explore": ["explore"]
+        },
+        "matched_at_stop": {
+          "general": [],
+          "explore": []
+        },
+        "starts_a_plan_type": false
+      },
+      "editor_window": {
+        "sends_version": true,
+        "start": {
+          "general": ["generalPurpose"],
+          "explore": ["Explore"]
+        },
+        "stop": {
+          "general": ["general-purpose"],
+          "explore": ["explore"]
+        },
+        "matched_at_start": {
+          "general": ["general"],
+          "explore": ["explore"]
+        },
+        "matched_at_stop": {
+          "general": ["general"],
+          "explore": ["explore"]
+        },
+        "starts_a_plan_type": false
+      }
+    },
+    "wait_for": true
+  }
+}

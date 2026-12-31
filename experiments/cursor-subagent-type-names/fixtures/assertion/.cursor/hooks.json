@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} any" },
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} general" },
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} explore" }
+    ],
+    "preToolUse": [
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} any" },
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} general" },
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} explore" }
+    ],
+    "subagentStart": [
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} any" },
+      {
+        "type": "command",
+        "matcher": "^generalPurpose$|^general-purpose$",
+        "command": "{{CAPTURE_SCRIPT}} general"
+      },
+      {
+        "type": "command",
+        "matcher": "^explore$",
+        "command": "{{CAPTURE_SCRIPT}} explore"
+      }
+    ],
+    "subagentStop": [
+      { "type": "command", "command": "{{CAPTURE_SCRIPT}} any" },
+      {
+        "type": "command",
+        "matcher": "^generalPurpose$|^general-purpose$",
+        "command": "{{CAPTURE_SCRIPT}} general"
+      },
+      {
+        "type": "command",
+        "matcher": "^explore$",
+        "command": "{{CAPTURE_SCRIPT}} explore"
+      }
+    ]
+  }
+}

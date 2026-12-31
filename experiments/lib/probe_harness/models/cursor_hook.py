@@ -161,6 +161,47 @@ class CursorSubagentPayload(ProviderModel):
         )
 
 
+class CursorSubagentTypeToolInput(ProviderModel):
+    """The input of a tool that `cursor-subagent-type-names`' agents call."""
+
+    # Only a shell command carries this one.
+    command: str | MISSING = MISSING
+    # Only a call that starts a subagent carries these two.
+    subagent_type: str | MISSING = MISSING
+    prompt: str | MISSING = MISSING
+
+
+class CursorSubagentTypePayload(ProviderModel):
+    """A payload of any event `cursor-subagent-type-names` registers, with the fields it reads."""
+
+    hook_event_name: str
+    conversation_id: str
+    cursor_version: str
+    # Only tool events carry these two.
+    tool_use_id: str | MISSING = MISSING
+    tool_input: CursorSubagentTypeToolInput | MISSING = MISSING
+    # Only `subagentStart` and `subagentStop` carry these two. `task` is the subagent's prompt.
+    subagent_type: str | MISSING = MISSING
+    task: str | MISSING = MISSING
+
+    def runs(self, command: str) -> bool:
+        """Whether this is a shell command about to run, holding <command>."""
+        return (
+            self.hook_event_name == "preToolUse"
+            and self.tool_input is not MISSING
+            and self.tool_input.command is not MISSING
+            and command in self.tool_input.command
+        )
+
+
+class CursorSubagentTypeEnvelope(ProviderModel):
+    """What `cursor-subagent-type-names`' hook writes per invocation: the case its `hooks.json`
+    entry names, around the payload."""
+
+    case: str
+    payload: CursorSubagentTypePayload
+
+
 class CursorMcpPayload(ProviderModel):
     """A payload of the three tool events."""
 

@@ -243,6 +243,81 @@ def _identity_task(chat: str, version: str, window: str, *, stops: int) -> list[
     ]
 
 
+def _type_sends() -> list[_Line]:
+    return [
+        {"lines": _type_chat(_chat_id(0), _HEADLESS, "agents", stops=False)},
+        {"lines": _type_chat(_chat_id(1), _VERSION, "editor", stops=True)},
+    ]
+
+
+def _chat_id(sent_before: int) -> str:
+    """The ID the stand-in gives a chat that <sent_before> messages came before."""
+    return f"00000000-0000-4000-8000-{sent_before:012}"
+
+
+def _type_chat(chat: str, version: str, window: str, *, stops: bool) -> list[_Line]:
+    """A chat that starts a general-purpose, an explore and a planning subagent. Cursor has no
+    planning type, so the third is a general-purpose one."""
+
+    def every(payload: _Line) -> list[_Line]:
+        return _cased(payload, "any", "general", "explore")
+
+    def command(text: str) -> list[_Line]:
+        return every(_event("preToolUse", chat, version, tool_input={"command": text}))
+
+    def subagent(prompt: str, case: str, start: str, stop: str) -> list[_Line]:
+        call = {"subagent_type": start, "prompt": prompt}
+        events = [("subagentStart", start), *([("subagentStop", stop)] if stops else [])]
+        return [
+            *every(
+                _event("preToolUse", chat, version, tool_use_id=f"call {prompt}", tool_input=call)
+            ),
+            *(
+                line
+                for event, name in events
+                for line in _cased(
+                    _event(event, chat, version, subagent_type=name, task=prompt), "any", case
+                )
+            ),
+        ]
+
+    general, explore, plan = _TYPE_PROMPTS
+    return [
+        *every(_event("sessionStart", chat, version)),
+        *command(f"echo probe-{window}-window-start"),
+        *subagent(general, "general", "generalPurpose", "general-purpose"),
+        *subagent(explore, "explore", "explore", "explore"),
+        *subagent(plan, "general", "generalPurpose", "general-purpose"),
+        *command(f"echo probe-{window}-window-done"),
+    ]
+
+
+def _cased(payload: _Line, *cases: str) -> list[_Line]:
+    """<payload> as `cursor-subagent-type-names`' hook writes it, once for each of <cases>."""
+    return [{"case": case, "payload": payload} for case in cases]
+
+
+# The prompts of the general-purpose, the explore and the planning subagent.
+_TYPE_PROMPTS = tuple(
+    f"Reply with the single word probe-{kind}-marker and use no tools."
+    for kind in ("general", "explore", "plan")
+)
+
+
+def _type_task(window: str) -> str:
+    general, explore, plan = _TYPE_PROMPTS
+    return (
+        "Do these steps in order, one at a time. Wait for each subagent to finish before the "
+        "next step, and give each one exactly the prompt written here.\n"
+        f"1. Run this shell command: echo probe-{window}-window-start\n"
+        f"2. Start one general-purpose subagent with this prompt: {general}\n"
+        f"3. Start one explore subagent with this prompt: {explore}\n"
+        "4. Start one planning subagent, of the type plan if you have one and of the closest type "
+        f"you have if not, with this prompt: {plan}\n"
+        f"5. Run this shell command: echo probe-{window}-window-done"
+    )
+
+
 _BLOCK_NOTICE = [
     {"writer": "app", "text": "Submission blocked by hook"},
     {"writer": "app", "text": "KESTREL-41: the probe blocked this prompt."},
@@ -334,6 +409,22 @@ def _app_actions(grok_vm: GrokVm) -> list[str]:
             ],
             60,
             id="cursor-subagent-identity",
+        ),
+        pytest.param(
+            "cursor-subagent-type-names",
+            _type_sends(),
+            [],
+            [
+                "set-imports off",
+                "restart",
+                f"new-chat agents: {_type_task('agents')}",
+                "wait-reply",
+                "open-project editor",
+                f"new-chat editor: {_type_task('editor')}",
+                "wait-reply",
+            ],
+            60,
+            id="cursor-subagent-type-names",
         ),
     ],
 )

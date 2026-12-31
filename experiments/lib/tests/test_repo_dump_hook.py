@@ -1,10 +1,11 @@
 """The Cursor packages' capture hooks, `fixtures/capture/dump-hook.sh`.
 
 Each hook is templated into a workspace the way the runner templates it, then driven with
-hand-written payloads. `cursor-hook-tool-names` and `cursor-hook-mcp-calls` have hooks of their
-own, which wrap each payload in the case their first argument names and take a lock before they
-append. The second also blocks one call. `cursor-subagent-identity` has its own hook too, which
-takes the same lock and appends the payload as it is.
+hand-written payloads. `cursor-hook-tool-names`, `cursor-hook-mcp-calls` and
+`cursor-subagent-type-names` have hooks of their own, which wrap each payload in the case their
+first argument names and take a lock before they append. The second also blocks one call.
+`cursor-subagent-identity` has its own hook too, which takes the same lock and appends the
+payload as it is.
 """
 
 import json
@@ -26,7 +27,9 @@ MCP_HOOK_PACKAGE = EXPERIMENTS_DIR / "cursor-hook-mcp-calls"
 DENY = {"permission": "deny", "user_message": "The probe blocked this call."}
 
 
-@pytest.fixture(params=["cursor-hook-tool-names", "cursor-hook-mcp-calls"])
+@pytest.fixture(
+    params=["cursor-hook-tool-names", "cursor-hook-mcp-calls", "cursor-subagent-type-names"]
+)
 def case_hook_package(request: pytest.FixtureRequest) -> Path:
     """Each package whose hook wraps its payload in a case."""
     return EXPERIMENTS_DIR / str(request.param)
