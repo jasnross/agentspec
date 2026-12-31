@@ -1,6 +1,12 @@
 {
   "version": 1,
   "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "command": "{{CAPTURE_SCRIPT}}"
+      }
+    ],
     "preToolUse": [
       {
         "type": "command",

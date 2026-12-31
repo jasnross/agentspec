@@ -22,6 +22,12 @@ class CursorHookPayload(ProviderModel):
     subagent_type: str | MISSING = MISSING
     # Only `subagentStart` carries its resolved model.
     subagent_model: str | MISSING = MISSING
+    # Only tool events carry the tool's input.
+    tool_input: RawJson | MISSING = MISSING
+
+    def runs(self, command: str) -> bool:
+        """Whether this is a shell command about to run, holding <command>."""
+        return _runs(self, command)
 
 
 class UnparsedPayload(ProviderModel):
@@ -106,14 +112,23 @@ class CursorAnswerLine(ProviderModel):
         return _runs(self.payload, text)
 
 
+class CursorSubagentToolInput(ProviderModel):
+    """The input of a tool that `cursor-subagent-identity`'s agents call."""
+
+    # Only a shell command carries this one.
+    command: str | MISSING = MISSING
+    # Only a call that starts a subagent carries this one.
+    subagent_type: str | MISSING = MISSING
+
+
 class CursorSubagentPayload(ProviderModel):
-    """A tool event or a subagent's start or stop, with the IDs `cursor-subagent-identity` reads."""
+    """A payload of any event `cursor-subagent-identity` registers, with the IDs it reads."""
 
     hook_event_name: str
     conversation_id: str
     cursor_version: str
     # Only tool events carry the tool's input.
-    tool_input: RawJson | MISSING = MISSING
+    tool_input: CursorSubagentToolInput | MISSING = MISSING
     # Every event from inside a subagent carries `parent_agent_id`, and so do a subagent's own
     # start and stop. A main conversation's tool calls do not.
     parent_agent_id: str | MISSING = MISSING
@@ -130,7 +145,20 @@ class CursorSubagentPayload(ProviderModel):
 
     def runs(self, command: str) -> bool:
         """Whether this is a shell command about to run, holding <command>."""
-        return _runs(self, command)
+        return (
+            self.hook_event_name == "preToolUse"
+            and self.tool_input is not MISSING
+            and self.tool_input.command is not MISSING
+            and command in self.tool_input.command
+        )
+
+    def launches(self, subagent_type: str) -> bool:
+        """Whether this is a call about to start a subagent of <subagent_type>."""
+        return (
+            self.hook_event_name == "preToolUse"
+            and self.tool_input is not MISSING
+            and self.tool_input.subagent_type == subagent_type
+        )
 
 
 class CursorMcpPayload(ProviderModel):
@@ -219,7 +247,7 @@ def reported(
     return False if any(a in command for command in commands for a in answers) else None
 
 
-def _runs(payload: CursorAnswerPayload | CursorSubagentPayload, text: str) -> bool:
+def _runs(payload: CursorHookPayload | CursorAnswerPayload, text: str) -> bool:
     """Whether <payload> is a shell command about to run, holding <text>.
 
     Only the shell tool's input has a `command`, which tells the command itself from a

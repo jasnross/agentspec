@@ -531,8 +531,8 @@ class Chat:
 def _shows(text: ScreenText, window: Window) -> bool:
     """Whether finding a sought text in <text> can mean that the app showed it.
 
-    The driver marks the app's own texts in the Agents Window, and every text in an editor
-    window as `unknown`.
+    In the Agents Window the driver marks as `app` only the texts it knows to be the app's own, and
+    any other text of the app's is `unknown`. In an editor window every text is `unknown`.
     """
     return text.writer == "app" or (window == "editor" and text.writer == "unknown")
 

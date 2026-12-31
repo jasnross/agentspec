@@ -102,12 +102,10 @@ SHELL_COMMAND_PACKAGES = [
     "cursor-hook-tool-names",
     "cursor-post-tool-context",
     "cursor-pre-compact-output",
-    "cursor-prompt-block-output",
     "cursor-session-end-output",
     "cursor-stop-follow-up",
     "cursor-stop-several-hooks",
     "cursor-subagent-deny-output",
-    "cursor-subagent-identity",
     "cursor-subagent-start-context",
     "cursor-subagent-stop-follow-up",
 ]

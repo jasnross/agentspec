@@ -3,7 +3,7 @@
 #
 # This runs inside a live provider session, so its contract is absolute: always
 # print `{}` and always exit 0. The trap enforces that on every path. A failed
-# capture is caught downstream, where the manual judge refuses an empty capture
+# capture is caught downstream, where the judge refuses an empty capture
 # rather than recording it.
 set -uo pipefail
 trap 'printf "{}\n"; exit 0' EXIT

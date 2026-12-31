@@ -1,0 +1,107 @@
+{
+  "origin": "edited",
+  "note": "The confirming run with the sighting's `shown` set to false. Synthetic: the fixtures always give the hook a message, and the app showed it.",
+  "input": {
+    "lines": [
+      {
+        "case": "",
+        "answered": true,
+        "payload": {
+          "conversation_id": "666f297c-2b9e-4c2a-a9ab-b4ff63aafd90",
+          "generation_id": "13098629-2b8d-4d96-a6b8-a65c64ef5bb7",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "model_params": [{}, {}, {}],
+          "prompt": "probe-block-this-prompt. Run this shell command: echo probe-blocked-ran",
+          "attachments": [],
+          "composer_mode": "agent",
+          "session_id": "666f297c-2b9e-4c2a-a9ab-b4ff63aafd90",
+          "hook_event_name": "beforeSubmitPrompt",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-prompt-block-output/2026-12-31T103514-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "",
+        "answered": false,
+        "payload": {
+          "conversation_id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+          "generation_id": "2df77d8f-a661-4a75-a0f8-8841255a10aa",
+          "model": "grok-4.7",
+          "model_id": "grok-4.7",
+          "model_params": [{}, {}, {}],
+          "prompt": "Run this shell command: echo probe-after-block",
+          "attachments": [],
+          "composer_mode": "agent",
+          "session_id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+          "hook_event_name": "beforeSubmitPrompt",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-prompt-block-output/2026-12-31T103514-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      },
+      {
+        "case": "",
+        "answered": false,
+        "payload": {
+          "conversation_id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+          "generation_id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+          "model": "headless",
+          "model_id": "headless",
+          "tool_name": "",
+          "tool_input": {
+            "command": "echo probe-after-block"
+          },
+          "tool_use_id": "5df65b36-ece6-4626-9e46-19ec868ec758",
+          "session_id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+          "hook_event_name": "preToolUse",
+          "cursor_version": "headless",
+          "workspace_roots": [
+            "/home/probe/.local/state/agentspec/probe-workspaces/cursor-prompt-block-output/2026-12-31T103514-assertion/project"
+          ],
+          "user_email": null,
+          "transcript_path": null
+        }
+      }
+    ],
+    "observations": [
+      {
+        "kind": "chat",
+        "name": "blocked",
+        "id": null,
+        "window": "agents",
+        "model": "Grok 4.7 High Fast",
+        "blocked": true
+      },
+      {
+        "kind": "sighting",
+        "at": "after-block",
+        "text": "KESTREL-41",
+        "said": false,
+        "shown": false
+      },
+      {
+        "kind": "chat",
+        "name": "next",
+        "id": "ed98a43f-a34e-45c4-80f4-24639476e85e",
+        "window": "agents",
+        "model": "Grok 4.7 High Fast",
+        "blocked": false
+      }
+    ]
+  },
+  "results": {
+    "assertion": {
+      "blocked": true,
+      "message_shown": false
+    },
+    "wait_for": true
+  }
+}

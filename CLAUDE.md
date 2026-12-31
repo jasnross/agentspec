@@ -38,7 +38,7 @@ just install                    # install binary locally
 just shellcheck                 # lint the provider-run probe scripts
 just probe-lint                 # ruff + mypy --strict over the probe harness and every probe.py
 just probe-test                 # run the probe harness test suite (pytest)
-just probe-run                  # run the free probes; costlier ones are listed with the flag that frees them
+just probe-run                  # run the free probes; costlier ones are listed with what frees them
 just probe-run --billed         # additionally run the probes that spend model quota
 just probe-run --manual         # additionally run the probes that block on a live provider session
 just probe-run --all            # every driver but vm; flags stack, so --billed --manual is the same thing

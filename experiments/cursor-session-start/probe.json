@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "provider": "cursor",
-  "driver": "manual",
+  "driver": "vm",
   "depth": null,
   "question": "Does Cursor's sessionStart hook fire again when a conversation is resumed?",
   "version_source": {
-    "kind": "capture"
+    "kind": "vm"
   },
   "assertion": {
     "expected": {

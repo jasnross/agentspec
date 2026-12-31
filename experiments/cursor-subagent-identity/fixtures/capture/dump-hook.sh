@@ -2,9 +2,9 @@
 # Capture hook: append the payload as one JSON line, then get out of the way.
 #
 # This runs inside a live provider session, so its contract is absolute: always
-# print `{}` and always exit 0. The trap enforces that on every path. The manual
-# judge refuses an empty capture, and the probe's own judge refuses one holding an
-# `unparsed` line. Nothing downstream sees a payload that jq or the append lost.
+# print `{}` and always exit 0. The trap enforces that on every path. The
+# family's judge refuses an empty capture, and the probe's own judge refuses one holding
+# an `unparsed` line. Nothing downstream sees a payload that jq or the append lost.
 set -uo pipefail
 trap 'printf "{}\n"; exit 0' EXIT
 

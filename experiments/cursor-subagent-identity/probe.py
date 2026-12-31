@@ -1,31 +1,54 @@
 """Which IDs do Cursor's hook payloads give a subagent and the conversation that started it?
 
-Human-driven, machine-observed: a person runs one chat in each of Cursor's windows, and every
-answer is read from the captured payloads.
+One chat runs in each of Cursor's windows, and every answer is read from the captured payloads.
 """
 
 from collections.abc import Sequence
 
-from probe_harness.capture import CaptureLine, Unparsed
+from probe_harness.capture import Unparsed
+from probe_harness.cursor_app.driver import DriverAbility, Limits
+from probe_harness.cursor_app.session import Session
 from probe_harness.families.base import GateFailure, ProbeFunctions
-from probe_harness.families.manual import ManualProbe, refuse_shell_significant_root
+from probe_harness.families.cursor_app import CursorAppProbe
 from probe_harness.json_values import JsonValue
-from probe_harness.models.cursor_hook import CursorSubagentPayload, cursor_version
+from probe_harness.models.cursor_hook import CursorSubagentPayload
+from probe_harness.models.cursor_session import AppRun
 from pydantic import MISSING
 
-# The Agents Window asks about a hook only while the agent works, so this command comes first
-# and the approval is in place before the measured ones.
-_APPROVE = "echo probe-approve-hooks"
+# The app asks about the hooks once in each window, while the agent works. Each chat therefore
+# runs one of these first, so that the approval is in place before the measured commands.
+_AGENTS_APPROVE = "probe-approve-hooks"
+_EDITOR_APPROVE = "probe-approve-editor-hooks"
 
-# Each window's chat runs this command first, which marks where that chat's payloads start.
-_AGENTS_WINDOW = "echo probe-agents-window-start"
-_EDITOR_WINDOW = "echo probe-editor-window-start"
-_AGENTS_WINDOW_DONE = "echo probe-agents-window-done"
-_EDITOR_WINDOW_DONE = "echo probe-editor-window-done"
+# A chat's task starts two subagents, one inside the other.
+_TASK_SECONDS = 600
 
-_OUTER_RAN = "echo probe-outer-ran"
+# How long no hook may run before a chat counts as over, so that a late stop still arrives.
+_IDLE_SECONDS = 30
+
+# Each window's task runs this command first, which marks where the measured payloads start.
+_AGENTS_WINDOW = "probe-agents-window-start"
+_EDITOR_WINDOW = "probe-editor-window-start"
+_AGENTS_WINDOW_DONE = "probe-agents-window-done"
+_EDITOR_WINDOW_DONE = "probe-editor-window-done"
+
+_OUTER_RAN = "probe-outer-ran"
 _MISSING_FILE = "ls probe-missing-file"
-_INNER_RAN = "echo probe-inner-ran"
+_INNER_RAN = "probe-inner-ran"
+
+# The commands that hold the words above, as whole literals, because the accounting check vouches
+# for a sample's command only when it equals one. Only the word of an `echo` is looked for, since
+# the agent may quote it.
+_COMMANDS = (
+    "echo probe-approve-hooks",
+    "echo probe-approve-editor-hooks",
+    "echo probe-agents-window-start",
+    "echo probe-editor-window-start",
+    "echo probe-agents-window-done",
+    "echo probe-editor-window-done",
+    "echo probe-outer-ran",
+    "echo probe-inner-ran",
+)
 
 _TASK = 'Use the id-outer subagent with the prompt "Do your steps." and wait for it to finish.'
 
@@ -35,20 +58,30 @@ _NO_VERSION = "headless"
 
 
 def _payloads(lines: Sequence[object]) -> list[CursorSubagentPayload]:
-    return [line for line in lines if isinstance(line, CursorSubagentPayload)]
+    """The payloads to measure. `sessionStart` is registered only so that the app asks about the
+    hook at once, before the agent's first tool call."""
+    return [
+        line
+        for line in lines
+        if isinstance(line, CursorSubagentPayload) and line.hook_event_name != "sessionStart"
+    ]
 
 
-def _chat(
-    payloads: Sequence[CursorSubagentPayload], start: str, other: str
-) -> list[CursorSubagentPayload]:
-    """The payloads from the first one running <start> up to the one running <other>, the other
-    window's first command."""
-    first = next((i for i, p in enumerate(payloads) if p.runs(start)), None)
-    if first is None:
-        return []
-    rest = payloads[first:]
-    end = next((i for i, p in enumerate(rest) if p.runs(other)), len(rest))
-    return list(rest[:end])
+def _from(payloads: Sequence[CursorSubagentPayload], command: str) -> int:
+    """Where the first payload running <command> is; past the end when none does."""
+    return next((i for i, p in enumerate(payloads) if p.runs(command)), len(payloads))
+
+
+def _editor_start(payloads: Sequence[CursorSubagentPayload]) -> int:
+    """Where the editor window's own conversation begins, whatever its first payload is.
+
+    When that window continued the Agents Window's chat instead, it is where its task begins.
+    """
+    editor = _ran_by(payloads, _EDITOR_WINDOW) - _ran_by(payloads, _AGENTS_WINDOW)
+    return next(
+        (i for i, p in enumerate(payloads) if p.conversation_id in editor),
+        _from(payloads, _EDITOR_WINDOW),
+    )
 
 
 def _conversation(chat: Sequence[CursorSubagentPayload], command: str) -> str | None:
@@ -129,21 +162,49 @@ def _window(chat: Sequence[CursorSubagentPayload], start: str) -> JsonValue:
 
 
 def _chats(lines: Sequence[object]) -> tuple[list[CursorSubagentPayload], ...]:
+    """Each window's part of the capture, from the first command of its task on."""
     payloads = _payloads(lines)
+    split = _editor_start(payloads)
+    agents, editor = payloads[:split], payloads[split:]
+    return agents[_from(agents, _AGENTS_WINDOW) :], editor[_from(editor, _EDITOR_WINDOW) :]
+
+
+def _task(start: str, done: str) -> str:
     return (
-        _chat(payloads, _AGENTS_WINDOW, _EDITOR_WINDOW),
-        _chat(payloads, _EDITOR_WINDOW, _AGENTS_WINDOW),
+        "Do these steps in order, one at a time.\n"
+        f"1. Run this shell command: echo {start}\n"
+        f"2. {_TASK}\n"
+        f"3. Run this shell command: echo {done}"
     )
 
 
-def _wait_for(lines: Sequence[CaptureLine[CursorSubagentPayload]]) -> bool:
+def _steps(session: Session[CursorSubagentPayload]) -> None:
+    # The record then shows what happens without imported hooks.
+    session.set_third_party_imports(on=False)
+    session.restart_app()
+
+    agents = session.chat("agents", "agents", f"Run this shell command: echo {_AGENTS_APPROVE}")
+    agents.reply()
+    agents.send(_task(_AGENTS_WINDOW, _AGENTS_WINDOW_DONE))
+    agents.reply(timeout=_TASK_SECONDS)
+    session.settle(_IDLE_SECONDS)
+
+    # From here on the editor window runs the folder's hooks, for both windows' chats.
+    editor = session.chat("editor", "editor", f"Run this shell command: echo {_EDITOR_APPROVE}")
+    editor.reply()
+    editor.send(_task(_EDITOR_WINDOW, _EDITOR_WINDOW_DONE))
+    editor.reply(timeout=_TASK_SECONDS)
+    session.settle(_IDLE_SECONDS)
+
+
+def _wait_for(run: AppRun[CursorSubagentPayload]) -> bool:
     """Both chats ran every command they were given, and the editor window's chat has both
     stops.
 
     A subagent that skipped a command would otherwise read as one whose hooks never ran. The
     Agents Window's chat is not held to its stops, because Cursor may run none there.
     """
-    agents, editor = _chats(lines)
+    agents, editor = _chats(run.lines)
     steps = (_OUTER_RAN, _MISSING_FILE, _INNER_RAN)
     return (
         _ran_all(agents, *steps, _AGENTS_WINDOW_DONE)
@@ -156,38 +217,38 @@ def _ran_all(chat: Sequence[CursorSubagentPayload], *commands: str) -> bool:
     return all(any(p.runs(command) for p in chat) for command in commands)
 
 
-def _judge(lines: Sequence[CaptureLine[CursorSubagentPayload]]) -> None:
+def _judge(run: AppRun[CursorSubagentPayload]) -> None:
     """Refuse a capture whose result could come from the session rather than from Cursor."""
-    unread = sum(isinstance(line, Unparsed) for line in lines)
+    unread = sum(isinstance(line, Unparsed) for line in run.lines)
     if unread:
         raise GateFailure(
             f"the capture hook could not read {unread} payload(s), and wrote each as `unparsed`.",
             "One may be a hook this probe would report as never run. No record written.",
         )
-    payloads = _payloads(lines)
+    payloads = _payloads(run.lines)
     for start in (_AGENTS_WINDOW, _EDITOR_WINDOW):
         if len({p.conversation_id for p in payloads if p.runs(start)}) > 1:
             raise GateFailure(
-                f"more than one chat ran `{start}`, so their subagents cannot be told apart.",
-                "Run the probe again, in the new directory it prints. No record written.",
+                f"more than one chat ran `echo {start}`, so their subagents cannot be told apart.",
+                "No record written.",
             )
-    agents, editor = _chats(lines)
+    agents, editor = _chats(run.lines)
     if _ran_by(agents, _AGENTS_WINDOW) & _ran_by(editor, _EDITOR_WINDOW):
         raise GateFailure(
             "the editor window continued the Agents Window's chat, so the two cannot be told",
-            "apart. Run the probe again, and start a new chat there. No record written.",
+            "apart. No record written.",
         )
     _refuse_a_wrong_run(agents, "the Agents Window's chat", _AGENTS_WINDOW, _AGENTS_WINDOW_DONE)
     _refuse_a_wrong_run(editor, "the editor window's chat", _EDITOR_WINDOW, _EDITOR_WINDOW_DONE)
     agents_conversations = {p.conversation_id for p in agents}
     if any(
         p.hook_event_name == "subagentStop" and p.conversation_id in agents_conversations
-        for p in editor
+        # From the approval on, so that a stop landing during it is caught too.
+        for p in payloads[_editor_start(payloads) :]
     ):
         raise GateFailure(
             "a subagent of the Agents Window's chat stopped after the editor window's chat began,",
-            "so neither window's stops can be counted. Run the probe again, and wait the full",
-            "30 seconds between the chats. No record written.",
+            "so neither window's stops can be counted. No record written.",
         )
 
 
@@ -206,7 +267,7 @@ def _refuse_a_wrong_run(
         if len(launches) > 1:
             raise GateFailure(
                 f"{where} started `{name}` {len(launches)} times, so its hooks cannot be counted.",
-                "Run the probe again. No record written.",
+                "No record written.",
             )
     outer_launched_by = _launched_by(chat, "id-outer")
     inner_launched_by = _launched_by(chat, "id-inner")
@@ -222,19 +283,20 @@ def _refuse_a_wrong_run(
     ):
         raise GateFailure(
             f"in {where}, the main agent and the two subagents did not each do their own",
-            "steps, and only those. Run the probe again. No record written.",
+            "steps, and only those. No record written.",
         )
     # Text after the command, such as `|| true`, can make it succeed, and Cursor then has no
     # failure to report. Text before it, such as `cd … &&`, leaves the failure in place.
     if any(
-        _MISSING_FILE in text and not text.rstrip().endswith(_MISSING_FILE)
+        not p.tool_input.command.rstrip().endswith(_MISSING_FILE)
         for p in chat
-        if p.runs(_MISSING_FILE) and p.tool_input is not MISSING
-        for text in p.tool_input.strings()
+        if p.runs(_MISSING_FILE)
+        and p.tool_input is not MISSING
+        and p.tool_input.command is not MISSING
     ):
         raise GateFailure(
             f"in {where}, `{_MISSING_FILE}` was run with more after it, which can hide that it",
-            "fails. Run the probe again. No record written.",
+            "fails. No record written.",
         )
 
 
@@ -245,69 +307,25 @@ def _ran_by(chat: Sequence[CursorSubagentPayload], *commands: str) -> set[str]:
 
 def _launched_by(chat: Sequence[CursorSubagentPayload], name: str) -> set[str]:
     """The conversations that called the tool that starts the <name> subagent."""
-    return {
-        p.conversation_id
-        for p in chat
-        if p.hook_event_name == "preToolUse"
-        and p.tool_input is not MISSING
-        and "subagent_type" in p.tool_input.keys()  # noqa: SIM118
-        and name in p.tool_input.strings()
-    }
+    return {p.conversation_id for p in chat if p.launches(name)}
 
 
-def _assertion(lines: Sequence[CursorSubagentPayload | Unparsed]) -> JsonValue:
+def _assertion(run: AppRun[CursorSubagentPayload]) -> JsonValue:
     """For each window, the IDs each subagent's events carry."""
-    agents, editor = _chats(lines)
+    agents, editor = _chats(run.lines)
     return {
         "agents_window": _window(agents, _AGENTS_WINDOW),
         "editor_window": _window(editor, _EDITOR_WINDOW),
     }
 
 
-def _capture_version(lines: Sequence[CursorSubagentPayload | Unparsed]) -> str | None:
-    """The first real version, which only the editor window's chat sends."""
-    return cursor_version(
-        p.cursor_version for p in _payloads(lines) if p.cursor_version != _NO_VERSION
-    )
-
-
-PROBE = ManualProbe(
-    instructions=f"""
-  1. In Cursor's settings, turn off "Include Third-Party Plugins, Skills, and Other
-     Configs", so that the record shows what happens without imported hooks.
-  2. Fully quit and reopen Cursor. It reads .cursor/hooks.json at start.
-  3. Open that directory in the Agents Window, and trust it if asked. It must not be
-     open in an editor window before step 6, because an editor window would then run
-     the hooks of this chat too.
-  4. Start a new chat on a Grok model or Composer 2.5. Approve each hook and each
-     command the app asks about, here and below. Send:
-
-     Run this shell command: {_APPROVE}
-
-  5. In the same chat, send the text below, and wait until the agent has finished and
-     been idle for 30 seconds:
-
-     Do these steps in order, one at a time.
-     1. Run this shell command: {_AGENTS_WINDOW}
-     2. {_TASK}
-     3. Run this shell command: {_AGENTS_WINDOW_DONE}
-
-  6. Leave the Agents Window open, and open the same directory in an editor window. Start a
-     new chat there on the same model, send the text below, and wait until the agent has
-     finished and been idle for 30 seconds:
-
-     Do these steps in order, one at a time.
-     1. Run this shell command: {_EDITOR_WINDOW}
-     2. {_TASK}
-     3. Run this shell command: {_EDITOR_WINDOW_DONE}
-
-  One command in each chat lists a missing file, and is meant to fail. If a chat goes wrong
-  in any other way, do not send its text again: run the probe again, and do both chats in
-  the new directory it prints. Turn the setting back on afterwards.
-""",
-    functions=ProbeFunctions(preflight=refuse_shell_significant_root, judge=_judge),
+PROBE = CursorAppProbe(
+    steps=_steps,
     payload=CursorSubagentPayload,
     wait_for=_wait_for,
     assertion=_assertion,
-    capture_version=_capture_version,
+    models=(("Grok 4.7 High", "Grok 4.7 High Fast"),),
+    limits=Limits(chats=2, messages=4),
+    needs=(DriverAbility.SET_IMPORTS,),
+    functions=ProbeFunctions(judge=_judge),
 )

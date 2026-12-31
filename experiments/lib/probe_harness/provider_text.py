@@ -374,6 +374,7 @@ CATALOG: tuple[Entry, ...] = (
         "workspace_roots",
     ),
     Entry("cursor", "the key of a file's path in the tool input Cursor passes a hook", "file_path"),
+    Entry("cursor", "the key of a command's time limit in that tool input", "timeout"),
     Entry(
         "cursor",
         "a Cursor version",

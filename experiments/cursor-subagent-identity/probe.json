@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "provider": "cursor",
-  "driver": "manual",
+  "driver": "vm",
   "depth": null,
   "question": "Which IDs do Cursor's hook payloads give a subagent, and the conversation that started it, when the subagent starts, calls a tool, and stops?",
   "version_source": {
-    "kind": "capture"
+    "kind": "vm"
   },
   "assertion": {
     "expected": {

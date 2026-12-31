@@ -4,19 +4,22 @@
 
 **Why it matters.** It drives shipped adapter behavior — see `CursorAdapter::session_start_fires_on_resume` in `src/adapters/cursor.rs` and `compile_specs`'s parity gate in `src/compile.rs`. Cursor's answer differs from Claude's, which is why the two providers need separate handling and why this is a separate package from `claude-session-start`.
 
-**Driver:** `manual`. A person must drive Cursor for the probe to run. The answer is counted from the capture by the assertion, `_assertion` in `probe.py`, so no person interprets it.
+**Driver:** `vm`. A script, `_steps` in `probe.py`, operates the app in a VM. The answer is counted from the capture by `_assertion`, so no person interprets it.
 
 ## Running it
 
 ```sh
-experiments/probe run cursor-session-start
+experiments/probe request cursor-session-start --app-version 3.36.19
+experiments/probe run --approval <id> --max-chats <n> --max-messages <n> --model "Grok 4.7 High" --model "Grok 4.7 High Fast"
 ```
 
-1. Open Cursor on the printed workspace
-2. Fully quit and reopen Cursor — it reads `hooks.json` at start
-3. Submit a prompt in a new conversation
-4. Fully quit Cursor, reopen it, and **resume that same conversation** from the conversation list
-5. Submit another prompt in the resumed conversation
+The first command prints the second, filled in, for the user to approve. [A VM run](../README.md#a-vm-run) says what the VM needs.
+
+One run uses at most 1 chat and 2 messages, on Grok 4.7 at high reasoning effort. It takes whichever of the two names the app's menu lists. In the Agents Window, the script:
+
+1. Sends a prompt in a new chat, which asks for the command `echo probe-before-resume`
+2. Quits the app, opens it again, and opens that same chat
+3. Sends a second prompt there, which asks for `echo probe-after-resume`
 
 ## The assertion has three parts, and all three must hold
 
@@ -24,11 +27,13 @@ experiments/probe run cursor-session-start
 "expected": { "resumed": true, "fired": true, "after_resume": 0 }
 ```
 
-- **`resumed`** — at least two `beforeSubmitPrompt` payloads, all carrying one `conversation_id`. This is the machine check that the operator actually resumed rather than starting a second conversation.
+- **`resumed`** — at least two `beforeSubmitPrompt` payloads, all carrying one `conversation_id`. This is the check that the second prompt went to the resumed chat rather than to a new one.
 - **`fired`** — `sessionStart` fired at least once _for that conversation_. The positive signal: the event demonstrably works here.
-- **`after_resume`** — `sessionStart` fired zero times for that conversation after the first prompt. The finding itself.
+- **`after_resume`** — `sessionStart` fired zero times for that conversation after the first prompt's command. The finding itself.
 
-"That conversation" is the prompts' conversation, or the lexically first of them when the prompts disagree, which is the case `resumed` already reports as `false`. With no prompt there is no conversation to count for, so `fired` is `false` and `after_resume` is `0`. A line the capture hook could not parse as JSON, its `{"unparsed": …}` fallback, still holds its position in the capture, so it can shift the after-the-first-prompt window but is never counted.
+"That conversation" is the prompts' conversation, or the lexically first of them when the prompts disagree, which is the case `resumed` already reports as `false`. With no prompt there is no conversation to count for, so `fired` is `false` and `after_resume` is `0`.
+
+**Why the count starts at the first command, not at the first prompt.** The app starts the `sessionStart` hook and the first prompt's hook at the same time, so either can write its line first. In this package's run the `sessionStart` line came first. In an earlier run in a VM, on the same version, one chat's prompt line came first, and a count from the prompt would have taken the chat's own `sessionStart` for one of the resume. The agent's command comes after both. The wrong version `counted-from-the-first-prompt` holds the samples to this.
 
 Every part was added because a run without it produced a misleading verdict.
 
@@ -38,50 +43,56 @@ Every part was added because a run without it produced a misleading verdict.
 
 **Why both `fired` and `after_resume` are scoped to that conversation.** Cursor may open a conversation of its own on relaunch, firing a legitimate `sessionStart` for a different id. Counting unscoped would read that as the resume firing and record a false `refuted`.
 
-**`wait_for` blocks recording until the procedure is genuinely complete.** The definition's `wait_for`, `_wait_for` in `probe.py`, is true once at least two prompts all share one `conversation_id` and a `sessionStart` has been seen for it. A procedure slip therefore makes the runner keep polling rather than manufacture a verdict — which is the right failure, because a false `refuted` against `CursorAdapter::session_start_fires_on_resume` costs a real investigation.
+**`wait_for` blocks recording until the procedure is complete.** The definition's `wait_for`, `_wait_for` in `probe.py`, is true once at least two prompts all share one `conversation_id`, a `sessionStart` has been seen for it, and both prompts' commands ran.
 
-If the runner times out, inspect the capture before assuming anything: differing `conversation_id`s on the two prompts mean the resume did not happen. The run itself is over — the workspace is kept for that inspection, but finishing it means re-running the probe.
+**`_judge` then refuses three captures whose count could be wrong:**
+
+- **One with an `unparsed` line.** The hook could not read a payload, and it may be a `sessionStart` of the resume.
+- **One in which the first command ran only after the second prompt.** The count would start too late to see a `sessionStart` of the resume.
+- **One in which the chat's own `sessionStart` had not run before the first command.** It would count as one of the resume.
+
+Such a run gives no result, and its workspace is kept. That is the right failure, because a false answer about `CursorAdapter::session_start_fires_on_resume` costs a real investigation.
 
 ## Prior context, not a current result
 
-`1` is the answer a hand-run experiment produced before this package existed. It lives here as the manifest's `expected` value — the hypothesis this probe tests, not a claim that it still holds.
+A hand-run experiment gave this answer before this package existed. The manifest's `expected` value holds it as the hypothesis this probe tests, not as a claim that it still holds.
 
-The finding is shipped and load-bearing. It is stated under [`docs/hooks-canonical.md` § Session-start asymmetry](../../docs/hooks-canonical.md#session-start-asymmetry) — "Cursor's `sessionStart` fires only on initial conversation creation, not on conversation resume" — and encoded as `Adapter::session_start_fires_on_resume` returning `false` for Cursor (`src/adapters/cursor.rs`), which `compile_specs`'s parity gate in `src/compile.rs` reads to warn when a canonical `session_start` hook targets both providers. The Cursor version that comment cites is 3.2.21.
+The finding is shipped and load-bearing. It is stated under [`docs/hooks-canonical.md` § Session-start asymmetry](../../docs/hooks-canonical.md#session-start-asymmetry) — "Cursor's `sessionStart` fires only on initial conversation creation, not on conversation resume" — and encoded as `Adapter::session_start_fires_on_resume` returning `false` for Cursor (`src/adapters/cursor.rs`), which `compile_specs`'s parity gate in `src/compile.rs` reads to warn when a canonical `session_start` hook targets both providers.
 
 ## The assertion discriminates
 
-Validated against three synthetic captures:
-
 | Capture | `after_resume` |
 | --- | --- |
-| `sessionStart`, prompt, prompt — the finding holds | `0` |
-| `sessionStart`, `sessionStart`, prompt, prompt — an extra conversation before the first prompt | `0` |
-| `sessionStart`, prompt, `sessionStart`, prompt — the resume **did** fire | `1` |
+| `sessionStart`, prompt, command, prompt, command — the finding holds | `0` |
+| prompt, `sessionStart`, command, prompt, command — the first two hooks in the other order | `0` |
+| `sessionStart`, prompt, command, `sessionStart`, prompt, command — the resume **did** fire | `1` |
 
-Distinct values for distinct inputs, and the contaminating case counts the same as the clean one — which is the property the window was added for.
+Distinct values for distinct inputs, and the other hook order counts the same as the usual one.
 
 The counting form matters for a second reason: a probe asserting "no second firing" against a provider that _did_ fire sees `1`, an observable value, rather than a silence indistinguishable from a broken hook. That is what keeps this from being an assertion on absence of error.
 
-The package has no discriminator variant. `wait_for` releases only once `resumed` and `fired` already hold, and `after_resume` counts `sessionStart` events that Cursor does not emit on resume, so no fixture can make Cursor produce a capture the assertion refutes. A refuting capture would need its order imposed by the apparatus, such as a delayed hook write, rather than by Cursor. The refuting side therefore rests on synthetic captures: those in the table above, and the committed edited sample below.
+The package has no discriminator variant. `wait_for` releases only once `resumed` and `fired` already hold, and `after_resume` counts `sessionStart` events that Cursor does not emit on resume, so no fixture can make Cursor produce a capture the assertion refutes. The refuting side therefore rests on a synthetic capture, the committed edited sample below.
 
-`confirming.json` is a capture of the procedure: `sessionStart`, then two prompts in one conversation. `before-resume.json` is that capture cut with `--lines 2`, before the second prompt `wait_for` waits for, which makes it `wait_for`'s false side. `edited-session-start-after-resume.json` is the confirming capture with a `sessionStart` for the same conversation inserted after the first prompt. It is synthetic, as its `note` records, because no fixture makes Cursor fire `sessionStart` on resume, and it is the package's only refuting sample.
+`confirming.json` is the run. `before-resume.json` is that capture cut with `--lines 3`, after the first prompt's command, which makes it `wait_for`'s false side. The two edited samples are synthetic, as their `note`s record. `edited-session-start-after-resume.json` repeats the `sessionStart` line after the first command, and is the package's only refuting sample. `edited-other-hook-order.json` swaps the first two lines, and is the one on which `counted-from-the-first-prompt` fails.
 
-| Sample | Origin | `assertion` | `wait_for` | `capture_version` |
-| --- | --- | --- | --- | --- |
-| `before-resume.json` | `prefix` | `{"resumed":false,"fired":true,"after_resume":0}` | `false` | `"3.24.12"` |
-| `confirming.json` | `capture` | `{"resumed":true,"fired":true,"after_resume":0}` | `true` | `"3.24.12"` |
-| `edited-session-start-after-resume.json` | `edited` | `{"resumed":true,"fired":true,"after_resume":1}` | `true` | `"3.24.12"` |
-| `edited-unparsed-line.json` | `edited` | `{"resumed":true,"fired":true,"after_resume":1}` | `true` | `"3.24.12"` |
+| Sample | Origin | `assertion` | `wait_for` |
+| --- | --- | --- | --- |
+| `before-resume.json` | `prefix` | `{"resumed":false,"fired":true,"after_resume":0}` | `false` |
+| `confirming.json` | `capture` | `{"resumed":true,"fired":true,"after_resume":0}` | `true` |
+| `edited-other-hook-order.json` | `edited` | `{"resumed":true,"fired":true,"after_resume":0}` | `true` |
+| `edited-session-start-after-resume.json` | `edited` | `{"resumed":true,"fired":true,"after_resume":1}` | `true` |
 
-`edited-unparsed-line.json` is the synthetic sample with an `{"unparsed": …}` line ahead of it, which must keep its position for the `sessionStart` right after the first prompt to be counted.
-
-The confirming sample equals `expected`, and the edited sample differs from it in `after_resume` alone. `just probe-test` re-proves every result on every run.
+The confirming sample equals `expected`, and the refuting one differs from it in `after_resume` alone. `just probe-test` re-proves every result on every run.
 
 ## The assumption that used to be here
 
 This package once documented an assumption — that it trusted the operator to have resumed, since the evidence was "the operator's word rather than a field in the payload." That was wrong on the facts: `conversation_id` is a field in the payload, and the `resumed` term now checks it.
 
-What remains unverifiable is narrower: that the operator _quit_ Cursor between the two prompts rather than staying in one continuous session. Two prompts in a single unresumed session share a `conversation_id` too. But that capture also contains no second `sessionStart`, which is the answer the probe reports — so the residual risk is confirming a true finding for a slightly wrong reason, not recording a false one.
+The script itself quits the app between the two prompts and opens the chat again, and the run fails when either can't be done. So the restart no longer rests on anyone's word either.
+
+## Limits
+
+The run measured the Agents Window, on one model. A chat resumed in an editor window is unmeasured on this version.
 
 ## Depth
 
@@ -89,4 +100,4 @@ What remains unverifiable is narrower: that the operator _quit_ Cursor between t
 
 ## Version source
 
-`version_source.kind: "capture"`. The definition's capture version, `_capture_version` in `probe.py`, reads the first `cursor_version` among the capture's payloads, and is `null` for a capture with none. Cursor's version arrives in the payload as `cursor_version`, the field agentspec itself trusts for host detection (`detect_provider` in `src/hooks_canonical.rs`). `just probe-status` therefore computes no version drift for this package.
+`version_source.kind: "vm"`. The driver reports the app's version before the first chat, and the run refuses any version but the one it was asked for. The payloads say only `headless`, because the app's background process runs the hooks when no editor window has the folder open. `just probe-status` computes no version drift for this package.

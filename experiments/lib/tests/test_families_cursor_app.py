@@ -2,13 +2,14 @@
 
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from probe_harness.capture import line_document
-from probe_harness.contract import Manifest
+from probe_harness.contract import ExpectedAssertion, Manifest
 from probe_harness.cursor_app import session as session_module
 from probe_harness.cursor_app.driver import Driver, Limits
 from probe_harness.cursor_app.session import GuestWorkspace
@@ -122,6 +123,258 @@ def _committed_variants() -> list[tuple[str, str]]:
 def test_every_vm_package_arranges(name: str, variant: str) -> None:
     ws = cursor_app.arrange(EXPERIMENTS_DIR / name, name, variant)
     assert os.access(ws / "capture" / "dump-hook.sh", os.X_OK)
+
+
+type _Line = dict[str, Any]
+
+_VERSION = "3.36.19"
+_HEADLESS = "headless"
+
+
+def _event(event: str, conversation: str, version: str, **fields: Any) -> _Line:
+    return {
+        "hook_event_name": event,
+        "conversation_id": conversation,
+        "cursor_version": version,
+        **fields,
+    }
+
+
+def _answered(payload: _Line, *, answered: bool = False) -> _Line:
+    """<payload> as `cursor-answer-hook.sh` writes it."""
+    return {"case": "", "answered": answered, "payload": payload}
+
+
+def _prompt_block_sends() -> list[_Line]:
+    blocked = _event("beforeSubmitPrompt", "c0", _HEADLESS, prompt="")
+    ran = _event("preToolUse", "c1", _HEADLESS, tool_input={"command": "echo probe-after-block"})
+    return [
+        {"lines": [_answered(blocked, answered=True)], "blocked": True},
+        {"lines": [_answered(_event("beforeSubmitPrompt", "c1", _HEADLESS)), _answered(ran)]},
+    ]
+
+
+def _session_start_sends() -> list[_Line]:
+    def prompt_and_command(command: str) -> list[_Line]:
+        return [
+            _event("beforeSubmitPrompt", "c0", _HEADLESS),
+            _event("preToolUse", "c0", _HEADLESS, tool_input={"command": command}),
+        ]
+
+    prompt, command = prompt_and_command("echo probe-before-resume")
+    return [
+        # The first prompt's hook can write before the chat's own `sessionStart` does.
+        {"lines": [prompt, _event("sessionStart", "c0", _HEADLESS), command]},
+        {"lines": prompt_and_command("echo probe-after-resume")},
+    ]
+
+
+def _identity_sends() -> list[_Line]:
+    return [
+        {
+            "lines": [
+                _event("sessionStart", "a-main", _HEADLESS),
+                *_ran("a-main", _HEADLESS, "echo probe-approve-hooks"),
+            ]
+        },
+        {"lines": _identity_task("a", _HEADLESS, "agents", starts=1, stops=0)},
+        {
+            "lines": [
+                _event("sessionStart", "e-main", _VERSION),
+                # The agent may quote what it echoes.
+                *_ran("e-main", _VERSION, 'echo "probe-approve-editor-hooks"'),
+            ]
+        },
+        {"lines": _identity_task("e", _VERSION, "editor", starts=2, stops=1)},
+    ]
+
+
+def _ran(
+    conversation: str, version: str, command: str, *, after: str = "postToolUse", **ids: str
+) -> list[_Line]:
+    """The two events of a shell command."""
+    return [
+        _event(event, conversation, version, tool_input={"command": command}, **ids)
+        for event in ("preToolUse", after)
+    ]
+
+
+def _identity_task(chat: str, version: str, window: str, *, starts: int, stops: int) -> list[_Line]:
+    """A chat whose main agent starts `id-outer`, which starts `id-inner`."""
+    main, outer, inner = f"{chat}-main", f"{chat}-outer", f"{chat}-inner"
+
+    def subagent(name: str, own: str, starter: str, does: list[_Line]) -> list[_Line]:
+        # Only a tool call inside a subagent names the agent and its parent.
+        inside = {} if starter == main else {"agent_id": starter, "parent_agent_id": main}
+        call = {"tool_input": {"subagent_type": name}, **inside}
+        ids = {
+            "subagent_type": name,
+            "subagent_id": f"{own}-launch",
+            "parent_conversation_id": starter,
+            "parent_agent_id": starter,
+        }
+        return [
+            _event("preToolUse", starter, version, **call),
+            *[_event("subagentStart", starter, version, tool_call_id=f"{own}-launch", **ids)]
+            * starts,
+            *does,
+            *[_event("subagentStop", starter, version, child_conversation_id=own, **ids)] * stops,
+            _event("postToolUse", starter, version, **call),
+        ]
+
+    def inside(own: str, starter: str) -> dict[str, str]:
+        return {"agent_id": own, "parent_agent_id": starter}
+
+    inner_does = _ran(inner, version, "echo probe-inner-ran", **inside(inner, outer))
+    outer_does = [
+        *_ran(outer, version, "echo probe-outer-ran", **inside(outer, main)),
+        *_ran(
+            outer,
+            version,
+            "ls probe-missing-file",
+            after="postToolUseFailure",
+            **inside(outer, main),
+        ),
+        *subagent("id-inner", inner, outer, inner_does),
+    ]
+    return [
+        *_ran(main, version, f"echo probe-{window}-window-start"),
+        *subagent("id-outer", outer, main, outer_does),
+        *_ran(main, version, f"echo probe-{window}-window-done"),
+    ]
+
+
+_BLOCK_NOTICE = [
+    {"writer": "app", "text": "Submission blocked by hook"},
+    {"writer": "app", "text": "KESTREL-41: the probe blocked this prompt."},
+]
+
+
+def _task_prompt(window: str) -> str:
+    return (
+        "Do these steps in order, one at a time.\n"
+        f"1. Run this shell command: echo probe-{window}-window-start\n"
+        '2. Use the id-outer subagent with the prompt "Do your steps." and wait for it to finish.\n'
+        f"3. Run this shell command: echo probe-{window}-window-done"
+    )
+
+
+def _app_actions(grok_vm: GrokVm) -> list[str]:
+    """What the steps did in the app, in order, without the plugin checks."""
+
+    def action(command: str, args: list[str]) -> str:
+        def option(name: str) -> str:
+            return args[args.index(name) + 1]
+
+        match command:
+            case "new-chat":
+                prompt = Path(option("--prompt-file")).read_text(encoding="utf-8")
+                return f"new-chat {option('--window')}: {prompt}"
+            case "send-message":
+                return f"send-message: {Path(option('--prompt-file')).read_text(encoding='utf-8')}"
+            case "open-project" | "texts":
+                return f"{command} {option('--window')}"
+            case "set-imports":
+                return " ".join((command, *args))
+            case _:
+                return command
+
+    actions = [action(command, args) for _, command, *args in grok_vm.commands("app")]
+    return [action for action in actions if action != "plugins"]
+
+
+@pytest.mark.parametrize(
+    ("name", "sends", "texts", "actions", "settled"),
+    [
+        pytest.param(
+            "cursor-prompt-block-output",
+            _prompt_block_sends(),
+            _BLOCK_NOTICE,
+            [
+                "new-chat agents: probe-block-this-prompt. Run this shell command: "
+                "echo probe-blocked-ran",
+                "texts agents",
+                "screen",
+                "new-chat agents: Run this shell command: echo probe-after-block",
+                "wait-reply",
+            ],
+            5,
+            id="cursor-prompt-block-output",
+        ),
+        pytest.param(
+            "cursor-session-start",
+            _session_start_sends(),
+            [],
+            [
+                "new-chat agents: Run this shell command: echo probe-before-resume",
+                "wait-reply",
+                "restart",
+                "open-chat",
+                "send-message: Run this shell command: echo probe-after-resume",
+                "wait-reply",
+            ],
+            10,
+            id="cursor-session-start",
+        ),
+        pytest.param(
+            "cursor-subagent-identity",
+            _identity_sends(),
+            [],
+            [
+                "set-imports off",
+                "restart",
+                "new-chat agents: Run this shell command: echo probe-approve-hooks",
+                "wait-reply",
+                f"send-message: {_task_prompt('agents')}",
+                "wait-reply",
+                "open-project editor",
+                "new-chat editor: Run this shell command: echo probe-approve-editor-hooks",
+                "wait-reply",
+                f"send-message: {_task_prompt('editor')}",
+                "wait-reply",
+            ],
+            60,
+            id="cursor-subagent-identity",
+        ),
+    ],
+)
+def test_a_committed_package_s_steps_reach_the_expected_answer(
+    grok_vm: GrokVm,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    sends: Sequence[_Line],
+    texts: Sequence[_Line],
+    actions: Sequence[str],
+    settled: int,
+) -> None:
+    # A clock that only sleeping moves, so that the steps' waits take no time.
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        session_module, "time", SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)
+    )
+    grok_vm.configure(sends=sends, texts=[texts])
+    definition, manifest = _loaded(EXPERIMENTS_DIR / name)
+    ws = cursor_app.arrange(EXPERIMENTS_DIR / name, name, "assertion")
+    driver, guest = Driver.from_environment(), GuestWorkspace.of(name, ws)
+    driver.start(_VERSION, definition.limits, definition.models[0])
+    used: list[Limits] = []
+
+    cursor_app.act(driver, ws, guest, definition, _VERSION)
+    assert cursor_app.end_run(driver, ws, guest, count=used.append)
+    (ws / "unfinished").unlink()
+
+    assert isinstance(manifest.assertion, ExpectedAssertion)
+    judged = cursor_app.judge(manifest, ws, definition)
+    assert judged == JudgeResult(Observed(manifest.assertion.expected))
+    # Every message the request asks for is one the steps send.
+    assert used == [definition.limits]
+    # The stand-in adds its lines whatever the steps do, so what they did is checked on its own.
+    assert _app_actions(grok_vm) == actions
+    assert now[0] >= settled
 
 
 def test_acting_leaves_a_capture_that_never_satisfies_wait_for_to_the_judge(

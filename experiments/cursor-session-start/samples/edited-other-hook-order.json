@@ -1,0 +1,117 @@
+{
+  "origin": "edited",
+  "note": "The confirming run with its `sessionStart` line and its first `beforeSubmitPrompt` line swapped. The app runs both hooks at the same time, so either can write first; an earlier run in a VM had this order.",
+  "input": {
+    "lines": [
+      {
+        "conversation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "generation_id": "2c9036e1-4851-4c38-a411-9b8752b64249",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "model_params": [{}, {}, {}],
+        "prompt": "",
+        "attachments": [],
+        "composer_mode": "agent",
+        "session_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "hook_event_name": "beforeSubmitPrompt",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-session-start/2026-12-31T103803-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      },
+      {
+        "conversation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "session_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "generation_id": "",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "model_params": [{}, {}, {}],
+        "is_background_agent": false,
+        "composer_mode": "agent",
+        "hook_event_name": "sessionStart",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-session-start/2026-12-31T103803-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      },
+      {
+        "conversation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "generation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-before-resume"
+        },
+        "tool_use_id": "8b92f55f-3312-4895-8849-2f3f1c9772f0",
+        "session_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-session-start/2026-12-31T103803-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      },
+      {
+        "conversation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "generation_id": "73398a06-9299-42ea-8043-4c71cad3cb69",
+        "model": "grok-4.7",
+        "model_id": "grok-4.7",
+        "model_params": [{}, {}, {}],
+        "prompt": "",
+        "attachments": [],
+        "composer_mode": "agent",
+        "session_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "hook_event_name": "beforeSubmitPrompt",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-session-start/2026-12-31T103803-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      },
+      {
+        "conversation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "generation_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "model": "headless",
+        "model_id": "headless",
+        "tool_name": "",
+        "tool_input": {
+          "command": "echo probe-after-resume"
+        },
+        "tool_use_id": "40ae25a3-e35a-4e5d-bf01-6a52d7d26781",
+        "session_id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "headless",
+        "workspace_roots": [
+          "/home/probe/.local/state/agentspec/probe-workspaces/cursor-session-start/2026-12-31T103803-assertion/project"
+        ],
+        "user_email": null,
+        "transcript_path": null
+      }
+    ],
+    "observations": [
+      {
+        "kind": "chat",
+        "name": "resumed",
+        "id": "be6f8f86-4e96-4b66-824a-ae6c6d3aec1f",
+        "window": "agents",
+        "model": "Grok 4.7 High Fast",
+        "blocked": false
+      }
+    ]
+  },
+  "results": {
+    "assertion": {
+      "resumed": true,
+      "fired": true,
+      "after_resume": 0
+    },
+    "wait_for": true
+  }
+}

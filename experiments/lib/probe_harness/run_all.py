@@ -134,7 +134,8 @@ def main(
 
 
 def _withheld_note(driver: str, name: str) -> str:
-    """What a withheld package costs, phrased as the flag to type."""
+    """What a withheld package costs, and what to type for it: a flag, or for a `vm` package the
+    command that asks for a run."""
     match driver:
         case Driver.BILLED:
             return "spends model quota; authorize with --billed"

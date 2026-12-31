@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The library a manual Cursor probe's `dump-hook.sh` sources when its hook must answer.
+# The library a Cursor probe's `dump-hook.sh` sources when its hook must answer.
 #
 # The sourcing script sets two variables first:
 #   JQ        the absolute path of jq, since a hook may not inherit an interactive PATH
