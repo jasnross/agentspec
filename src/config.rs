@@ -201,7 +201,8 @@ impl AgentspecConfig {
     /// to produce canonical (unprefixed) output. The `plugin_manifest` field
     /// is populated from any `plugin-*` TOML fields on the target — the
     /// adapter still gates emission on `mode == Plugin` (see
-    /// `ClaudeAdapter::compile` / `CursorAdapter::compile`).
+    /// `ClaudeAdapter::compile` / `CursorAdapter::compile`). `sync_mode` is the
+    /// target's resolved mode, so a section with no `mode` reads as user mode.
     pub fn adapter_configs(
         targets: &[(Provider, SyncTargetConfig)],
     ) -> HashMap<Provider, AdapterConfig> {
@@ -225,6 +226,7 @@ impl AgentspecConfig {
                         prefix: t.prefix.clone(),
                         content_prefix: t.content_prefix.clone(),
                         plugin_manifest,
+                        sync_mode: Some(t.resolved_mode().to_destination_mode()),
                     },
                 )
             })
@@ -549,6 +551,7 @@ impl SyncFlags {
 mod tests {
     use std::fs;
 
+    use agentspec::adapters::SyncDestinationMode;
     use agentspec::mcp::{
         ClaudeMcpServer, McpServer, McpToolName, McpToolNames, OpenCodeMcpServer,
     };
@@ -1430,6 +1433,24 @@ mode = "path"
             cfg.plugin_manifest.is_none(),
             "no plugin manifest when plugin-name is unset"
         );
+    }
+
+    #[test]
+    fn test_adapter_configs_carries_the_resolved_sync_mode() {
+        for (mode, expected) in [
+            (Some(SyncMode::Plugin), SyncDestinationMode::Plugin),
+            (Some(SyncMode::Project), SyncDestinationMode::Project),
+            (Some(SyncMode::User), SyncDestinationMode::User),
+            (None, SyncDestinationMode::User),
+        ] {
+            let target = SyncTargetConfig {
+                mode,
+                ..SyncTargetConfig::default()
+            };
+            let configs = AgentspecConfig::adapter_configs(&[(Provider::Cursor, target)]);
+            let cfg = configs.get(&Provider::Cursor).expect("cursor config");
+            assert_eq!(cfg.sync_mode, Some(expected), "{mode:?}");
+        }
     }
 
     #[test]

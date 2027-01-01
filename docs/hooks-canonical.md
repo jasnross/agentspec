@@ -210,7 +210,7 @@ On `stop`, a deny and added context do the same thing: the agent goes on, with t
 
 #### Hooks that do not run in Cursor's Agents Window
 
-When a folder is open in the Agents Window and in no editor window, Cursor 3.36.4 did not run two kinds of hook:
+When a folder is open in the Agents Window and in no editor window, the Agents Window runs no hooks from a plugin, as [Plugin hooks on Cursor](#plugin-hooks-on-cursor) describes. Cursor 3.36.4 also did not run two other kinds of hook there:
 
 - **A `stop` hook in the project's `hooks.json`.** Cursor runs a command from that file only once the user has approved that exact command, and it can ask only while the agent is working. A command that appears only on `stop` is skipped. agentspec gives each event its own command, so a hook synced with `mode = "project"` should be skipped too, which is inferred and not measured with agentspec's own output. Hooks synced with `mode = "user"` should need no approval, by the app's code.
 - **A `subagent_stop` hook.** The event did not fire, so a script there can't rely on a stop for every start. It did fire for both subagents of the same task in an editor window. Cursor 3.36.19 behaves the same: [`cursor-subagent-identity`](../experiments/cursor-subagent-identity/).
@@ -355,7 +355,7 @@ Each of these entries tells its shim which tools it covers. The shim compares th
 
 ### Claude Code hooks on MCP tools inside Cursor
 
-An editor window can load a user's Claude Code hooks, from plugins and from Claude Code's settings files. It does so while the setting "Include Third-Party Plugins, Skills, and Other Configs" is on, as it is by default. In the Agents Window only `hooks.json` files run, as long as the folder is open in no editor window.
+An editor window can load a user's Claude Code hooks, from plugins and from Claude Code's settings files. It does so while the setting ["Third-Party Plugins, Skills, and Configurations"](#plugin-hooks-on-cursor) is on, as it is by default. In the Agents Window only `hooks.json` files run, as long as the folder is open in no editor window.
 
 By the app's code, read in 3.36.17 and not measured, Cursor rewrites `mcp__<server>__<tool>` to `MCP:<tool>` and `mcp__<server>__.*` to `MCP:.*`, and tests each as an unanchored pattern. The hook then starts for more calls than it covers, and the shim skips the others. Three limits remain:
 
@@ -435,6 +435,32 @@ The `agent_message` row previously read "does not surface in the agent context,"
 `agentspec inspect` reports this under `provider limitations` when Cursor's compiled hooks hold an entry on one of those events. A hook that got no entry there, such as one whose every tool Cursor has no name for, draws no line. `compile --verbose` and `sync --verbose` print it inline. It does not appear on a default `compile` or `sync` run, because it is a standing property of the provider rather than news about a particular run. The line is generic on Cursor version — version-specific status is tracked here.
 
 When Cursor fixes the routing gap in a future release, no agentspec change is required at the user level: hook scripts emitting `user_facing_message` / `decision_reason` / `additional_context` will start surfacing automatically once agentspec updates its capability record for Cursor.
+
+### Plugin hooks on Cursor
+
+Cursor's app, now called Grok Build, may not run the hooks a plugin ships. Which hooks run depends on the window a chat is in and on the setting "Third-Party Plugins, Skills, and Configurations", under Settings → Agents → Imports. It is on until the user turns it off. Earlier versions called it "Include Third-Party Plugins, Skills, and Other Configs".
+
+| Chat          | Setting   | A plugin's hooks | Hooks in a `hooks.json` file |
+| ------------- | --------- | ---------------- | ---------------------------- |
+| Agents Window | off or on | do not run       | run                          |
+| Editor window | off       | do not run       | run                          |
+| Editor window | on        | run              | run                          |
+
+[`cursor-plugin-hook-sources`](../experiments/cursor-plugin-hook-sources/) measured every row on Cursor 3.36.19 on 2026-12-31, with hooks on tool calls from a local plugin, the project's `.cursor/hooks.json`, and the user's `~/.cursor/hooks.json`. It did not measure a plugin's hooks on other events, such as `session_start`. In the last column, two kinds of hook still don't run in the Agents Window: see [Hooks that do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window). A plugin installed from a marketplace gave the same result in chats on 3.35.11 and 3.36.19, and no probe in this repository covers it.
+
+- **An open editor window decides for the Agents Window too.** While a folder is open in an editor window, that window runs the folder's hooks, even for a chat in the Agents Window, as [`cursor-hook-mcp-calls`](../experiments/cursor-hook-mcp-calls/) describes for 3.36.4. The Agents Window row holds only while no editor window has the folder open. Whether a plugin's hooks run for a chat there while one does is not measured.
+- **Don't expect a user to notice.** A hook that never runs can't say so, and on 3.35.11 the app's plugin page listed a plugin's hooks even though none of them ran. Say in the plugin's own README which setting its hooks need.
+
+`agentspec inspect` reports this under `provider limitations` when `[sync.cursor]` has `mode = "plugin"` and at least one hook gets an entry for Cursor. It can't see which window or setting a user has, so it says that the hooks may not run.
+
+**Two things work in both windows, whatever the setting:**
+
+- **An always-on rule in the same plugin,** for anything the agent can be told to do. The same probe measured that such a rule reaches the model in all four cases. A rule only instructs, so it can't block a tool call, and the agent can ignore it.
+- **Hooks synced with `mode = "user"` or `mode = "project"`,** for anything that has to be enforced. agentspec writes them to a `hooks.json` file, which the app runs. Four limits apply:
+  - Whoever uses them has to run agentspec, or work in the repository that holds the project's file. They don't arrive with a plugin.
+  - The app asks the user to approve each command from a project's file.
+  - In the Agents Window, two kinds of hook still don't run, one of them even from the user's file. [Hooks that do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window) lists both.
+  - The probe's hook files were written by hand, not by agentspec. The README's note under [Sync modes](../README.md#sync-modes) says what is still unverified about agentspec's own.
 
 ### Tool matchers on Cursor
 

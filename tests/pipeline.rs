@@ -5444,6 +5444,109 @@ fn test_validate_says_nothing_about_ignored_answers() {
     );
 }
 
+/// The line, as the report prints it, saying that Cursor may not run a plugin's
+/// hooks.
+const PLUGIN_HOOKS_LINE: &str = "  Cursor may not run this plugin's hooks: it runs no plugin hooks in its Agents Window, and runs them in an editor window only while its third-party imports setting is on. See docs/hooks-canonical.md#plugin-hooks-on-cursor.";
+
+fn count_plugin_hooks_lines(output: &str) -> usize {
+    output
+        .lines()
+        .filter(|line| *line == PLUGIN_HOOKS_LINE)
+        .count()
+}
+
+/// Ships `provider` as a plugin from `dir`.
+fn write_plugin_sync_config(dir: &Path, provider: &str) {
+    write_sync_config(
+        dir,
+        &[SyncEntry::new(provider, "plugin")
+            .with_dir("plugin-out")
+            .with_plugin_name("tw")],
+    );
+}
+
+#[test]
+fn test_inspect_reports_plugin_hooks_only_for_a_cursor_plugin() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_session_start_hook_fixture(&dir);
+
+    let count = |case: &str| {
+        let (ok, stdout, stderr) = run_in(&dir, &["inspect"]);
+        assert!(ok, "inspect failed for {case}:\n{stderr}");
+        count_plugin_hooks_lines(&stdout)
+    };
+
+    write_plugin_sync_config(&dir, "cursor");
+    assert_eq!(count("a Cursor plugin"), 1);
+
+    for mode in ["user", "project"] {
+        write_sync_config(&dir, &[SyncEntry::new("cursor", mode)]);
+        assert_eq!(count(mode), 0, "{mode}");
+    }
+    write_sync_config(&dir, &[]);
+    assert_eq!(count("no sync section"), 0);
+    write_plugin_sync_config(&dir, "claude");
+    assert_eq!(count("a Claude plugin"), 0);
+}
+
+#[test]
+fn test_inspect_says_nothing_about_plugin_hooks_without_hooks() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    write_plugin_sync_config(&dir, "cursor");
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    assert!(!stdout.contains("plugin's hooks"), "got:\n{stdout}");
+}
+
+#[test]
+fn test_compile_verbose_reports_plugin_hooks_for_a_cursor_plugin() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_session_start_hook_fixture(&dir);
+    write_plugin_sync_config(&dir, "cursor");
+
+    let (ok, _, stderr) = run_in(&dir, &["compile", "--verbose"]);
+    assert!(ok, "compile failed:\n{stderr}");
+    assert_eq!(count_plugin_hooks_lines(&stderr), 1, "got:\n{stderr}");
+}
+
+#[test]
+fn test_sync_reports_plugin_hooks_by_the_mode_it_runs_in() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_session_start_hook_fixture(&dir);
+    write_plugin_sync_config(&dir, "cursor");
+
+    let sync = ["sync", "--dry-run", "--provider", "cursor"];
+    let (ok, _, stderr) = run_in(&dir, &sync);
+    assert!(ok, "sync failed:\n{stderr}");
+    assert_eq!(count_plugin_hooks_lines(&stderr), 1, "got:\n{stderr}");
+
+    let (ok, _, stderr) = run_in(&dir, &[&sync[..], &["--mode", "project"]].concat());
+    assert!(ok, "sync --mode project failed:\n{stderr}");
+    assert!(!stderr.contains("plugin's hooks"), "got:\n{stderr}");
+}
+
+/// A clean `validate` means "safe to compile", so what Cursor does with a
+/// plugin's hooks is left to `inspect`.
+#[test]
+fn test_validate_says_nothing_about_plugin_hooks() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    install_session_start_hook_fixture(&dir);
+    write_plugin_sync_config(&dir, "cursor");
+
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(
+        !stdout.contains("plugin's hooks") && !stderr.contains("plugin's hooks"),
+        "got on stdout:\n{stdout}\non stderr:\n{stderr}"
+    );
+}
+
 #[test]
 fn test_inspect_clean_config_reports_nothing() {
     // Claude carries every value the fixture configures, so a Claude-only

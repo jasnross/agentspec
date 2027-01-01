@@ -159,9 +159,17 @@ impl Adapter for CursorAdapter {
         deliveries.extend(hook_deliveries);
 
         // Read from the emitted entries rather than the specs, because each
-        // claim is about hooks Cursor runs, and a spec whose every matched tool
-        // has no Cursor name produces none.
+        // claim is about the hook entries Cursor gets, and a spec whose every
+        // matched tool has no Cursor name produces none.
         let mut degradations = Vec::new();
+        if !owned_entries.is_empty()
+            && ctx.adapter_config.and_then(|c| c.sync_mode) == Some(SyncDestinationMode::Plugin)
+        {
+            degradations.push(Degradation::provider_wide(
+                Provider::Cursor,
+                DegradationKind::PluginHooksMayNotRun,
+            ));
+        }
         if owned_entries
             .iter()
             .any(|entry| self.events_hiding_user_message().contains(&entry.event))
@@ -2161,7 +2169,20 @@ mod tests {
     }
 
     fn degradation_kinds(specs: &[Spec]) -> Vec<DegradationKind> {
+        degradation_kinds_shipped_as(None, specs)
+    }
+
+    /// `CompileCtx.mode` stays `Compile` here, as it does for `inspect`, so a
+    /// claim that depends on `sync_mode` can't come from it.
+    fn degradation_kinds_shipped_as(
+        sync_mode: Option<SyncDestinationMode>,
+        specs: &[Spec],
+    ) -> Vec<DegradationKind> {
         let presets = HashMap::new();
+        let cfg = AdapterConfig {
+            sync_mode,
+            ..AdapterConfig::default()
+        };
         let mcp_servers = McpServers::from([("quip".to_owned(), McpServer::default())]);
         let ctx = CompileCtx {
             mode: SyncDestinationMode::Compile,
@@ -2170,7 +2191,7 @@ mod tests {
             target_dir: None,
             presets: &presets,
             mcp_servers: &mcp_servers,
-            adapter_config: None,
+            adapter_config: Some(&cfg),
             overwrite: false,
         };
         CursorAdapter
@@ -2180,6 +2201,57 @@ mod tests {
             .iter()
             .map(Degradation::kind)
             .collect()
+    }
+
+    #[test]
+    fn test_plugin_hooks_limitation_needs_plugin_mode() {
+        let specs = [Spec::Hook(make_hook_spec(
+            "startup",
+            HookEvent::SessionStart,
+            None,
+        ))];
+        assert_eq!(
+            degradation_kinds_shipped_as(Some(SyncDestinationMode::Plugin), &specs),
+            [DegradationKind::PluginHooksMayNotRun]
+        );
+        for sync_mode in [
+            None,
+            Some(SyncDestinationMode::User),
+            Some(SyncDestinationMode::Project),
+        ] {
+            assert_eq!(
+                degradation_kinds_shipped_as(sync_mode, &specs),
+                [],
+                "{sync_mode:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_plugin_hooks_limitation_needs_an_emitted_hook() {
+        let plugin = Some(SyncDestinationMode::Plugin);
+        let unmatched = make_hook_spec("guard", HookEvent::PreToolUse, Some("question"));
+        assert_eq!(
+            degradation_kinds_shipped_as(plugin, &[Spec::Hook(unmatched)]),
+            []
+        );
+        assert_eq!(degradation_kinds_shipped_as(plugin, &[]), []);
+    }
+
+    #[test]
+    fn test_plugin_hooks_limitation_comes_once_and_first() {
+        let on_shell =
+            |id: &str| Spec::Hook(make_hook_spec(id, HookEvent::PreToolUse, Some("shell")));
+        assert_eq!(
+            degradation_kinds_shipped_as(
+                Some(SyncDestinationMode::Plugin),
+                &[on_shell("a"), on_shell("b")]
+            ),
+            [
+                DegradationKind::PluginHooksMayNotRun,
+                DegradationKind::PartialOutputImpl,
+            ]
+        );
     }
 
     /// A hook whose only matched tool has no Cursor name emits nothing, so it

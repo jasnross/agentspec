@@ -151,9 +151,10 @@ pub struct CompileCtx<'a> {
     /// logical server name, and each server of a hook's `mcp` table, to their
     /// provider's registration when composing tool ids and matchers.
     pub mcp_servers: &'a McpServers,
-    /// Per-provider `AdapterConfig` for prefix/strip transforms. `None` means
-    /// "use canonical (unprefixed) defaults" — the same convention as today's
-    /// `AdapterConfig` parameter.
+    /// Per-provider `AdapterConfig` for prefix/strip transforms, which also says
+    /// how the project ships to the provider. `None` means "use canonical
+    /// (unprefixed) defaults" — the same convention as today's `AdapterConfig`
+    /// parameter.
     pub adapter_config: Option<&'a AdapterConfig>,
     /// `--force` flag from the sync target; controls whether forward patches
     /// may replace user-authored non-object/non-array values rather than
@@ -359,6 +360,9 @@ impl Degradation {
     pub fn message(&self) -> String {
         let name = self.provider.display_name();
         match self.kind {
+            DegradationKind::PluginHooksMayNotRun => format!(
+                "{name} may not run this plugin's hooks: it runs no plugin hooks in its Agents Window, and runs them in an editor window only while its third-party imports setting is on. See docs/hooks-canonical.md#plugin-hooks-on-cursor."
+            ),
             // URL anchors at the parent `## Documented limitations` section
             // rather than templating a per-provider subsection name — the
             // per-provider subsections may not exist for every adapter that
@@ -418,6 +422,11 @@ impl Degradation {
 /// group.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DegradationKind {
+    /// The project ships at least one hook entry in a plugin, to a provider
+    /// that may not run a plugin's hooks. Pushed by the adapter whose provider
+    /// has the limit — only `Cursor` does, and the message names its windows and
+    /// setting accordingly.
+    PluginHooksMayNotRun,
     /// At least one emitted hook entry is on an event where the provider does
     /// not show the user a hook's `user_facing_message`. Pushed by the adapter
     /// whose `events_hiding_user_message()` lists that event.
@@ -457,7 +466,8 @@ impl DegradationKind {
     /// How the report renders a `(provider, kind)` group.
     pub fn presentation(self) -> Presentation {
         match self {
-            Self::PartialOutputImpl
+            Self::PluginHooksMayNotRun
+            | Self::PartialOutputImpl
             | Self::EditWriteCoupled
             | Self::McpResourceToolsOffered
             | Self::McpServerGlobOverMatch

@@ -21,8 +21,9 @@ use crate::templating::{SpecAdmission, TemplateContext, Templating, resolve_frag
 /// Per-provider configuration passed to adapters at compile time.
 ///
 /// Adapters use this to apply prefix/strip transforms to output paths and
-/// frontmatter fields. When `None` is passed, adapters produce canonical
-/// (unprefixed, unstripped) output.
+/// frontmatter fields, and `sync_mode` says how the project ships to the
+/// provider. When `None` is passed, adapters produce canonical (unprefixed,
+/// unstripped) output.
 #[derive(Clone, Debug, Default)]
 pub struct AdapterConfig {
     /// Namespace prefix for file paths and frontmatter names.
@@ -32,12 +33,19 @@ pub struct AdapterConfig {
     pub content_prefix: Option<String>,
     /// Plugin manifest fields supplied by the binary's `SyncTargetConfig`.
     ///
-    /// `Some(_)` only when the user configured `mode = "plugin"` with at least
-    /// `plugin-name` set. The Claude adapter emits `.claude-plugin/plugin.json`
-    /// from this struct when `ctx.mode == SyncDestinationMode::Plugin` and this
-    /// is `Some`; Cursor's `.cursor-plugin/plugin.json` is conditional on the
-    /// same predicate, with absence meaning "no manifest file emitted".
+    /// `Some(_)` whenever `plugin-name` is set, whatever the mode. The Claude
+    /// adapter emits `.claude-plugin/plugin.json` from this struct when
+    /// `ctx.mode == SyncDestinationMode::Plugin` and this is `Some`; Cursor's
+    /// `.cursor-plugin/plugin.json` is conditional on the same predicate, with
+    /// absence meaning "no manifest file emitted".
     pub plugin_manifest: Option<PluginManifest>,
+    /// How the project ships to this provider: the mode of its
+    /// `[sync.<provider>]` section, or the one given on the command line.
+    /// `None` when neither configures the provider.
+    ///
+    /// Read this, and not `CompileCtx.mode`, for a claim about how the provider
+    /// treats what the project ships.
+    pub sync_mode: Option<SyncDestinationMode>,
 }
 
 /// Plugin manifest fields shared across providers.
