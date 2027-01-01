@@ -2,6 +2,8 @@
 
 **Question.** Under which type names do Cursor's general-purpose and explore subagents reach `subagentStart` and `subagentStop` hooks, does an exact matcher on those names fire, and does Cursor start a planning subagent when asked for one?
 
+The names are encoded in `CursorAdapter::matcher_subagent_names`, and listed in [Subagent-type matchers on Cursor](../../docs/hooks-canonical.md#subagent-type-matchers-on-cursor).
+
 **Why it matters.** A hook's `matcher` on these two events is tested against the subagent's type name. A matcher that names a type Cursor never sends does not fire, and Cursor reports no error.
 
 **Driver:** `vm`. A script, `_steps` in `probe.py`, runs one chat in each of the app's two windows, in a VM. The answer is computed from the capture by `_assertion`, so no person interprets it.

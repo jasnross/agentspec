@@ -469,6 +469,28 @@ A script can tell the two searches apart by `pattern` in `tool_input`: a file-na
 
 **The Agents Window gives hooks no version.** A `cursor_version` of `headless` means that its background process ran the hook.
 
+### Subagent-type matchers on Cursor
+
+A canonical subagent type in the `matcher` of a `subagent_start` or `subagent_stop` hook compiles to every name Cursor gives that type when it runs hooks. [`cursor-subagent-type-names`](../experiments/cursor-subagent-type-names/) measured the names on Cursor 3.36.19 on 2026-12-31:
+
+| Canonical | Name at a start | Name at a stop | Compiled matcher |
+| --- | --- | --- | --- |
+| `general` | `generalPurpose` | `general-purpose` | `^generalPurpose$\|^general-purpose$` |
+| `explore` | `explore` | `explore` | `^explore$` |
+| `plan` | none | none | left out |
+
+Start names are the same in the Agents Window and in an editor window. Stop names were measured only in an editor window, because the Agents Window ran no `subagent_stop` hook: see [Hooks that do not run in Cursor's Agents Window](#hooks-that-do-not-run-in-cursors-agents-window).
+
+**Each name is written as an exact match.** A hook on `explore` does not run for a custom subagent such as `code-explorer`. Cursor's code tests a matcher as an unanchored regular expression, so a bare `explore` would. The probe shows that the exact form fires, not that the bare one over-matches.
+
+**The matcher for `general` holds both names,** so it fires whether or not Cursor treats the two as one type. By the app's code, read in 3.36.19 and not measured, Cursor treats the two as one type. On 3.36.4 it appeared not to.
+
+**Cursor has no planning subagent.** The app's code on 3.36.19 defines none, and when an agent was asked to start one, once in each window, it started a subagent of another type. agentspec leaves `plan` out of the compiled matcher, and `agentspec inspect` reports it under `not delivered`, naming the hook. A hook that matches nothing else gets no entry in `hooks.json`.
+
+**`^plan$` matches a custom subagent named `plan` that a project's or user's own files define,** on both providers. agentspec passes the pattern through as written, while `plan` alone means the provider's own planning subagent. For a subagent that a plugin ships, Claude Code's [hooks reference](https://code.claude.com/docs/en/hooks#subagentstart) says that the name has the plugin's in front, so there the pattern is `^my-plugin:plan$`.
+
+**A script reads the provider's own type name.** On Cursor it is in `provider_raw.subagent_type`, so a script that checks for a general-purpose subagent has to accept both `generalPurpose` and `general-purpose`.
+
 ### MCP tool names in matchers
 
 Each provider gives an MCP tool's calls a name of its own when it runs hooks, and that name is also what a script reads in `tool_name`:

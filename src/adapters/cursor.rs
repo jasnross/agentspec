@@ -33,7 +33,8 @@ use crate::presets::{CursorPreset, ProviderPresets, ProviderPresetsMap};
 use crate::provider::Provider;
 use crate::setting::{Carries, SettingKey, SettingKind};
 use crate::spec::{
-    AgentSpec, HookEvent, HookSpec, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
+    AgentSpec, HookEvent, HookSpec, McpTools, RuleSpec, SkillSpec, Spec, SubagentType,
+    ToolFrontmatter,
 };
 
 // See: https://cursor.com/docs/subagents#configuration-fields
@@ -295,7 +296,7 @@ impl Adapter for CursorAdapter {
         }
     }
 
-    fn exact_tool_matcher(&self, name: &str) -> String {
+    fn exact_matcher(&self, name: &str) -> String {
         // Cursor tests a matcher as an unanchored regular expression, so `Read`
         // alone also matches `ReadLints`.
         format!("^{name}$")
@@ -315,7 +316,7 @@ impl Adapter for CursorAdapter {
         let alternatives: Vec<String> = candidate
             .tools
             .keys()
-            .map(|real| self.exact_tool_matcher(&format!("{MCP_TOOL_PREFIX}{real}")))
+            .map(|real| self.exact_matcher(&format!("{MCP_TOOL_PREFIX}{real}")))
             .collect();
         Some(alternatives.join("|"))
     }
@@ -339,11 +340,15 @@ impl Adapter for CursorAdapter {
         None
     }
 
-    fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
-        match canonical {
-            "general" => "generalPurpose",
-            "explore" => "explore",
-            other => other,
+    // The names are measured by `experiments/cursor-subagent-type-names`. The app
+    // has no planning subagent. A project can define one named `plan`, but `plan`
+    // here means the provider's own.
+    fn matcher_subagent_names(&self, subagent: SubagentType) -> Vec<&'static str> {
+        match subagent {
+            // The first at a start, the second at a stop.
+            SubagentType::General => vec!["generalPurpose", "general-purpose"],
+            SubagentType::Explore => vec!["explore"],
+            SubagentType::Plan => vec![],
         }
     }
 
@@ -1840,26 +1845,27 @@ mod tests {
     }
 
     #[test]
-    fn test_exact_tool_matcher_anchors_the_name() {
-        assert_eq!(CursorAdapter.exact_tool_matcher("Read"), "^Read$");
+    fn test_exact_matcher_anchors_the_name() {
+        assert_eq!(CursorAdapter.exact_matcher("Read"), "^Read$");
     }
 
     #[test]
-    fn test_matcher_subagent_type_general() {
+    fn test_matcher_subagent_names_full_mapping() {
+        let names: Vec<(SubagentType, Vec<&str>)> = SubagentType::VARIANTS
+            .iter()
+            .map(|&subagent| (subagent, CursorAdapter.matcher_subagent_names(subagent)))
+            .collect();
         assert_eq!(
-            CursorAdapter.matcher_subagent_type("general"),
-            "generalPurpose"
+            names,
+            [
+                (
+                    SubagentType::General,
+                    vec!["generalPurpose", "general-purpose"]
+                ),
+                (SubagentType::Explore, vec!["explore"]),
+                (SubagentType::Plan, vec![]),
+            ]
         );
-    }
-
-    #[test]
-    fn test_matcher_subagent_type_explore() {
-        assert_eq!(CursorAdapter.matcher_subagent_type("explore"), "explore");
-    }
-
-    #[test]
-    fn test_matcher_subagent_type_plan_passes_through() {
-        assert_eq!(CursorAdapter.matcher_subagent_type("plan"), "plan");
     }
 
     #[test]

@@ -2217,10 +2217,10 @@ fn test_compile_cursor_hooks_json_uses_camel_case_and_version() {
         cursor_json.contains("\"matcher\": \"^Shell$\""),
         "Cursor should translate canonical 'shell' to '^Shell$', got:\n{cursor_json}"
     );
-    // Canonical subagent-type "general" → Cursor's "generalPurpose".
+    // Canonical subagent-type "general" → an exact match on both of Cursor's names.
     assert!(
-        cursor_json.contains("\"matcher\": \"generalPurpose\""),
-        "Cursor should translate canonical 'general' to 'generalPurpose', got:\n{cursor_json}"
+        cursor_json.contains("\"matcher\": \"^generalPurpose$|^general-purpose$\""),
+        "Cursor should translate canonical 'general' to both of its names, got:\n{cursor_json}"
     );
 }
 
@@ -5301,6 +5301,77 @@ fn test_inspect_lists_ignored_answers_once_each_in_event_order() {
             "{args:?} printed:\n{stdout}"
         );
     }
+}
+
+/// Cursor has no planning subagent, so `inspect` names each hook that asks for
+/// one, `validate` stays silent, and no compiled Cursor matcher holds the name.
+#[test]
+fn test_cursor_subagent_matchers_report_and_drop_plan() {
+    let tmp = TempDir::new().expect("failed to create tmp dir");
+    let dir = setup(&tmp);
+    let scripts_dir = dir.join("spec/hooks/scripts");
+    std::fs::create_dir_all(&scripts_dir).expect("create scripts dir");
+    std::fs::write(scripts_dir.join("noop.sh"), "#!/bin/sh\nexit 0\n").expect("write noop.sh");
+    set_script_permissions(&scripts_dir);
+    write_hooks_toml(
+        &dir,
+        r#"
+[hooks.ask]
+events = ["subagent_start"]
+matcher = "plan"
+script = "scripts/noop.sh"
+
+[hooks.both]
+events = ["subagent_start"]
+matcher = "general|plan"
+script = "scripts/noop.sh"
+"#,
+    );
+
+    let (ok, stdout, stderr) = run_in(&dir, &["inspect", "--provider", "cursor"]);
+    assert!(ok, "inspect failed:\n{stderr}");
+    let hook_lines: Vec<&str> = stdout
+        .lines()
+        .skip_while(|line| *line != "not delivered:")
+        .take_while(|line| *line != "provider limitations:")
+        .filter(|line| line.contains("hook/"))
+        .collect();
+    assert_eq!(
+        hook_lines,
+        [
+            "  cursor: hook/ask lost `content` — cursor registers no entry for hook/ask",
+            "  cursor: hook/ask lost `matcher.plan` — cursor has no `plan` subagent",
+            "  cursor: hook/both lost `matcher.plan` — cursor has no `plan` subagent",
+        ],
+        "got:\n{stdout}"
+    );
+
+    let (ok, stdout, stderr) = run_in(&dir, &["validate"]);
+    assert!(ok, "validate failed:\n{stderr}");
+    assert!(
+        !stdout.contains("plan") && !stderr.contains("plan"),
+        "got on stdout:\n{stdout}\non stderr:\n{stderr}"
+    );
+
+    let (ok, _, stderr) = run_in(&dir, &["compile"]);
+    assert!(ok, "compile failed:\n{stderr}");
+    let cursor = read_jsonc_normalized(&dir.join("generated/cursor/hooks/hooks.json"));
+    let entries = cursor["hooks"]["subagentStart"]
+        .as_array()
+        .expect("subagentStart entries");
+    assert_eq!(entries.len(), 1, "`ask` gets no entry: {entries:#?}");
+    assert_eq!(entries[0]["matcher"], "^generalPurpose$|^general-purpose$");
+    let command = entries[0]["command"].as_str().expect("command");
+    assert!(command.ends_with(" both"), "got: {command}");
+
+    let claude = read_jsonc_normalized(&dir.join("generated/claude/hooks/hooks.json"));
+    let matchers: Vec<&str> = claude["hooks"]["SubagentStart"]
+        .as_array()
+        .expect("SubagentStart groups")
+        .iter()
+        .filter_map(|group| group["matcher"].as_str())
+        .collect();
+    assert_eq!(matchers, ["Plan", "general-purpose|Plan"]);
 }
 
 /// The limitations section prints each provider's own limitations, then the

@@ -26,7 +26,8 @@ use crate::presets::{ProviderPresets, ProviderPresetsMap};
 use crate::provider::Provider;
 use crate::setting::{Carries, SettingKey, SettingKind};
 use crate::spec::{
-    AgentSpec, HookEvent, HookSpec, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
+    AgentSpec, HookEvent, HookSpec, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, SubagentType,
+    ToolFrontmatter,
 };
 
 // See: https://opencode.ai/docs/agents/#markdown
@@ -307,6 +308,11 @@ impl Adapter for OpenCodeAdapter {
     fn spells_mcp_tool(&self, _token: &str) -> bool {
         // `OpenCode` emits no hooks, so no matcher is written in its names.
         false
+    }
+
+    fn matcher_subagent_names(&self, _subagent: SubagentType) -> Vec<&'static str> {
+        // `OpenCode` runs no hooks, so no subagent reaches one under any name.
+        vec![]
     }
 
     // `OpenCode` runs no hooks, so it has no matcher to write, no hook input to

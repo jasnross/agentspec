@@ -29,7 +29,7 @@ use crate::plan::{FileKind, ForwardPatch, ReversePatch, expand_tilde};
 use crate::presets::ProviderPresetsMap;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, HookSpec, McpTools, Spec, ToolFrontmatter};
+use crate::spec::{HookEvent, HookSpec, McpTools, Spec, SubagentType, ToolFrontmatter};
 
 /// Library-side mirror of the binary's `SyncMode`.
 ///
@@ -606,13 +606,13 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
         vec![self.body_tool_name(tool)]
     }
 
-    /// `name` written as a hook matcher that matches that tool name and no other.
+    /// `name` written as a hook matcher that matches that name and no other.
     ///
     /// Defaults to the name itself, for a provider that compares a matcher made
     /// only of plain names exactly. Such a provider may read the whole matcher as
     /// a pattern once any alternative in it is one, and the name then matches part
     /// of a longer name too.
-    fn exact_tool_matcher(&self, name: &str) -> String {
+    fn exact_matcher(&self, name: &str) -> String {
         name.to_owned()
     }
 
@@ -653,18 +653,13 @@ pub trait Adapter: std::fmt::Debug + Send + Sync {
     /// that describes that copy. `None` when no plugin bundles it.
     fn bundled_mcp_server<'a>(&self, server: &'a McpServer) -> Option<BundledMcpServer<'a>>;
 
-    /// Resolve a canonical subagent-type name to the string this provider
-    /// expects in hook matcher values for subagent events (`SubagentStart`,
-    /// `SubagentStop`).
+    /// Every name under which this provider passes a subagent of this type to
+    /// hooks on subagent events (`SubagentStart`, `SubagentStop`).
     ///
-    /// Canonical types: `general`, `explore`, `plan`. Unrecognized names
-    /// pass through unchanged (handles provider-specific and custom types).
-    ///
-    /// Default: returns the input unchanged. Providers with non-canonical
-    /// subagent-type naming (Claude, Cursor) override.
-    fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
-        canonical
-    }
+    /// Empty when the provider has no such subagent, or runs no hooks. The type is
+    /// then left out of the compiled matcher, and a hook with nothing left to match
+    /// gets no entry for that event.
+    fn matcher_subagent_names(&self, subagent: SubagentType) -> Vec<&'static str>;
 
     /// Returns the name which should be used to refer to the spec in the generated body content.
     fn body_spec_name(&self, spec: &Spec, cfg: Option<&AdapterConfig>) -> String;

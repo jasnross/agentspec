@@ -14,7 +14,7 @@ use crate::plan::{FileKind, ForwardPatch};
 use crate::presets::ProviderPresetsMap;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, McpGrant, McpTools, Spec, ToolFrontmatter};
+use crate::spec::{HookEvent, McpGrant, McpTools, Spec, SubagentType, ToolFrontmatter};
 use crate::specs::ValidatedSpecs;
 use crate::templating::{SpecAdmission, TemplateContext, Templating, resolve_fragments};
 
@@ -307,8 +307,9 @@ pub struct Loss {
     /// loss.
     ///
     /// A non-`Body` intent is raised per kind the adapter actually emitted, or
-    /// against `Hooks` for a hook's `fail_closed`, each tool its `matcher`
-    /// names, and each server of its `mcp` table, so every such loss names one.
+    /// against `Hooks` for a hook's `fail_closed`, each tool and subagent type its
+    /// `matcher` names, and each server of its `mcp` table, so every such loss
+    /// names one.
     /// A `Body` loss means the adapter emitted nothing for this spec, so there
     /// is no kind to name — the renderer reads `spec_type` instead.
     kind: Option<FileKind>,
@@ -717,11 +718,12 @@ type Intent = (String, SettingKey, Option<FileKind>);
 /// rule over an empty set would make the total drop unreportable.
 ///
 /// What a hook's `matcher` names is the exception to both: a hook owns no file,
-/// so an intent for each canonical tool, and for each name some provider gives
-/// an MCP tool, is raised against `Hooks` on any provider that emits hooks. A
-/// hook's `fail_closed` is raised there too, but only when `delivered`, what the
-/// provider's adapter recorded, holds the hook's `Body`. A hook with no entry
-/// reports no lost `fail_closed` beside its lost content.
+/// so an intent for each canonical tool, for each canonical subagent type, and
+/// for each name some provider gives an MCP tool, is raised against `Hooks` on
+/// any provider that emits hooks. A hook's `fail_closed` is raised there too, but
+/// only when `delivered`, what the provider's adapter recorded, holds the hook's
+/// `Body`. A hook with no entry reports no lost `fail_closed` beside its lost
+/// content.
 ///
 /// Each server of a hook's `mcp` table is raised against `Hooks` as well, by the
 /// rules for a grant below.
@@ -770,6 +772,14 @@ fn intents(
             }
             for tool in hook.frontmatter.matched_tools() {
                 let name = <&'static str>::from(&tool).to_owned();
+                out.push((
+                    id.to_owned(),
+                    SettingKey::Matcher(name),
+                    Some(FileKind::Hooks),
+                ));
+            }
+            for subagent in hook.frontmatter.matched_subagent_types() {
+                let name = <&'static str>::from(subagent).to_owned();
                 out.push((
                     id.to_owned(),
                     SettingKey::Matcher(name),
@@ -895,6 +905,22 @@ fn is_unselectable_server(
         })
 }
 
+/// Whether `setting` is something a hook's `matcher` names that `adapter`'s
+/// provider has no name for: a canonical tool, a canonical subagent type, or
+/// another provider's name for an MCP tool.
+fn is_unnamed_in_matcher(adapter: &dyn Adapter, setting: &SettingKey) -> bool {
+    let SettingKey::Matcher(token) = setting else {
+        return false;
+    };
+    if let Ok(tool) = token.parse::<ToolFrontmatter>() {
+        return adapter.matcher_tool_names(&tool).is_empty();
+    }
+    if let Ok(subagent) = token.parse::<SubagentType>() {
+        return adapter.matcher_subagent_names(subagent).is_empty();
+    }
+    !adapter.spells_mcp_tool(token)
+}
+
 /// Subtract what each adapter recorded delivering from what the author
 /// configured. The remainder is the loss set; the config drops `intents`
 /// split off on the way, and a [`SpecLimit`] for each spec a provider does not
@@ -995,10 +1021,11 @@ fn derive_losses(
             // hook with an entry on this provider, and every entry of a
             // provider that declares it carries it. Two declared settings may
             // still be lost, both on a hook. A provider that carries matchers may
-            // have no name for a `Matcher` tool, and never writes another
-            // provider's name for an MCP tool. `unnamed_tool` allows for both. A
-            // provider whose hooks cannot select a whole server loses that
-            // server's `Mcp`, which `is_unselectable_server` allows for.
+            // have no name for a tool or subagent type a `Matcher` holds, and
+            // never writes another provider's name for an MCP tool.
+            // `is_unnamed_in_matcher` allows for all three. A provider whose
+            // hooks cannot select a whole server loses that server's `Mcp`,
+            // which `is_unselectable_server` allows for.
             // `test_carriable_agrees_with_carried` checks the weaker
             // existential claim (some spec delivered each declared setting),
             // so it narrows this rather than proving it; a future adapter that
@@ -1008,16 +1035,9 @@ fn derive_losses(
             //
             // A `Body` loss carries `kind: None` and is exempt by construction.
             let declared = kind.is_some_and(|k| adapter.carriable(k).contains(&setting.kind()));
-            let unnamed_tool = matches!(
-                setting,
-                SettingKey::Matcher(token) if token.parse::<ToolFrontmatter>().map_or_else(
-                    |_| !adapter.spells_mcp_tool(token),
-                    |tool| adapter.matcher_tool_names(&tool).is_empty(),
-                )
-            );
             debug_assert!(
                 !declared
-                    || unnamed_tool
+                    || is_unnamed_in_matcher(adapter, setting)
                     || is_unselectable_server(adapter, specs, servers, spec_id, setting),
                 "{provider} lost {setting:?} on a {kind:?} file its own carriable table \
                  declares — test_carriable_agrees_with_carried should have excluded this"
@@ -1794,21 +1814,32 @@ mod loss_tests {
         assert!(model[0].is_categorical(), "{model:#?}");
     }
 
-    /// What one provider loses of a hook, through its real adapter: whether a
-    /// setting is lost depends on what the adapter records, so hand-written
-    /// deliveries would prove nothing here.
+    const ON_TOOLS: &[HookEvent] = &[HookEvent::PreToolUse];
+
+    /// What one provider loses of a `pre_tool_use` hook, through its real
+    /// adapter: whether a setting is lost depends on what the adapter records, so
+    /// hand-written deliveries would prove nothing here.
     fn hook_losses(
         provider: Provider,
         matcher: Option<&str>,
         fail_closed: bool,
     ) -> Vec<(SettingKey, Option<FileKind>)> {
-        hook_report(provider, matcher, None, fail_closed, &McpServers::new()).0
+        hook_report(
+            provider,
+            ON_TOOLS,
+            matcher,
+            None,
+            fail_closed,
+            &McpServers::new(),
+        )
+        .0
     }
 
-    /// [`hook_losses`] for a hook that may set `mcp`, with the tools dropped by
-    /// config.
+    /// [`hook_losses`] for a hook on `events` that may set `mcp`, with the tools
+    /// dropped by config.
     fn hook_report(
         provider: Provider,
+        events: &[HookEvent],
         matcher: Option<&str>,
         mcp: Option<&[(&str, McpTools)]>,
         fail_closed: bool,
@@ -1827,7 +1858,7 @@ mod loss_tests {
             path: "/tmp/hooks.toml".into(),
             frontmatter: HookFrontmatter {
                 id: "guard".to_owned(),
-                events: vec![HookEvent::PreToolUse],
+                events: events.to_vec(),
                 script: "scripts/guard.sh".into(),
                 matcher: matcher.map(str::to_owned),
                 mcp: table,
@@ -2002,6 +2033,7 @@ mod loss_tests {
         for provider in [Provider::Claude, Provider::Cursor] {
             let (losses, drops) = hook_report(
                 provider,
+                ON_TOOLS,
                 None,
                 Some(&[("s", listed(&["kept", "gone"]))]),
                 false,
@@ -2029,6 +2061,7 @@ mod loss_tests {
         for provider in [Provider::Claude, Provider::Cursor] {
             let (losses, drops) = hook_report(
                 provider,
+                ON_TOOLS,
                 None,
                 Some(&[("s", listed(&["gone", "lost"]))]),
                 true,
@@ -2044,6 +2077,7 @@ mod loss_tests {
     fn test_a_hook_s_mcp_table_on_a_provider_with_no_hooks_loses_only_body() {
         let (losses, drops) = hook_report(
             Provider::OpenCode,
+            ON_TOOLS,
             None,
             Some(&[("s", listed(&["kept", "gone"]))]),
             false,
@@ -2066,10 +2100,53 @@ mod loss_tests {
             (&beside_a_tool[..], vec![lost_server.clone()]),
             (&alone[..], vec![(SettingKey::Body, None), lost_server]),
         ] {
-            let losses = |provider| hook_report(provider, None, Some(table), false, &servers).0;
+            let losses =
+                |provider| hook_report(provider, ON_TOOLS, None, Some(table), false, &servers).0;
             assert_eq!(losses(Provider::Cursor), on_cursor);
             assert_eq!(losses(Provider::Claude), []);
         }
+    }
+
+    #[test]
+    fn test_a_subagent_type_is_lost_where_the_provider_has_no_such_subagent() {
+        let body = (SettingKey::Body, None);
+        let plan = (
+            SettingKey::Matcher("plan".to_owned()),
+            Some(FileKind::Hooks),
+        );
+        for (provider, matcher, expected) in [
+            (Provider::Cursor, "plan", vec![body.clone(), plan.clone()]),
+            (Provider::Cursor, "general|plan", vec![plan]),
+            (Provider::Claude, "general|explore|plan", vec![]),
+            (Provider::OpenCode, "plan", vec![body]),
+        ] {
+            let (losses, drops) = hook_report(
+                provider,
+                &[HookEvent::SubagentStart],
+                Some(matcher),
+                None,
+                false,
+                &McpServers::new(),
+            );
+            assert_eq!(losses, expected, "{provider}: {matcher}");
+            assert_eq!(drops, [], "{provider}: {matcher}");
+        }
+    }
+
+    /// Each lost name passes through, as written, on the event of the other
+    /// kind, and is still lost on its own.
+    #[test]
+    fn test_a_name_is_lost_on_its_own_kind_of_event_alone() {
+        let (losses, _) = hook_report(
+            Provider::Cursor,
+            &[HookEvent::SubagentStart, HookEvent::PreToolUse],
+            Some("shell|plan|question"),
+            None,
+            false,
+            &McpServers::new(),
+        );
+        let lost = |name: &str| (SettingKey::Matcher(name.to_owned()), Some(FileKind::Hooks));
+        assert_eq!(losses, [lost("plan"), lost("question")]);
     }
 
     /// As with `fail_closed`, a provider with no hooks loses only the hook.

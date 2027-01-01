@@ -245,8 +245,10 @@ pub struct HookFrontmatter {
     pub events: Vec<HookEvent>,
     /// Path to the script implementation, relative to `spec/hooks/`.
     pub script: PathBuf,
-    /// Tool-name matcher; only valid on tool-execute events. A hook with
-    /// neither this nor `mcp` runs on every tool.
+    /// What the hook runs on: tools on a tool event, and subagent types on a
+    /// subagent event. Only valid on events where [`HookEvent::allows_matcher`]
+    /// holds. A hook with neither this nor `mcp` runs on every tool and every
+    /// subagent.
     pub matcher: Option<String>,
     /// Declared MCP server name → the tools the hook runs on, in addition to
     /// those in `matcher`. Only valid when every event of the hook is a tool
@@ -279,17 +281,7 @@ impl HookFrontmatter {
     /// the order written and without empty ones. None when the hook has no
     /// matcher or no tool event.
     pub fn matcher_tokens(&self) -> Vec<&str> {
-        let has_tool_event = self.events.iter().any(|e| e.is_tool_event());
-        let mut tokens = Vec::new();
-        if !has_tool_event {
-            return tokens;
-        }
-        for token in self.matcher.iter().flat_map(|m| matcher_alternatives(m)) {
-            if !token.is_empty() && !tokens.contains(&token) {
-                tokens.push(token);
-            }
-        }
-        tokens
+        self.tokens_on(HookEvent::is_tool_event)
     }
 
     /// The canonical tools `matcher` names on this hook's tool events, without
@@ -305,6 +297,31 @@ impl HookFrontmatter {
             }
         }
         tools
+    }
+
+    /// The canonical subagent types `matcher` names on this hook's subagent
+    /// events, without repeats. A custom or provider-specific type, or a
+    /// pattern, is not one.
+    pub fn matched_subagent_types(&self) -> Vec<SubagentType> {
+        self.tokens_on(HookEvent::is_subagent_event)
+            .into_iter()
+            .filter_map(|token| token.parse().ok())
+            .collect()
+    }
+
+    /// The distinct alternatives of `matcher`, without empty ones. None when no
+    /// event of the hook is of the kind `applies` accepts.
+    fn tokens_on(&self, applies: fn(HookEvent) -> bool) -> Vec<&str> {
+        let mut tokens = Vec::new();
+        if !self.events.iter().any(|&event| applies(event)) {
+            return tokens;
+        }
+        for token in self.matcher.iter().flat_map(|m| matcher_alternatives(m)) {
+            if !token.is_empty() && !tokens.contains(&token) {
+                tokens.push(token);
+            }
+        }
+        tokens
     }
 }
 
@@ -648,6 +665,18 @@ pub enum ToolFrontmatter {
     Skill,
 }
 
+/// A subagent type a hook's `matcher` can name in agentspec's own words, on a
+/// subagent event.
+#[derive(
+    Clone, Copy, Debug, Eq, strum::EnumString, strum::IntoStaticStr, PartialEq, strum::VariantArray,
+)]
+#[strum(serialize_all = "lowercase")]
+pub enum SubagentType {
+    General,
+    Explore,
+    Plan,
+}
+
 #[derive(Clone, Debug)]
 pub struct SupportingFile {
     /// Raw file content
@@ -664,6 +693,8 @@ pub struct SupportingFile {
 
 #[cfg(test)]
 mod tests {
+    use strum::VariantArray as _;
+
     use super::*;
 
     fn agent_spec(id: &str, description: &str, tags: Option<Vec<String>>) -> Spec {
@@ -814,6 +845,34 @@ mod tests {
             "shell",
         );
         assert_eq!(both.matched_tools(), [ToolFrontmatter::Shell]);
+    }
+
+    #[test]
+    fn test_matched_subagent_types_lists_each_canonical_type_once() {
+        let matcher = "plan | general|my-agent|^plan$|shell|plan";
+        let types = [SubagentType::Plan, SubagentType::General];
+        for (events, expected) in [
+            (vec![HookEvent::SubagentStart], &types[..]),
+            (vec![HookEvent::PreToolUse], &[]),
+            (
+                vec![HookEvent::PreToolUse, HookEvent::SubagentStop],
+                &types[..],
+            ),
+        ] {
+            let hook = hook_on(events, matcher);
+            assert_eq!(hook.matched_subagent_types(), expected, "{:?}", hook.events);
+        }
+    }
+
+    /// `SettingKey::Matcher` holds a tool or a subagent type as text, so a name
+    /// that is both could not be told apart in the loss report.
+    #[test]
+    fn test_no_subagent_type_shares_a_tool_name() {
+        let tools: Vec<&str> = ToolFrontmatter::VARIANTS.iter().map(Into::into).collect();
+        for subagent in SubagentType::VARIANTS {
+            let name: &str = subagent.into();
+            assert!(!tools.contains(&name), "`{name}` is also a tool");
+        }
     }
 
     fn hook_from_toml(mcp: &str) -> Result<HookFrontmatter, toml::de::Error> {

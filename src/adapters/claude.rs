@@ -34,7 +34,8 @@ use crate::presets::{ClaudeEffort, ProviderPresets, ProviderPresetsMap};
 use crate::provider::Provider;
 use crate::setting::{Carries, SettingKey, SettingKind};
 use crate::spec::{
-    AgentSpec, HookEvent, HookSpec, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, ToolFrontmatter,
+    AgentSpec, HookEvent, HookSpec, McpGrant, McpTools, RuleSpec, SkillSpec, Spec, SubagentType,
+    ToolFrontmatter,
 };
 
 // See: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
@@ -381,12 +382,11 @@ impl Adapter for ClaudeAdapter {
             })
     }
 
-    fn matcher_subagent_type<'a>(&self, canonical: &'a str) -> &'a str {
-        match canonical {
-            "general" => "general-purpose",
-            "explore" => "Explore",
-            "plan" => "Plan",
-            other => other,
+    fn matcher_subagent_names(&self, subagent: SubagentType) -> Vec<&'static str> {
+        match subagent {
+            SubagentType::General => vec!["general-purpose"],
+            SubagentType::Explore => vec!["Explore"],
+            SubagentType::Plan => vec!["Plan"],
         }
     }
 
@@ -1344,6 +1344,7 @@ mod tests {
     use std::collections::HashMap;
 
     use serde::Deserialize;
+    use strum::VariantArray as _;
 
     use super::*;
     use crate::mcp::McpServers;
@@ -1749,21 +1750,19 @@ mod tests {
     }
 
     #[test]
-    fn test_matcher_subagent_type_general() {
+    fn test_matcher_subagent_names_full_mapping() {
+        let names: Vec<(SubagentType, Vec<&str>)> = SubagentType::VARIANTS
+            .iter()
+            .map(|&subagent| (subagent, ClaudeAdapter.matcher_subagent_names(subagent)))
+            .collect();
         assert_eq!(
-            ClaudeAdapter.matcher_subagent_type("general"),
-            "general-purpose"
+            names,
+            [
+                (SubagentType::General, vec!["general-purpose"]),
+                (SubagentType::Explore, vec!["Explore"]),
+                (SubagentType::Plan, vec!["Plan"]),
+            ]
         );
-    }
-
-    #[test]
-    fn test_matcher_subagent_type_explore() {
-        assert_eq!(ClaudeAdapter.matcher_subagent_type("explore"), "Explore");
-    }
-
-    #[test]
-    fn test_matcher_subagent_type_plan() {
-        assert_eq!(ClaudeAdapter.matcher_subagent_type("plan"), "Plan");
     }
 
     #[test]

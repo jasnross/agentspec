@@ -31,8 +31,8 @@ pub enum SettingKey {
     Mcp(String),
     /// A hook's `fail_closed`: a failure of the hook blocks the action.
     FailClosed,
-    /// One tool a hook's `matcher` names: a canonical tool by its canonical
-    /// name, or an MCP tool by a provider's own name for it.
+    /// One thing a hook's `matcher` names: a canonical tool or subagent type by
+    /// its canonical name, or an MCP tool by a provider's own name for it.
     Matcher(String),
 }
 
@@ -104,9 +104,10 @@ pub enum SettingKind {
     /// `Adapter::mcp_tool_matcher` says whether they can select a whole server.
     Mcp,
     FailClosed,
-    /// Declaring `Matcher` says the provider carries tool matchers.
-    /// `Adapter::matcher_tool_names` says for which canonical tools, and
-    /// `Adapter::spells_mcp_tool` for which providers' own MCP names.
+    /// Declaring `Matcher` says the provider carries hook matchers.
+    /// `Adapter::matcher_tool_names` says for which canonical tools it has
+    /// names, `Adapter::matcher_subagent_names` for which canonical subagent
+    /// types, and `Adapter::spells_mcp_tool` which MCP names are its own.
     Matcher,
 }
 

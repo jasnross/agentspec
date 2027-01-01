@@ -21,7 +21,9 @@ use crate::mcp::{McpServer, McpServers};
 use crate::plan::FileKind;
 use crate::provider::Provider;
 use crate::setting::{SettingKey, SettingKind};
-use crate::spec::{HookEvent, HookSpec, McpGrant, McpTools, ToolFrontmatter, matcher_alternatives};
+use crate::spec::{
+    HookEvent, HookSpec, McpGrant, McpTools, SubagentType, ToolFrontmatter, matcher_alternatives,
+};
 
 /// Per-provider hook synthesis result — entries, plus the supporting-script and
 /// bundled-JSON files this provider emits. `entries` can be empty although hook
@@ -91,8 +93,8 @@ where
     // emits one per distinct `HookEvent`, shared across every hook using it.
     //
     // What a matcher carries is read off every entry of a spec rather than its
-    // first: a hook on both a subagent event and a tool event may carry its
-    // tools only on a later one.
+    // first: on a hook for both a subagent event and a tool event, one entry
+    // carries only subagent types and the other only tools.
     let hooks_json = Path::new("hooks").join("hooks.json");
     let mut seen: Vec<&str> = Vec::new();
     let mut seen_carried: Vec<(&str, &SettingKey)> = Vec::new();
@@ -241,25 +243,40 @@ pub(super) fn pattern_matches(pattern: &str, tool_name: &str) -> Option<bool> {
 /// A matcher in the provider's own names.
 struct TranslatedMatcher {
     value: String,
-    /// A [`SettingKey::Matcher`] for each canonical tool, and each of the
-    /// provider's own MCP names, that `value` carries.
+    /// A [`SettingKey::Matcher`] for each canonical tool or subagent type, and
+    /// each of the provider's own MCP names, that `value` carries.
     carried: Vec<SettingKey>,
+}
+
+/// The canonical name `token` is, and every name `adapter`'s provider has for it.
+/// `token` is read as a subagent type when `on_subagents`, and as a tool
+/// otherwise. `None` when it is not canonical.
+fn canonical_names(
+    adapter: &dyn Adapter,
+    on_subagents: bool,
+    token: &str,
+) -> Option<(&'static str, Vec<&'static str>)> {
+    if on_subagents {
+        let subagent = token.parse::<SubagentType>().ok()?;
+        return Some((subagent.into(), adapter.matcher_subagent_names(subagent)));
+    }
+    let tool = token.parse::<ToolFrontmatter>().ok()?;
+    Some(((&tool).into(), adapter.matcher_tool_names(&tool)))
 }
 
 /// Translate a matcher string from canonical token names to the
 /// provider-specific names the adapter expects.
 ///
 /// Event-type-aware: tool-execute events dispatch through
-/// `matcher_tool_names` (typed `ToolFrontmatter` parsing), subagent events
-/// dispatch through `matcher_subagent_type` (string-to-string mapping),
-/// and all other events pass through unchanged.
+/// `matcher_tool_names`, subagent events dispatch through
+/// `matcher_subagent_names`, and all other events pass through unchanged.
 ///
-/// Each canonical tool becomes an exact match on every name the provider gives
-/// it, and a name two tools share is written once. A canonical tool the
+/// Each canonical tool or subagent type becomes an exact match on every name
+/// the provider gives it, and a name two tools share is written once. One the
 /// provider has no name for is dropped, and so is another provider's own name
-/// for an MCP tool. Other non-canonical tokens (this provider's own names,
-/// custom subagent types) pass through unchanged, and so does a pattern's
-/// group, whatever words it holds.
+/// for an MCP tool on a tool event. Other non-canonical tokens (this provider's
+/// own names, custom subagent types) pass through unchanged, and so does a
+/// pattern's group, whatever words it holds.
 ///
 /// Returns `None` when what is dropped leaves nothing to match, or only an
 /// empty alternative, as in `question|`.
@@ -279,20 +296,22 @@ fn translate_matcher(
     let mut carried: Vec<SettingKey> = Vec::new();
     let mut dropped = false;
     for token in matcher_alternatives(matcher) {
-        if event.is_subagent_event() {
-            alternatives.push(adapter.matcher_subagent_type(token).to_owned());
-            continue;
-        }
-        let Ok(tool) = token.parse::<ToolFrontmatter>() else {
-            let own = adapter.spells_mcp_tool(token);
-            if !own && is_provider_mcp_name(token) {
-                dropped = true;
-                continue;
-            }
-            if own {
-                let key = SettingKey::Matcher(token.to_owned());
-                if !carried.contains(&key) {
-                    carried.push(key);
+        let on_subagents = event.is_subagent_event();
+        let Some((canonical, provider_names)) = canonical_names(adapter, on_subagents, token)
+        else {
+            // A subagent event's matcher holds subagent types, so nothing in it
+            // is an MCP tool.
+            if !on_subagents {
+                let own = adapter.spells_mcp_tool(token);
+                if !own && is_provider_mcp_name(token) {
+                    dropped = true;
+                    continue;
+                }
+                if own {
+                    let key = SettingKey::Matcher(token.to_owned());
+                    if !carried.contains(&key) {
+                        carried.push(key);
+                    }
                 }
             }
             // Never deduplicated: agentspec did not write this one, so it passes
@@ -300,25 +319,24 @@ fn translate_matcher(
             alternatives.push(token.to_owned());
             continue;
         };
-        let tool_names = adapter.matcher_tool_names(&tool);
-        if tool_names.is_empty() {
+        if provider_names.is_empty() {
             dropped = true;
             continue;
         }
-        for name in tool_names {
+        for name in provider_names {
             if !names.contains(&name) {
                 names.push(name);
-                alternatives.push(adapter.exact_tool_matcher(name));
+                alternatives.push(adapter.exact_matcher(name));
             }
         }
-        let key = SettingKey::Matcher(<&'static str>::from(&tool).to_owned());
+        let key = SettingKey::Matcher(canonical.to_owned());
         if !carried.contains(&key) {
             carried.push(key);
         }
     }
-    // An empty matcher runs on every tool, so one left behind by a dropped tool
-    // with no name, or by another provider's MCP name, counts as nothing. One
-    // the author wrote alone is theirs to keep.
+    // An empty matcher runs on every tool or subagent, so one left behind by a
+    // dropped tool or subagent type with no name, or by another provider's MCP
+    // name, counts as nothing. One the author wrote alone is theirs to keep.
     let nothing_left = dropped && alternatives.iter().all(String::is_empty);
     (!nothing_left).then(|| TranslatedMatcher {
         value: alternatives.join("|"),
@@ -422,7 +440,8 @@ pub(super) fn build_emitted_hook_entries(
         for &event in &hook.events {
             match hook.matcher.as_deref() {
                 // A matcher that keeps nothing gets no entry. Writing the entry
-                // without its matcher instead would run the hook on every tool.
+                // without its matcher instead would run the hook on every tool, or
+                // for every subagent.
                 Some(matcher) => {
                     if let Some(translated) = translate_matcher(adapter, event, matcher) {
                         let TranslatedMatcher { value, carried } = translated;
@@ -1084,7 +1103,34 @@ mod tests {
         let result = translate_matcher(&ClaudeAdapter, HookEvent::SubagentStart, "general|explore")
             .expect("subagent matcher");
         assert_eq!(result.value, "general-purpose|Explore");
-        assert_eq!(result.carried, []);
+        assert_eq!(result.carried, matchers(&["general", "explore"]));
+
+        for (matcher, expected) in [
+            (
+                "general|explore",
+                Some((
+                    "^generalPurpose$|^general-purpose$|^explore$",
+                    &["general", "explore"][..],
+                )),
+            ),
+            ("plan", None),
+            ("plan|", None),
+            (
+                "general|plan",
+                Some(("^generalPurpose$|^general-purpose$", &["general"])),
+            ),
+            ("^plan$", Some(("^plan$", &[]))),
+            ("my-agent", Some(("my-agent", &[]))),
+            (
+                "general|general",
+                Some(("^generalPurpose$|^general-purpose$", &["general"])),
+            ),
+        ] {
+            let translated = translate_matcher(&CursorAdapter, HookEvent::SubagentStart, matcher)
+                .map(|t| (t.value, t.carried));
+            let expected = expected.map(|(value, carried)| (value.to_owned(), matchers(carried)));
+            assert_eq!(translated, expected, "{matcher}");
+        }
     }
 
     #[test]
@@ -1125,6 +1171,43 @@ mod tests {
             synthesis.deliveries.is_empty(),
             "{:?}",
             synthesis.deliveries
+        );
+    }
+
+    #[test]
+    fn synthesize_hooks_emits_nothing_for_a_hook_with_no_subagent_type_left() {
+        let spec = matching(
+            "ask",
+            vec![HookEvent::SubagentStart, HookEvent::SubagentStop],
+            "plan",
+        );
+        let synthesis = synthesize(Provider::Cursor, &spec);
+        assert!(synthesis.entries.is_empty(), "{:?}", synthesis.entries);
+        assert_eq!(shim_names(&synthesis), Vec::<String>::new());
+        assert!(
+            synthesis.deliveries.is_empty(),
+            "{:?}",
+            synthesis.deliveries
+        );
+    }
+
+    /// `shell` is a tool and `plan` a subagent type, so each passes through on
+    /// the event where it is not canonical.
+    #[test]
+    fn synthesize_hooks_reads_a_name_by_the_kind_of_event() {
+        let spec = matching(
+            "guard",
+            vec![HookEvent::SubagentStart, HookEvent::PreToolUse],
+            "shell|plan",
+        );
+        let synthesis = synthesize(Provider::Cursor, &spec);
+        assert_eq!(
+            entry_matchers(&synthesis),
+            [Some("shell"), Some("^Shell$|plan")]
+        );
+        assert_eq!(
+            delivered(&synthesis),
+            [&SettingKey::Body, &SettingKey::Matcher("shell".to_owned())]
         );
     }
 

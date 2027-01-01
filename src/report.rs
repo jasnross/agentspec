@@ -11,7 +11,7 @@ use agentspec::adapters::Presentation;
 use agentspec::compile::{CompileDiagnostics, ConfigDrop, IgnoredAnswers, Loss, SpecLimit};
 use agentspec::plan::FileKind;
 use agentspec::setting::SettingKey;
-use agentspec::spec::ToolFrontmatter;
+use agentspec::spec::{SubagentType, ToolFrontmatter};
 
 /// Render the compile-stage diagnostics as stderr-ready lines.
 ///
@@ -128,8 +128,9 @@ fn format_losses(losses: &[Loss], verbose: bool) -> Vec<String> {
 
         // Which shape applies is a property of the loss set rather than
         // anything an adapter declares, which is why the mapping lives here. A
-        // lost matcher tool, or a lost server of a hook's `mcp` table, is never
-        // collapsed, because a counted line would hide which hook does nothing.
+        // lost matcher name, whether a tool or a subagent type, or a lost server
+        // of a hook's `mcp` table, is never collapsed, because a counted line
+        // would hide which hook does nothing.
         let names_each_spec =
             matches!(head.setting(), SettingKey::Matcher(_)) || is_hook_server(head);
         let presentation = if head.is_categorical() && !names_each_spec {
@@ -190,10 +191,10 @@ fn is_hook_server(loss: &Loss) -> bool {
 ///
 /// A `Body` loss names no file kind, because the provider got no file for the
 /// spec, or no entry for a hook, so it reads from spec type instead. A lost
-/// `Matcher` names the tool, which is what no file could carry: a canonical tool
-/// the provider has no name for, or another provider's name for an MCP tool. A
-/// lost server of a hook's `mcp` table is a whole one, which the provider's hooks
-/// cannot select.
+/// `Matcher` names the token, which is what no file could carry: a canonical tool
+/// or subagent type the provider has no name for, or another provider's name for
+/// an MCP tool. A lost server of a hook's `mcp` table is a whole one, which the
+/// provider's hooks cannot select.
 ///
 /// Speaks for one spec only. A per-spec line means some sibling spec holding
 /// the same intent *was* delivered, so this must not generalize to the file
@@ -202,6 +203,8 @@ fn explain(loss: &Loss) -> String {
     if let SettingKey::Matcher(token) = loss.setting() {
         return if token.parse::<ToolFrontmatter>().is_ok() {
             format!("no {} tool reaches hooks as `{token}`", loss.provider())
+        } else if token.parse::<SubagentType>().is_ok() {
+            format!("{} has no `{token}` subagent", loss.provider())
         } else {
             format!("`{token}` is another provider's name for an MCP tool")
         };
@@ -479,6 +482,30 @@ mod tests {
                 [
                     "  cursor: hook/a lost `matcher.question` — no cursor tool reaches hooks as `question`",
                     "  cursor: hook/b lost `matcher.question` — no cursor tool reaches hooks as `question`",
+                ],
+                "verbose={verbose}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_categorical_subagent_type_group_names_every_hook() {
+        let losses = ["a", "b"].map(|id| {
+            agentspec::compile::Loss::for_test(
+                Provider::Cursor,
+                SettingKey::Matcher("plan".to_owned()),
+                Some(FileKind::Hooks),
+                "hook",
+                id,
+                true,
+            )
+        });
+        for verbose in [false, true] {
+            assert_eq!(
+                format_losses(&losses, verbose),
+                [
+                    "  cursor: hook/a lost `matcher.plan` — cursor has no `plan` subagent",
+                    "  cursor: hook/b lost `matcher.plan` — cursor has no `plan` subagent",
                 ],
                 "verbose={verbose}"
             );
