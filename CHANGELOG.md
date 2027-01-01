@@ -1,5 +1,106 @@
 # Changelog
 
+## [0.9.0](https://github.com/jasnross/agentspec/compare/v0.8.0...v0.9.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **hooks:** `AdapterConfig` has a new public field, `sync_mode`, and `DegradationKind` has a new variant, `PluginHooksMayNotRun`. Code that builds the struct without `..Default::default()`, or matches the enum exhaustively, has to handle them.
+* **hooks:** On Cursor, `explore` and `plan` in a hook's `matcher` no longer match a custom subagent whose name contains the word. To match one again, add a pattern beside the word, as in `explore|.*explore.*`, or `plan|^plan$` for a custom subagent named `plan`. Keep the word, because the pattern goes to Claude Code too, where it does not match the built-in `Explore` and `Plan`. Beside a pattern, Claude Code reads the whole matcher as an unanchored regular expression, so the hook also runs there for a custom subagent whose name contains the text. Claude Code puts the plugin's name in front of a subagent that a plugin ships, so `^plan$` does not match that one, and `^my-plugin:plan$` does.
+* **hooks:** `Adapter::hook_command_preview` is replaced by the required `Adapter::preview_hook_entries`, which returns every entry a hook would get. `Adapter::matcher_fires` is a new required method. `matcher_keeps_entry` is removed; use `kept_matcher` or `Adapter::preview_hook_entries`.
+* **hooks:** `HookFrontmatter` and `EmittedHookEntry` each have a new field, `mcp`. `Adapter` has three new required methods: `mcp_tool_matcher`, `mcp_candidates`, and `bundled_mcp_server`.
+* **hooks:** The `PreToolUse`, `PostToolUse`, and `PostToolUseFailure` variants of `CanonicalInputBody` have a new field, `mcp`. `CanonicalInput::from_provider_stdin` and `from_provider_stdin_auto` take a new last parameter, `mcp`; pass `None` for an entry without an MCP selection.
+* **hooks:** `Adapter` has a new required method, `spells_mcp_tool`, and `EmittedHookEntry::matched_tools` is replaced by `carried`, a list of `SettingKey`. A hook matched on a provider's own MCP name no longer compiles that name into the other provider's hook file.
+* **hooks:** A Cursor hook script that used `session_id` to tell subagents' tool calls apart must use `agent_id` instead, because those calls now share the `session_id` of the conversation that started the subagent. Hooks change on the next `agentspec compile` or `agentspec sync`.
+* **inspect:** In the library, `Adapter::fully_implements_canonical_output` is replaced by `Adapter::events_hiding_user_message`, which returns the events where the provider does not show the user a hook's `user_facing_message`.
+* **hooks:** Denies and added context that a provider ignored now take effect, as listed above. A stop hook that always denies keeps the agent working, so it should check `stop_hook_active`. A script that prints an invalid value in a known output field, or more than one JSON value, now fails with exit code 1. In the library, `CanonicalOutput::to_provider_stdout` takes the provider's hook input as a new last parameter, `Adapter::answer_route` is a new required method, and deserializing a `CanonicalOutput` rejects an `updated_input` that is not an object.
+* **hooks:** `CanonicalInputBody::Stop` and `CanonicalInputBody::SubagentStop` gain a public `stop_hook_active` field, so library code that builds or matches either variant must name it or use `..`. Hook scripts need no change.
+* **hooks:** `DegradationKind` gains the `EditWriteHookNameShared` and `GrepGlobHookNameShared` variants, so an exhaustive match on it in code that uses the library must handle both.
+* **hooks:** A matcher that relied on a canonical name being translated inside a group, such as `(a|shell|b)`, must use the provider's own name there. In the library, `Adapter::matcher_tool_name` is replaced by `Adapter::matcher_tool_names`, which returns every name a tool has and an empty list for none. `EmittedHookEntry` gains a `matched_tools` field, and `SettingKey` and `SettingKind` each gain a `Matcher` variant.
+* **hooks:** `HookFrontmatter` gains a public `providers` field, so library code building it by struct literal must set it. The `hooks.toml` format change is additive.
+* **hooks:** `hooks_canonical::CanonicalInput` gains a public `hook_id` field, so library code building it by struct literal must set it. `CanonicalInput::from_provider_stdin` and `from_provider_stdin_auto` take a new `hook_id: &str` argument; pass "" for no id.
+
+### Features
+
+* **hooks:** carry the invoking hook's id in the canonical hook input ([b9b115a](https://github.com/jasnross/agentspec/commit/b9b115ac4f7a68660350400844208ebffbe77085))
+* **hooks:** let a hook limit which providers emit it ([218ea68](https://github.com/jasnross/agentspec/commit/218ea680f05edc2104f0df0054301b469afab655))
+* **hooks:** let a hook name MCP tools once for every provider ([76d422a](https://github.com/jasnross/agentspec/commit/76d422a856d8937a589795550da0aba01661a633))
+* **hooks:** let fail_closed guard pre_compact ([e5a8ebe](https://github.com/jasnross/agentspec/commit/e5a8ebe8d605f37e8cbe895a985d9063ce2f09c1))
+* **hooks:** make denies and added context work on every event that supports them ([3ec736c](https://github.com/jasnross/agentspec/commit/3ec736cb8185a8ff133d30ba61585e63b45a0897))
+* **hooks:** report hooks that match one of two tools sharing a Cursor name ([28538f6](https://github.com/jasnross/agentspec/commit/28538f6792ebe58dbcc9d4f559611eaeb42d60a6))
+* **hooks:** report that Cursor may not run a plugin's hooks ([df0bd0e](https://github.com/jasnross/agentspec/commit/df0bd0e699ccc31331a159204b3b91dbee85d49f))
+* **hooks:** show in hook test whether an MCP hook would run ([bc2ba92](https://github.com/jasnross/agentspec/commit/bc2ba92353754eb85e5a149f0a2d31149afd6c7c))
+* **hooks:** tell a hook script which MCP tool it runs for ([8b2cf25](https://github.com/jasnross/agentspec/commit/8b2cf25596e70d402e9847bfdec84ced7236afc5))
+* **hooks:** tell stop hooks when they already kept the agent working ([91168e2](https://github.com/jasnross/agentspec/commit/91168e22b6b5c8027ced1671fa3d0035bbeedbd0))
+* **inspect:** report hook answers a provider ignores ([8431f4d](https://github.com/jasnross/agentspec/commit/8431f4d5363fb809de69b67ff24f322ae1f1d055))
+
+
+### Bug Fixes
+
+* **hooks:** compile Cursor matchers to the names its hooks see ([b4d48f3](https://github.com/jasnross/agentspec/commit/b4d48f347ee07c9c769f6d05578164320b43c907))
+* **hooks:** compile subagent-type matchers to the names Cursor's hooks see ([1aa35e8](https://github.com/jasnross/agentspec/commit/1aa35e8a5038ce0e0f55c8de2f7ae672ff541e82))
+* **hooks:** give Cursor subagent hooks the subagent's own ID ([8bdc5ae](https://github.com/jasnross/agentspec/commit/8bdc5ae4dbfe12c7e5486954598e76ec1fabb019))
+* **hooks:** give the subagent ID correction a schema version of its own ([7a04752](https://github.com/jasnross/agentspec/commit/7a0475249eec6d1e8de31ea06a2dea3ee71c3c85))
+* **hooks:** write a provider's own MCP names only for that provider ([f65d3e3](https://github.com/jasnross/agentspec/commit/f65d3e3357c73cade3074dead2f9ea7461b84c01))
+
+
+### Refactoring
+
+* **probes:** share the capture code between probe families ([7e643f0](https://github.com/jasnross/agentspec/commit/7e643f038600f3ea15e88a107b90b310b6b96a6c))
+* **probes:** share the check for a shell command about to run ([a735e74](https://github.com/jasnross/agentspec/commit/a735e742e58dcaffcfb3bafdedbe5b98d2dc9dba))
+
+
+### Documentation
+
+* **hooks:** keep one full statement on stops in Cursor's Agents Window ([c047af7](https://github.com/jasnross/agentspec/commit/c047af790f94081fbd4ea1e750794c58d534cc27))
+* **hooks:** make the limits of Cursor's plugin hooks clearer ([3322d5f](https://github.com/jasnross/agentspec/commit/3322d5f0db672157fd7b90f8a7a7267b3eef2376))
+* **probes:** say which MCP servers Cursor turns on by itself ([51d337a](https://github.com/jasnross/agentspec/commit/51d337add6176091b6b8ba6c168f26294ca197eb))
+* say to declare development tools in mise.toml ([029fb6b](https://github.com/jasnross/agentspec/commit/029fb6b08e913ad98cc9c6b42037d27146727dd1))
+* **todo:** drop the hook entries tracked outside this file ([0b514d8](https://github.com/jasnross/agentspec/commit/0b514d889e4561b0b2988bf001fc5dc35ec1714b))
+* **todo:** track Cursor matcher names that never fire ([213f95d](https://github.com/jasnross/agentspec/commit/213f95d16d23faf5fa302a00d8f4fb3241f1ff21))
+* **todo:** track Cursor's MCP-only hook events ([f5a62c6](https://github.com/jasnross/agentspec/commit/f5a62c6a211e88348177b67c6f81ef0cecbf5bfd))
+* **todo:** track stop hooks that Cursor's Agents Window skips ([9fbaf0d](https://github.com/jasnross/agentspec/commit/9fbaf0d5ee0378a3144b7e2ccdbcd7816fd715e9))
+* **todo:** track two gaps in the Claude Code hook probes ([28fad71](https://github.com/jasnross/agentspec/commit/28fad71f5e921f7af455a4d9c994f4b60ae95bdb))
+
+
+### Tests
+
+* **probes:** expect one start hook per subagent in Cursor's editor window ([4b5476a](https://github.com/jasnross/agentspec/commit/4b5476a387c19dc50eff81615085825e5b03857a))
+* **probes:** judge the plugin-hook sources run again after a rebase ([1ad3790](https://github.com/jasnross/agentspec/commit/1ad3790985c8756e2f88fe2ba13223c8cb80f899))
+* **probes:** measure Claude Code's hook matchers on MCP tools ([a6b3c9e](https://github.com/jasnross/agentspec/commit/a6b3c9e6206c3fcab030ddfecd70e9e9b4a6461c))
+* **probes:** measure how MCP calls reach Cursor's hooks ([2e0f4a6](https://github.com/jasnross/agentspec/commit/2e0f4a65ecf8e487376d4366d6a6182c887cb974))
+* **probes:** measure the IDs Cursor gives subagent hooks ([1326292](https://github.com/jasnross/agentspec/commit/132629214b32419e1c3cd6c7097e566fc431c2b4))
+* **probes:** measure the names Cursor gives subagent types ([2986468](https://github.com/jasnross/agentspec/commit/2986468f4a19ccc1d4725ef3e1cf02ef06a0c04b))
+* **probes:** measure the tool names Cursor gives hooks ([47ad4dc](https://github.com/jasnross/agentspec/commit/47ad4dc5f9ee84e0f535c127c443aa4c0db59cfb))
+* **probes:** measure what a failing PreCompact hook does ([9c0cefe](https://github.com/jasnross/agentspec/commit/9c0cefef86a3737cc09f9efe8b3e810d1bac6dc1))
+* **probes:** measure what Claude Code does with hook answers ([40fb390](https://github.com/jasnross/agentspec/commit/40fb390a5f3833e5710496b623a95bd666841bcc))
+* **probes:** measure what Cursor does with hook answers ([754c68d](https://github.com/jasnross/agentspec/commit/754c68d3f5421126007b06738f7fdf51e1314469))
+* **probes:** measure where Cursor runs a plugin's hooks ([5ea6974](https://github.com/jasnross/agentspec/commit/5ea697431f757bf3176d2c0e1a4cf6809b462db5))
+* **probes:** record Claude Code 2.1.356's hook matchers on MCP tools ([1be2a74](https://github.com/jasnross/agentspec/commit/1be2a748e6c279fdc357f654bd2395f594c80b81))
+* **probes:** record how MCP calls reach Cursor's hooks on 3.36.4 ([f7bc207](https://github.com/jasnross/agentspec/commit/f7bc2076f5a241f534c4ce300ca257d77e0ba950))
+* **probes:** record the hook answer probes against the merged harness ([cf228e2](https://github.com/jasnross/agentspec/commit/cf228e2b2458620abb9cbad70059f1c2db87328f))
+* **probes:** record the IDs Cursor 3.36.4 gives subagent hooks ([5680d2f](https://github.com/jasnross/agentspec/commit/5680d2f2bf62fb9a3e1ed5bd0de869a3ac845259))
+* **probes:** record the MCP hook probes against the merged harness ([e55b8f5](https://github.com/jasnross/agentspec/commit/e55b8f59c6231c1cfd50081b7012edaaa093409b))
+* **probes:** record the names Cursor gives subagent types ([a9c6163](https://github.com/jasnross/agentspec/commit/a9c616365b2fe95b222c93980fa2c08e67e06a76))
+* **probes:** record the subagent ID probe against the merged harness ([118d3b8](https://github.com/jasnross/agentspec/commit/118d3b8eaceee85b7fc063537e351d5c1e9f8f42))
+* **probes:** record the tool names Cursor gives hooks on 3.36.4 ([eb5a6aa](https://github.com/jasnross/agentspec/commit/eb5a6aaa25f10c4431a5a0991cfc59552cd6edec))
+* **probes:** record three Cursor probes on 3.36.19 ([8eaeece](https://github.com/jasnross/agentspec/commit/8eaeece8d989d372728c409d1117172bf20f846b))
+* **probes:** record what a failing PreCompact hook does ([8910fd0](https://github.com/jasnross/agentspec/commit/8910fd09426d83a26a0cc7f6dca8c9366efa6620))
+* **probes:** record what Claude Code 2.1.356 does with hook answers ([ce8ea9b](https://github.com/jasnross/agentspec/commit/ce8ea9ba5bc334957c020c68f8ed314205b95f0e))
+* **probes:** record what Cursor 3.36.4 does with hook answers ([a9ea090](https://github.com/jasnross/agentspec/commit/a9ea0902d5a1e57ef4a82139f6875497121eecb5))
+* **probes:** record where Cursor 3.36.19 runs a plugin's hooks ([0f7ffcc](https://github.com/jasnross/agentspec/commit/0f7ffccfeebb0cb6007817a9fcb345407888ac37))
+* **probes:** run three Cursor probes in a VM ([f303701](https://github.com/jasnross/agentspec/commit/f303701d64e4ccb04eb55a6a636db1fd74be0169))
+
+
+### Miscellaneous Chores
+
+* declare cargo-deny in mise.toml ([3735f17](https://github.com/jasnross/agentspec/commit/3735f176e1a6d8074ec0cfeb9f734a33c741af0b))
+* **mise:** add node ([e40d8c5](https://github.com/jasnross/agentspec/commit/e40d8c5e8b4c5a442526419b32325c836c82247d))
+* **probes:** accept probes that run in a VM ([68c32ae](https://github.com/jasnross/agentspec/commit/68c32ae2150e0a3980d55d7067f50b5ecd7ea828))
+* **probes:** judge, record, and sample a finished VM run ([7525dd8](https://github.com/jasnross/agentspec/commit/7525dd82314ca600e3b423cbce5fa9db87fcd49a))
+* **probes:** let a probe's steps operate Cursor in a VM ([4fd6ddc](https://github.com/jasnross/agentspec/commit/4fd6ddc796eb5914cd78df9d3f81e590a8daf978))
+* **probes:** run an approved list of VM probes ([406f9d1](https://github.com/jasnross/agentspec/commit/406f9d10c6d6f62bf2b4a22e66b7110c95209a8d))
+
 ## [0.8.0](https://github.com/jasnross/agentspec/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
