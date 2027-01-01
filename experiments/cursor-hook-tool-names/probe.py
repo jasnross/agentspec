@@ -111,6 +111,7 @@ def _any_calls(lines: Sequence[object], event: str) -> list[CursorToolPayload]:
         for line in lines
         if isinstance(line, CursorMatcherEnvelope)
         and line.case == _ANY
+        and isinstance(line.payload, CursorToolPayload)
         and line.payload.hook_event_name == event
     ]
 
@@ -152,7 +153,11 @@ def _matched(lines: Sequence[object]) -> dict[str, JsonValue]:
     """The names each exact matcher fired for, keyed by the case its entry passes."""
     calls: dict[str, list[CursorToolPayload]] = {}
     for line in lines:
-        if isinstance(line, CursorMatcherEnvelope) and line.case != _ANY:
+        if (
+            isinstance(line, CursorMatcherEnvelope)
+            and line.case != _ANY
+            and isinstance(line.payload, CursorToolPayload)
+        ):
             calls.setdefault(line.case, []).append(line.payload)
     return {case: _names(payloads) for case, payloads in calls.items()}
 

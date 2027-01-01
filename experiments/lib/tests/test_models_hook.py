@@ -6,6 +6,8 @@ from probe_harness.models.cursor_hook import (
     CursorAnswerLine,
     CursorArgvEnvelope,
     CursorHookPayload,
+    CursorMatcherEnvelope,
+    CursorToolPayload,
     UnparsedPayload,
     conversation_of,
     cursor_version,
@@ -62,6 +64,20 @@ def test_an_argv_envelope_accepts_the_stand_in_for_a_payload_that_was_not_json()
         }
     )
     assert envelope.payload == UnparsedPayload(unparsed="")
+
+
+def test_a_matcher_envelope_holds_a_tool_payload_or_that_of_a_session_start() -> None:
+    call = {**CURSOR, "hook_event_name": "preToolUse", "tool_name": "Shell", "tool_input": {}}
+    tool = CursorMatcherEnvelope.model_validate({"case": "project", "payload": call})
+    start = CursorMatcherEnvelope.model_validate({"case": "project", "payload": CURSOR})
+    assert isinstance(tool.payload, CursorToolPayload)
+    assert isinstance(start.payload, CursorHookPayload)
+
+
+def test_a_matcher_envelope_refuses_a_tool_event_without_the_tool_s_name() -> None:
+    call = {**CURSOR, "hook_event_name": "preToolUse", "tool_input": {}}
+    with pytest.raises(ValidationError, match="tool_name"):
+        CursorMatcherEnvelope.model_validate({"case": "any", "payload": call})
 
 
 def test_cursor_version_is_the_first_version_or_none() -> None:

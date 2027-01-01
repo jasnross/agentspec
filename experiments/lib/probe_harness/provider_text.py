@@ -408,6 +408,7 @@ CATALOG: tuple[Entry, ...] = (
         "the id of a tool call a GPT model made, which holds a line break",
         Template(("call_", Placeholder.HEX, "\nfc_", Placeholder.HEX)),
     ),
+    Entry("cursor", "the hook event Cursor fires as a chat starts", "sessionStart"),
     Entry("cursor", "the hook event Cursor fires before a tool runs", "preToolUse"),
     Entry("cursor", "the hook event Cursor fires as a subagent starts", "subagentStart"),
     Entry(

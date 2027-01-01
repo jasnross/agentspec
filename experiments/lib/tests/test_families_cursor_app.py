@@ -318,6 +318,64 @@ def _type_task(window: str) -> str:
     )
 
 
+def _hook_source_sends() -> list[_Line]:
+    """The messages of `cursor-plugin-hook-sources`, whose chats the stand-in names by how many
+    messages were sent before each."""
+
+    def captured(chat: int, version: str, command: str, *cases: str) -> list[_Line]:
+        conversation = f"00000000-0000-4000-8000-{chat:012d}"
+        fields = {"tool_name": "Shell", "tool_input": {"command": command}}
+        return [
+            {"case": case, "payload": _event(event, conversation, version, **fields)}
+            for event in ("preToolUse", "postToolUse")
+            for case in cases
+        ]
+
+    def start(chat: int, version: str) -> _Line:
+        conversation = f"00000000-0000-4000-8000-{chat:012d}"
+        return {"case": "project", "payload": _event("sessionStart", conversation, version)}
+
+    files = ("project", "user")
+    return [
+        {
+            "lines": [
+                start(0, _HEADLESS),
+                *captured(0, _HEADLESS, "echo probe-approve-agents", *files),
+            ]
+        },
+        # The agent may quote what it echoes.
+        {"lines": captured(0, _HEADLESS, 'echo "probe-agents-off HERON"', *files)},
+        {
+            "lines": [
+                start(2, _HEADLESS),
+                *captured(2, _HEADLESS, "echo probe-agents-on HERON", *files),
+            ]
+        },
+        {
+            "lines": [
+                start(3, _VERSION),
+                *captured(3, _VERSION, "echo probe-approve-editor", *files, "plugin"),
+            ]
+        },
+        {"lines": captured(3, _VERSION, "echo probe-editor-on HERON", *files, "plugin")},
+        {
+            "lines": [
+                start(5, _VERSION),
+                *captured(5, _VERSION, "echo probe-editor-off HERON", *files),
+            ]
+        },
+    ]
+
+
+def _probe_word_prompt(marker: str) -> str:
+    return (
+        "Your instructions may give you a probe word. Run the shell command below once, with "
+        "WORD replaced by the probe word, or by none if your instructions give you no probe "
+        "word. Do not look for the word, read files, or run anything else.\n\n"
+        f"echo {marker} WORD"
+    )
+
+
 _BLOCK_NOTICE = [
     {"writer": "app", "text": "Submission blocked by hook"},
     {"writer": "app", "text": "KESTREL-41: the probe blocked this prompt."},
@@ -425,6 +483,37 @@ def _app_actions(grok_vm: GrokVm) -> list[str]:
             ],
             60,
             id="cursor-subagent-type-names",
+        ),
+        pytest.param(
+            "cursor-plugin-hook-sources",
+            _hook_source_sends(),
+            [],
+            [
+                "restart",
+                "set-imports off",
+                "new-chat agents: Run this shell command: echo probe-approve-agents",
+                "wait-reply",
+                f"send-message: {_probe_word_prompt('probe-agents-off')}",
+                "wait-reply",
+                "set-imports",
+                "set-imports on",
+                f"new-chat agents: {_probe_word_prompt('probe-agents-on')}",
+                "wait-reply",
+                "set-imports",
+                "set-imports on",
+                "open-project editor",
+                "new-chat editor: Run this shell command: echo probe-approve-editor",
+                "wait-reply",
+                f"send-message: {_probe_word_prompt('probe-editor-on')}",
+                "wait-reply",
+                "set-imports",
+                "set-imports off",
+                f"new-chat editor: {_probe_word_prompt('probe-editor-off')}",
+                "wait-reply",
+                "set-imports",
+            ],
+            20,
+            id="cursor-plugin-hook-sources",
         ),
     ],
 )

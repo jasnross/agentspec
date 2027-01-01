@@ -69,12 +69,23 @@ class CursorToolPayload(ProviderModel):
     tool_input: RawJson
 
 
+def _tool_event_kind(value: Any) -> str:
+    if isinstance(value, dict):
+        return "<other>" if value.get("hook_event_name") == "sessionStart" else "<tool>"
+    return "<other>" if isinstance(value, CursorHookPayload) else "<tool>"
+
+
 class CursorMatcherEnvelope(ProviderModel):
-    """What `cursor-hook-tool-names`' hook writes per invocation: the case its `hooks.json`
+    """What a capture hook that names its `hooks.json` entry writes per invocation: the case its
     entry names, around the payload."""
 
     case: str
-    payload: CursorToolPayload
+    # Of the events such a hook is on, only `sessionStart` is no tool event. Any other payload has
+    # to be a whole tool payload, so one that lacks its tool's name is refused.
+    payload: Annotated[
+        Annotated[CursorToolPayload, tag("tool")] | Annotated[CursorHookPayload, tag("other")],
+        Discriminator(_tool_event_kind),
+    ]
 
 
 class CursorAnswerPayload(ProviderModel):

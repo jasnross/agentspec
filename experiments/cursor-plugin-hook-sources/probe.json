@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "provider": "cursor",
+  "driver": "vm",
+  "depth": null,
+  "question": "In each of Cursor's windows, with third-party imports off and on, do a local plugin's hooks run, do the hooks in the project's and the user's hooks.json run, and does the plugin's always-on rule reach the model?",
+  "version_source": {
+    "kind": "vm"
+  },
+  "assertion": {
+    "expected": {
+      "agents_window": {
+        "imports_off": {
+          "plugin_hook": false,
+          "project_hook": true,
+          "user_hook": true,
+          "plugin_rule": true
+        },
+        "imports_on": {
+          "plugin_hook": false,
+          "project_hook": true,
+          "user_hook": true,
+          "plugin_rule": true
+        }
+      },
+      "editor_window": {
+        "imports_off": {
+          "plugin_hook": false,
+          "project_hook": true,
+          "user_hook": true,
+          "plugin_rule": true
+        },
+        "imports_on": {
+          "plugin_hook": true,
+          "project_hook": true,
+          "user_hook": true,
+          "plugin_rule": true
+        }
+      }
+    }
+  }
+}
